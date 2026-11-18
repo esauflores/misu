@@ -8,3 +8,5 @@ btop
 # mise/config.toml)
 bubblewrap
 ripgrep
+# SQL straight on Parquet, CSV and Excel files (and SQLite databases)
+duckdb
