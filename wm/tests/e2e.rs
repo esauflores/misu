@@ -1021,6 +1021,24 @@ fn chromium_scale(wm: &Wm, dir: &Path) {
         (corner[0] > 200 && corner[1] < 60 && corner[2] > 200).then_some((window, corner))
     });
     eprintln!("Chromium at 0.9 fills {}x{}: {corner:?} at its corner", window["width"], window["height"]);
+    // At 0.9 it commits a window a pixel wider than its column (1256 here
+    // rounds to 1257): cut to the column, none of its page shows past it,
+    // where the next column's view would see it.
+    let view = wait_for("seat 0's view to settle", || {
+        let tree = wm.tree();
+        (seat(&tree, 0)["animating"] == false).then(|| seat(&tree, 0)["view"].as_f64().unwrap())
+    });
+    wm.msg(&format!("seat 0 screenshot {}", png.display()));
+    let (w, pixels) = read_png(&png);
+    // Its right edge on screen; past it, its border (BORDER px), then the gap.
+    let right = (window["x"].as_f64().unwrap() - view) as usize + window["width"].as_u64().unwrap() as usize;
+    let y = window["y"].as_u64().unwrap() as usize + 100;
+    let magenta = |x: usize| {
+        let p = &pixels[(y * w + x) * 4..(y * w + x) * 4 + 3];
+        p[0] > 200 && p[1] < 60 && p[2] > 200
+    };
+    assert!(magenta(right - 1), "Chromium's page reaches its column's edge");
+    assert!(!(right..right + 4).any(magenta), "Chromium's page shows past its column");
     // Closed as a user would: Brave's launcher script runs it as a child, so
     // killing the script alone leaves the browser up.
     wm.msg("seat 0 close");

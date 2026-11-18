@@ -151,18 +151,22 @@ impl State {
         let mut elements = Vec::new();
         let workspace = &self.workspaces[&ws];
         let placed: Vec<_> = workspace
-            .positions(viewer, now)
+            .rects(viewer, now)
             // Covered, only the full-screen window and dialogs show: the
             // neighbours' borders reach into its edges, and would show
             // through a translucent one.
             .filter(|(w, _)| !covered || workspace.is_fullscreen(w) || workspace.is_floating(w))
-            .map(|(w, p)| (w.clone(), p + Point::from((0, dy))))
+            .map(|(w, r)| (w.clone(), Rectangle::new(r.loc + Point::from((0, dy)), r.size)))
             .collect();
         // Only for someone looking (`State::animates`).
         let animate = viewer < self.seats.list.len() && self.animates(viewer);
-        for (window, loc) in placed.into_iter().rev() {
+        for (window, slot) in placed.into_iter().rev() {
+            let loc = slot.loc;
             let fullscreen = self.workspaces[&ws].is_fullscreen(&window);
-            let geo = Rectangle::new(loc, window.geometry().size);
+            // Cut to its room: a window bigger than its column would reach
+            // into the gap and onto the next column.
+            let size = window.geometry().size;
+            let geo = Rectangle::new(loc, (size.w.min(slot.size.w), size.h.min(slot.size.h)).into());
             let opened = if animate { opening(&window, now) } else { 1.0 };
             let alpha = opened as f32;
             let origin = (geo.loc + Point::from((geo.size.w / 2, geo.size.h / 2))).to_physical(1);
@@ -174,7 +178,7 @@ impl State {
             // Only for a window in the area: a neighbour's border would lie
             // in the gap at its edge.
             if !fullscreen && geo.overlaps(self.workspaces[&ws].area()) {
-                elements.extend(self.border_of(renderer, &window, loc, alpha).map(|b| grow(WindowElement::Border(b))));
+                elements.extend(self.border_of(renderer, &window, geo, alpha).map(|b| grow(WindowElement::Border(b))));
             }
             elements.extend(own.into_iter().map(grow));
         }

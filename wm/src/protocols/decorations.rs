@@ -92,9 +92,9 @@ struct Border(Mutex<Option<(BorderKey, PixelShaderElement)>>);
 type BorderKey = (Rectangle<i32, Logical>, [u32; 4], u32);
 
 impl State {
-    /// `window`'s border, its geometry at `loc` on screen: a ring `BORDER`
+    /// `window`'s border, its geometry at `geo` on screen: a ring `BORDER`
     /// px wide round its rounded corners. None without shaders.
-    pub fn border_of(&self, renderer: &mut GlesRenderer, window: &Window, loc: Point<i32, Logical>, alpha: f32) -> Option<PixelShaderElement> {
+    pub fn border_of(&self, renderer: &mut GlesRenderer, window: &Window, geo: Rectangle<i32, Logical>, alpha: f32) -> Option<PixelShaderElement> {
         let shaders = shaders(renderer)?;
         // A window an agent seat (not seat 0, the user) launched is always in
         // that seat's colour, so agents' windows stand out from the user's
@@ -109,7 +109,7 @@ impl State {
             (None, Some(seat)) => self.config.colors.seat(seat),
             (None, None) => self.config.colors.inactive,
         };
-        let size = window.geometry().size;
+        let (loc, size) = (geo.loc, geo.size);
         let area = Rectangle::new(loc - Point::from((BORDER, BORDER)), (size.w + 2 * BORDER, size.h + 2 * BORDER).into());
         let key = (area, color.map(f32::to_bits), alpha.to_bits());
         let border = window.user_data().get_or_insert_threadsafe(Border::default);

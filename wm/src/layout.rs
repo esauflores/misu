@@ -340,6 +340,15 @@ impl<W: Tile> Workspace<W> {
         self.place(|c| c.x.value(now) - view).into_iter().map(|(w, r)| (w, r.loc))
     }
 
+    /// Where each window is at `now` and the room it has, as `seat` sees
+    /// it: its column's size (an app may commit a bigger window, Brave
+    /// rounding its scale up a pixel, which is cut to it), or a floating
+    /// one's own.
+    pub fn rects(&self, seat: usize, now: Instant) -> impl Iterator<Item = (&W, Rectangle<i32, Logical>)> {
+        let view = self.view(seat, now);
+        self.place(|c| c.x.value(now) - view).into_iter()
+    }
+
     /// Where each window is headed on the screen, before any view.
     pub fn targets(&self) -> impl Iterator<Item = (&W, Rectangle<i32, Logical>)> {
         self.place(|c| c.x.target()).into_iter()
