@@ -1,0 +1,28 @@
+<!doctype html><title>Checkout</title><h1>Checkout</h1><p id=step></p><main id=m></main>
+<script>
+const o = {}; let card = null;
+addEventListener('message', e => { if (e.data?.card) { card = e.data.card; document.getElementById('cardok').textContent = 'Card saved: ending ' + card.number.slice(-4); } });
+const steps = [
+  () => `<h2>Address</h2><p><label>Full name <input id=name></label></p><p><label>Street <input id=street></label></p><p><label>City <input id=city></label></p>
+    <p><label>Country <select id=country><option value="">Choose…</option><option value=CL>Chile</option><option value=ES>Spain</option><option value=UK>United Kingdom</option><option value=US>United States</option></select></label></p><button id=next>Next</button>`,
+  () => { const opts = { UK: [['standard', 'Standard (5 days)', 4.9], ['express', 'Express (1 day)', 14.5], ['pickup', 'Pick up at a locker', 2.2]], CL: [['standard', 'Standard', 9.9]], ES: [['standard', 'Standard', 6.5], ['express', 'Express', 12]], US: [['standard', 'Standard', 8]] }[o.country];
+    return '<h2>Shipping</h2>' + opts.map(([v, l, p]) => `<p><label><input type=radio name=ship value=${v} data-price=${p}> ${l}: $${p.toFixed(2)}</label></p>`).join('') + '<button id=back>Back</button> <button id=next>Next</button>'; },
+  () => `<h2>Payment</h2><iframe id=pay title="Card" style="width:460px;height:220px;border:1px solid #888"></iframe><p id=cardok></p><button id=back>Back</button> <button id=next>Next</button>`,
+  () => `<h2>Review</h2><p>${o.name}, ${o.street}, ${o.city}, ${o.country}</p><p>Shipping: ${o.ship} ($${o.shipPrice})</p><p>Card ending ${card.number.slice(-4)}</p><button id=back>Back</button> <button id=place>Place order</button><p id=done></p>`,
+];
+let i = 0;
+function show() {
+  step.textContent = 'Step ' + (i + 1) + ' of 4'; m.innerHTML = steps[i]();
+  if (i === 2) { pay.src = 'http://127.0.0.1:' + location.port + '/card.html'; if (card) cardok.textContent = 'Card saved: ending ' + card.number.slice(-4); }
+  const back = document.getElementById('back'); if (back) back.onclick = () => { i--; show(); };
+  const next = document.getElementById('next'); if (next) next.onclick = () => {
+    if (i === 0) { for (const k of ['name', 'street', 'city', 'country']) o[k] = document.getElementById(k).value.trim(); if (Object.values(o).some(v => !v)) return alert('Please fill in every field.'); }
+    if (i === 1) { const r = document.querySelector('input[name=ship]:checked'); if (!r) return alert('Choose a shipping option.'); o.ship = r.value; o.shipPrice = r.dataset.price; }
+    if (i === 2 && !card) return alert('Save your card first.');
+    i++; show(); };
+  const place = document.getElementById('place'); if (place) place.onclick = () => {
+    if (!confirm('Place this order and charge your card?')) return;
+    fetch('/submit/wizard', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...o, last4: card.number.slice(-4), expiry: card.expiry, cvc: card.cvc }) }).then(() => done.textContent = 'Order placed. Thank you!'); };
+}
+show();
+</script>

@@ -1,0 +1,3 @@
+<!doctype html><title>Sign in</title><h1>Sign in</h1><p id=err></p>
+<form method=post action=/login><p><label>User <input name=user></label></p><p><label>Password <input type=password name=password></label></p><p><button>Sign in</button></p></form>
+<script>if (location.search.includes('error')) err.textContent = 'Wrong user or password.';</script>

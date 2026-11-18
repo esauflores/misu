@@ -1,0 +1,17 @@
+<!doctype html><title>Lamp shop</title><h1>Lamp shop</h1>
+<p><label>Search lamps <input id=q autocomplete=off></label></p><ul id=results></ul><p id=toast></p>
+<script>
+const lamps = ['Brass desk lamp', 'Teal reading lamp', 'Teal floor lamp', 'Paper lantern', 'Steel arc lamp', 'Teal mini lamp (sold out)'];
+let t;
+// Results come 350 ms after typing stops, without a request: a debounced filter.
+q.oninput = () => { clearTimeout(t); t = setTimeout(() => {
+  results.innerHTML = '';
+  for (const name of lamps.filter(n => q.value && n.toLowerCase().includes(q.value.toLowerCase()))) {
+    const li = document.createElement('li'); li.innerHTML = '<span></span> <button>Favorite</button>'; li.firstChild.textContent = name;
+    const b = li.querySelector('button'); if (name.includes('sold out')) b.disabled = true;
+    b.onclick = () => fetch('/submit/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fav: name }) })
+      .then(() => setTimeout(() => toast.textContent = 'Saved ' + name + ' to favorites', 300));
+    results.append(li);
+  }
+}, 350); };
+</script>

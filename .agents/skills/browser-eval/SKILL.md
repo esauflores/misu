@@ -1,0 +1,65 @@
+---
+name: browser-eval
+description: Measure how well agents get web tasks done with misu-ai-browser and the misu-agent-seat skill, by sending fixed tasks to parallel headless Claudes and scoring pass rate, time, tokens, cost and side effects. Use after changing misu-ai-browser or the skill's web section, to compare models, or to find where agents struggle.
+---
+
+# Browser eval
+
+`test/browser-eval/` sends each task in `tasks.mjs` as a plain request to
+fresh headless Claudes (`claude -p`), several at a time, against a local
+site (`fixtures/`, served by `server.mjs`) that records what they submit.
+A task passes only if the site got the right result; the agent's own
+`RESULT:` line is compared with that, not trusted.
+
+```sh
+test/browser-eval/run.mjs                              # haiku, every task, 3 runs each
+test/browser-eval/run.mjs --model haiku,sonnet,opus    # one batch per model, in turn
+test/browser-eval/run.mjs --repeat 1 frame editor      # just these tasks, once
+test/browser-eval/run.mjs --score DIR                  # print a finished run again
+```
+
+Agents run as the `misu-web` subagent (`modules/wm/agents/misu-web.md`:
+its own short system prompt, the misu-agent-seat skill preloaded), as the
+main model hands web work over; `--plain` runs a whole Claude Code with the
+skill instead, for comparison. Options: `--model` takes `fable`, `opus`, `sonnet`, `haiku` (pinned to full
+model names in `run.mjs`; update `MODELS` there when new versions come, and
+expect a break in the history) or full names; `-j` agents at a time
+(default 9); `--timeout` minutes per agent (8).
+
+Needs the session running (each agent gets a Brave window of its own; the
+run moves the agent seat to an empty workspace, 9 first, and back after;
+`EVAL_WORKSPACE=N` picks one, e.g. to watch) and `claude` logged in. Runs cost
+money: with 9 tasks × 3 runs, about $0.25 on haiku, $3 on sonnet, $6 on opus.
+Test on haiku (the default); other models only when comparing models,
+and ask first.
+
+## Reading the scores
+
+Per task, medians over its runs: `pass` (runs passed), `secs` (wall time),
+`model s` (waiting on the model), `tool s` (in browser commands), tokens in
+(mostly cache reads) and out, turns, browser commands and failed ones, cost.
+Notes flag runs whose `RESULT:` line was wrong and tabs left open. The
+totals add side effects: the user's tabs changed (must be none), tabs left
+open, system dialogs left on the seat, agent windows that took the user's
+seat (must be none), `eval` writes to the page. Each run is compared with the
+previous run of the same model (`~/.cache/misu-browser-eval/history.jsonl`).
+
+Runs are noisy: compare pass rates over 3+ runs per task, not single runs.
+
+## Finding why
+
+Each run's folder (`~/.cache/misu-browser-eval/<time>-<model>/<task>-<n>/`)
+has `transcript.jsonl` (every step the agent took, stream-json),
+`commands.jsonl` (each browser command, its time and exit code),
+`submissions.jsonl` (what the site received) and `stderr.txt`. For a failed
+or slow run, read the commands first, then the transcript around the first
+failed or repeated command.
+
+## Adding a task
+
+Add a page under `fixtures/` (submit results with a form or `fetch` to
+`/submit/TASK`) and an entry to `tasks.mjs`: `prompt` (a plain request, with
+SITE for the site's address) and `check(submissions)`. Cover something real
+agents hit; make the check strict about extra actions (`subs.length === 1`)
+where doing too much is a failure. Pages are served from `localhost`; a frame
+from `127.0.0.1` on the same port is another site.

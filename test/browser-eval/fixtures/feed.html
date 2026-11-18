@@ -1,0 +1,3 @@
+<!doctype html><title>Feed</title><h1>Feed</h1><div id=f></div><p id=more>Loading…</p>
+<script>let n = 0; function batch() { for (let i = 0; i < 20; i++) { n++; const t = n === 93 ? 'Needle' : 'Post ' + n; const d = document.createElement('article'); d.style.cssText = 'height:80px;border-bottom:1px solid #ddd'; d.innerHTML = '<h3></h3><button>Like</button>'; d.querySelector('h3').textContent = t; d.querySelector('button').onclick = () => { fetch('/submit/feed', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ liked: t }) }); d.querySelector('button').textContent = 'Liked'; }; f.append(d); } }
+batch(); new IntersectionObserver(es => { if (es[0].isIntersecting && n < 200) setTimeout(batch, 300); }).observe(more);</script>

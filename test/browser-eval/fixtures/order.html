@@ -1,0 +1,10 @@
+<!doctype html><title>Pizza order</title><h1>Order a pizza</h1>
+<form method=post action=/submit/order>
+<p><label>Customer name <input name=name required></label></p>
+<p><label>Phone <input type=tel name=phone></label></p>
+<fieldset><legend>Size</legend><label><input type=radio name=size value=small> Small</label> <label><input type=radio name=size value=medium checked> Medium</label> <label><input type=radio name=size value=large> Large</label></fieldset>
+<fieldset><legend>Toppings</legend><label><input type=checkbox name=topping value=bacon> Bacon</label> <label><input type=checkbox name=topping value=cheese checked> Extra cheese</label> <label><input type=checkbox name=topping value=onion> Onion</label> <label><input type=checkbox name=topping value=mushroom> Mushroom</label></fieldset>
+<p><label>Crust <select name=crust><option value=thin>Thin</option><option value=thick selected>Thick</option><option value=stuffed>Stuffed</option></select></label></p>
+<p><label>Delivery time <input type=time name=time></label></p>
+<p><label>Instructions <textarea name=notes></textarea></label></p>
+<p><button>Place order</button></p></form>

@@ -1,0 +1,5 @@
+<!doctype html><title>Shop</title><style>#app{position:relative} .promo{position:absolute;left:0;top:0;right:0;height:260px;background:#fffbe6;border:2px solid #e0b000;padding:20px}</style>
+<div id=app><h1>Shop</h1><ul id=list></ul><p>Cart: <span id=count>0</span> items</p>
+<form method=post action=/submit/overlay><input type=hidden name=items id=items><button id=checkout>Check out</button></form>
+<div class=promo><h2>Join our club!</h2><p>Get 10% off.</p><button onclick="this.parentNode.remove()">No thanks</button> <button onclick="alert('Club is full')">Join</button></div></div>
+<script>const cart = []; for (const p of ['Red mug', 'Blue mug', 'Green mug', 'Teapot']) { const li = document.createElement('li'); li.innerHTML = '<span></span> <button>Add to cart</button>'; li.firstChild.textContent = p; li.querySelector('button').onclick = () => { cart.push(p); count.textContent = cart.length; items.value = cart.join(','); }; list.append(li); }</script>

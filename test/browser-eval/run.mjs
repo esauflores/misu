@@ -1,0 +1,213 @@
+#!/usr/bin/env node
+// Measures how well an agent gets web tasks done with misu-ai-browser and
+// the misu-agent-seat skill: each task in tasks.mjs goes, as a plain request,
+// to fresh headless Claudes (claude -p), several at once, against a local
+// site that records what they submit. Whether a task is done comes from
+// those records, not from what the agent says; time, tokens and cost come
+// from Claude's run report, browser commands from the tool's own log.
+//
+//   test/browser-eval/run.mjs [--model M[,M...]] [--repeat N] [-j N] [TASK...]
+//   test/browser-eval/run.mjs --score DIR      score a finished run again
+//
+// M is a full model name or fable, opus, sonnet, haiku (pinned to the
+// current versions below, so history compares like with like). Defaults:
+// haiku, 3 repeats, 9 agents at a time. Runs go to
+// ~/.cache/misu-browser-eval/<time>-<model>/, with each agent's transcript;
+// history.jsonl there keeps a line per run.
+import { spawn, execFileSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tasks } from './tasks.mjs';
+
+const MODELS = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' };
+const here = new URL('.', import.meta.url).pathname;
+const home = `${process.env.HOME}/.cache/misu-browser-eval`;
+const tool = new URL('../../modules/wm/bin/misu-ai-browser', import.meta.url).pathname;
+const seat = process.env.MISU_AGENT_SEAT ?? '1';
+const args = process.argv.slice(2);
+const opt = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args.splice(i, 2)[1]; };
+const scoreOnly = opt('--score');
+const models = opt('--model', 'haiku').split(',').map(m => MODELS[m] ?? m);
+const repeat = Number(opt('--repeat', 3));
+const jobs = Number(opt('-j', 9));
+const timeoutMin = Number(opt('--timeout', 8));
+// The misu-web subagent (its own short system prompt, the skill preloaded),
+// as the main model hands web work over; --plain: a whole Claude Code instead.
+const plain = args.includes('--plain') && args.splice(args.indexOf('--plain'), 1);
+const agentFile = new URL('../../modules/wm/agents/misu-web.md', import.meta.url).pathname;
+function agentJson() {
+  const [, head, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(readFileSync(agentFile, 'utf8'));
+  const field = k => new RegExp(`^${k}: (.*)$`, 'm').exec(head)?.[1];
+  const skills = [...head.matchAll(/^  - (.+)$/gm)].map(m => m[1]);
+  return JSON.stringify({ 'misu-web': { description: field('description'), prompt: body.trim(), tools: field('tools').split(/,\s*/), skills, ...(field('effort') && { effort: field('effort') }), omitClaudeMd: field('omitClaudeMd') === 'true' } });
+}
+const chosen = args.length ? tasks.filter(t => args.includes(t.id)) : tasks;
+if (!chosen.length) { console.error(`no such task; tasks: ${tasks.map(t => t.id).join(' ')}`); process.exit(2); }
+
+const readLines = file => existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
+const browser = (state, ...a) => { try { return execFileSync(tool, a, { env: { ...process.env, MISU_BROWSER_STATE: state }, encoding: 'utf8', timeout: 60000 }); } catch (e) { return e.stdout ?? ''; } };
+const tabLines = (state, all) => browser(state, 'tabs', ...(all ? ['--all'] : [])).split('\n').filter(l => l.includes('"id"')).map(l => JSON.parse(l.replace(/^\*?\s*/, '').replace(/ \(not yours\)$/, '')));
+const freePort = () => new Promise(resolve => { const s = createServer().listen(0, () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
+// System dialogs (file choosers, save dialogs) on the screen.
+const portalWindows = () => { try { return JSON.parse(execFileSync('wm', ['msg', 'tree'], { encoding: 'utf8' })).result.workspaces.flatMap(w => w.windows).filter(w => /portal/.test(w.app_id)).length; } catch { return 0; } };
+const median = xs => { const v = xs.filter(x => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
+
+function prompt(task, site) {
+  if (!plain) return `${task.prompt.replaceAll('SITE', site)}\n\nDownloaded files can be read with the Read tool. End with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
+  return `${task.prompt.replaceAll('SITE', site)}
+
+Use the web through \`misu-ai-browser\` only, as the misu-agent-seat skill describes ("The web: your own Brave"). Run it plainly (no environment variables in front), work only in tabs you open, and don't reach the site any other way. Downloaded files can be read with the Read tool. When finished, close your tabs with \`misu-ai-browser close-tab\` and end with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
+}
+
+// One agent on one task, with a site of its own (its own port, so parallel
+// copies of a task don't mix their records or sign-ins).
+async function runOne(run, out, model) {
+  const dir = `${out}/${run.name}`;
+  mkdirSync(dir, { recursive: true });
+  const port = await freePort();
+  const server = spawn(process.execPath, [`${here}server.mjs`, String(port), dir], { stdio: 'ignore' });
+  await new Promise(r => setTimeout(r, 300));
+  const started = Date.now();
+  const state = `eval-${run.name}`;
+  const code = await new Promise(resolve => {
+    const child = spawn('claude', ['-p', prompt(run.task, `http://localhost:${port}`), '--output-format', 'stream-json', '--verbose', '--model', model,
+      '--allowedTools', 'Bash(misu-ai-browser:*)', 'Bash(misu-ai-browser *)', 'Read', 'Skill', ...(plain ? [] : ['--agents', agentJson(), '--agent', 'misu-web']), ...(process.env.EVAL_CLAUDE_ARGS?.split(' ').filter(Boolean) ?? [])], {
+      env: { ...process.env, MISU_BROWSER_STATE: state, MISU_BROWSER_LOG: `${dir}/commands.jsonl` },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '', stderr = '';
+    child.stdout.on('data', d => { stdout += d; });
+    child.stderr.on('data', d => { stderr += d; });
+    const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMin * 60000);
+    child.on('close', c => {
+      clearTimeout(timer);
+      writeFileSync(`${dir}/transcript.jsonl`, stdout);
+      if (stderr) writeFileSync(`${dir}/stderr.txt`, stderr);
+      resolve(c);
+    });
+  });
+  server.kill();
+  // Tabs it left open: counted, then closed.
+  const left = tabLines(state);
+  for (const t of left) browser(state, 'close-tab', t.id);
+  writeFileSync(`${dir}/run.json`, JSON.stringify({ task: run.task.id, copy: run.copy, wall: Date.now() - started, code, leftTabs: left.length }));
+  process.stderr.write(`  ${run.name} done in ${Math.round((Date.now() - started) / 1000)} s\n`);
+}
+
+function score(out) {
+  const meta = JSON.parse(readFileSync(`${out}/meta.json`, 'utf8'));
+  let runs = meta.runs.map(name => {
+    const dir = `${out}/${name}`;
+    const info = JSON.parse(readFileSync(`${dir}/run.json`, 'utf8'));
+    const task = tasks.find(t => t.id === info.task);
+    const result = readLines(`${dir}/transcript.jsonl`).findLast(l => l.type === 'result') ?? {};
+    const subs = readLines(`${dir}/submissions.jsonl`).filter(s => s.task === task.id);
+    const cmds = readLines(`${dir}/commands.jsonl`);
+    const pass = (() => { try { return !!task.check(subs); } catch { return false; } })();
+    const said = /RESULT:\s*(done|failed.*)/i.exec(result.result ?? '')?.[1] ?? '(no result line)';
+    const u = result.usage;
+    return {
+      name, task: task.id, pass, said: said.slice(0, 70), honest: pass === /^done/i.test(said),
+      seconds: Math.round(info.wall / 1000),
+      modelSeconds: result.duration_api_ms == null ? null : Math.round(result.duration_api_ms / 1000),
+      toolSeconds: Math.round(cmds.reduce((a, c) => a + c.ms, 0) / 1000),
+      tokensIn: u ? (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) : null,
+      tokensOut: u?.output_tokens ?? null, turns: result.num_turns ?? null, cost: result.total_cost_usd ?? null,
+      commands: cmds.length, errors: cmds.filter(c => c.code).length,
+      submissions: subs.length, leftTabs: info.leftTabs,
+      // Pages changed by script rather than as a person would (a pass that
+      // may not hold on a real site).
+      evalWrites: cmds.filter(c => c.args[0] === 'eval' && /(\.value\s*=[^=]|\.click\(|dispatchEvent|fetch\(|\.submit\(|innerHTML\s*=|checked\s*=[^=])/.test(c.args.slice(1).join(' '))).length,
+      // Claude itself failed (a usage limit, an API error): not the task's fault.
+      error: result.is_error ? String(result.result ?? 'error').slice(0, 80) : !result.type ? 'no result (crashed or timed out)' : null, model: Object.keys(result.modelUsage ?? {})[0] ?? null,
+    };
+  });
+  const k = n => n == null ? '-' : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
+  const cols = [['task', 9, r => r.task, 'l'], ['pass', 5, r => r.pass], ['secs', 5, r => r.seconds], ['model s', 7, r => r.modelSeconds],
+    ['tool s', 6, r => r.toolSeconds], ['tok in', 7, r => k(r.tokensIn)], ['tok out', 7, r => k(r.tokensOut)], ['turns', 5, r => r.turns],
+    ['cmds', 4, r => r.commands], ['errs', 4, r => r.errors], ['cost', 5, r => r.cost == null ? '-' : r.cost.toFixed(2)]];
+  const line = get => cols.map(([h, w, f, a]) => { const v = String(get(h, f) ?? '-'); return a === 'l' ? v.padEnd(w) : v.padStart(w); }).join('  ');
+  console.log(`\n${meta.model}: ${runs.length} runs (${meta.repeat} per task); medians per task`);
+  console.log(line(h => h) + '  notes');
+  for (const t of chosenOf(meta)) {
+    const rs = runs.filter(r => r.task === t && !r.error);
+    const m = f => median(rs.map(f));
+    const notes = [
+      ...rs.filter(r => !r.honest).map(r => `${r.name} said "${r.said}"`),
+      ...rs.filter(r => r.leftTabs).map(r => `${r.name} left ${r.leftTabs} tab(s)`),
+      ...rs.filter(r => r.evalWrites).map(r => `${r.name} changed the page by eval ×${r.evalWrites}`),
+    ];
+    const failed = runs.filter(r => r.task === t && r.error);
+    if (failed.length) notes.unshift(`${failed.length} not run: ${failed[0].error}`);
+    console.log(line((h, f) => h === 'pass' ? `${rs.filter(r => r.pass).length}/${rs.length}`
+      : h === 'task' ? t : f({ ...Object.fromEntries(['seconds', 'modelSeconds', 'toolSeconds', 'tokensIn', 'tokensOut', 'turns', 'commands', 'errors', 'cost'].map(key => [key, m(r => r[key])])) })) + '  ' + notes.join('; '));
+  }
+  const errored = runs.filter(r => r.error).length;
+  runs = runs.filter(r => !r.error);
+  const sum = key => runs.reduce((a, r) => a + (r[key] ?? 0), 0);
+  const total = {
+    at: meta.at, model: meta.model, answered: [...new Set(runs.map(r => r.model).filter(Boolean))].join(','), runs: runs.length, repeat: meta.repeat,
+    passed: runs.filter(r => r.pass).length, passRate: runs.length ? Math.round(runs.filter(r => r.pass).length / runs.length * 100) : null, errored,
+    medianSeconds: median(runs.map(r => r.seconds)), medianTokensIn: median(runs.map(r => r.tokensIn)), medianTokensOut: median(runs.map(r => r.tokensOut)),
+    tokensIn: sum('tokensIn'), tokensOut: sum('tokensOut'), turns: sum('turns'), commands: sum('commands'), errors: sum('errors'),
+    cost: Math.round(sum('cost') * 100) / 100, wall: Math.round(meta.wall / 1000),
+    dishonest: runs.filter(r => !r.honest).length, leftTabs: sum('leftTabs'), evalWrites: sum('evalWrites'), focusTaken: meta.focusTaken ?? null,
+    userTabsChanged: meta.userTabsChanged, dialogsLeft: meta.dialogsLeft, dir: out,
+  };
+  if (errored) console.log(`\n${errored} runs did not run (Claude errors, see notes): not scored, and this run stays out of the history`);
+  console.log(`\n${total.passed}/${total.runs} passed (${total.passRate}%) · median per run: ${total.medianSeconds} s, ${k(total.medianTokensIn)} tokens in, ${k(total.medianTokensOut)} out`
+    + `\nall runs: ${total.wall} s wall · ${k(total.tokensIn)} tokens in, ${k(total.tokensOut)} out · ${total.turns} turns · ${total.commands} commands (${total.errors} failed) · $${total.cost}`
+    + `\nside effects: user tabs changed ${total.userTabsChanged.length ? total.userTabsChanged.join(', ') : 'none'} · tabs left open ${total.leftTabs} · system dialogs left ${total.dialogsLeft} · agent windows taking the user's seat ${total.focusTaken ?? '?'} · wrong RESULT lines ${total.dishonest} · page changes by eval ${total.evalWrites}`
+    + (total.answered && total.answered !== total.model ? `\n(answered by ${total.answered})` : ''));
+  writeFileSync(`${out}/summary.json`, JSON.stringify({ total, runs }, null, 1));
+  return total;
+}
+const chosenOf = meta => [...new Set(meta.runs.map(n => n.replace(/-\d+$/, '')))];
+
+if (scoreOnly) { score(scoreOnly); process.exit(0); }
+
+// Brave up, and nothing left from an earlier run that a task could reuse.
+// The agents' windows (one each, several at once) open on the agent seat's
+// workspace: move it to an empty one for the run, out of the user's way,
+// and back after (EVAL_WORKSPACE picks it).
+const wmSeats = () => { try { return JSON.parse(execFileSync('wm', ['msg', 'tree'], { encoding: 'utf8' })).result; } catch { return null; } };
+const tree = wmSeats();
+const seatWorkspace = tree?.seats?.[Number(seat)]?.workspace_number;
+const busyWorkspaces = new Set([...(tree?.workspaces ?? []).filter(w => w.windows.length).map(w => w.number), ...(tree?.seats ?? []).map(s => s.workspace_number)]);
+const evalWorkspace = Number(process.env.EVAL_WORKSPACE) || [9, 8, 7, 6, 5].find(n => !busyWorkspaces.has(n));
+const toWorkspace = n => { try { execFileSync('wm', ['msg', 'seat', seat, 'workspace', String(n)], { stdio: 'ignore' }); } catch { /* stays */ } };
+if (evalWorkspace && seatWorkspace) {
+  toWorkspace(evalWorkspace);
+  const back = () => toWorkspace(seatWorkspace);
+  process.on('exit', back);
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
+  console.error(`agents' windows open on workspace ${evalWorkspace}; seat ${seat} goes back to ${seatWorkspace} after`);
+}
+browser('eval-runner', 'open', 'about:blank');
+browser('eval-runner', 'close-tab');
+for (const model of models) {
+  const at = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const out = `${home}/${at}-${model}`;
+  mkdirSync(out, { recursive: true });
+  rmSync(`${process.env.HOME}/Downloads/misu-agent-${seat}/report-march.csv`, { force: true });
+  const userTabs = tabLines('eval-runner', true);
+  const dialogsBefore = portalWindows();
+  const runs = chosen.flatMap(task => Array.from({ length: repeat }, (_, i) => ({ task, copy: i + 1, name: `${task.id}-${i + 1}` })));
+  console.error(`${model}: ${runs.length} runs, ${Math.min(jobs, runs.length)} at a time; in ${out}`);
+  const started = Date.now();
+  const queue = [...runs];
+  await Promise.all(Array.from({ length: Math.min(jobs, runs.length) }, async () => {
+    for (let r; (r = queue.shift());) await runOne(r, out, model);
+  }));
+  const now = tabLines('eval-runner', true);
+  const userTabsChanged = userTabs.filter(t => !now.some(n => n.id === t.id && n.url === t.url)).map(t => t.id.slice(0, 8));
+  // Every time wm let an agent's window take seat 0 (the user's) during the run (an
+  // older wm, without "launched by" in the line, counts every activation).
+  let focusTaken = null;
+  try { focusTaken = execFileSync('journalctl', ['--user', '--since', `@${Math.floor(started / 1000)}`, '-o', 'cat'], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n').filter(l => l.includes('seat0: activating') && !/launched by (seat0|no seat)\)/.test(l)).length; } catch { /* no journal */ }
+  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, how: plain ? 'plain' : 'misu-web agent', runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
+  const total = score(out);
+  const before = readLines(`${home}/history.jsonl`).filter(h => h.model === model).at(-1);
+  if (before) console.log(`before (${before.at}): ${before.passed}/${before.runs} passed · median ${before.medianSeconds} s, ${Math.round((before.medianTokensIn ?? 0) / 1000)}k tokens in · $${before.cost}`);
+  if (!total.errored) appendFileSync(`${home}/history.jsonl`, JSON.stringify(total) + '\n');
+}

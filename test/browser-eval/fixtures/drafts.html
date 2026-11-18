@@ -1,0 +1,8 @@
+<!doctype html><title>Drafts</title><h1>Drafts</h1><ul id=l></ul><p id=msg></p>
+<script>
+// Deletions last (per site, and each eval run has its own port), as on a real site.
+const gone = (() => { try { return JSON.parse(localStorage.drafts_deleted ?? '[]'); } catch { return []; } })();
+for (const d of ['meeting-notes', 'old-notes', 'old-notes-2', 'todo'].filter(d => !gone.includes(d))) { const li = document.createElement('li'); li.innerHTML = '<span></span> <button>Delete</button>'; li.firstChild.textContent = d;
+  li.querySelector('button').onclick = () => { if (!confirm('Delete the draft "' + d + '"?')) return; li.remove(); try { gone.push(d); localStorage.drafts_deleted = JSON.stringify(gone); } catch {} fetch('/submit/dialog', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ deleted: d }) }); msg.textContent = 'Deleted ' + d; }; l.append(li); }
+setTimeout(() => alert('Your session was refreshed'), 3000);
+</script>

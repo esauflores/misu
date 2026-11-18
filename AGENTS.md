@@ -92,7 +92,8 @@ When you add a package or an installed file, put it in its module's
 ## Skills
 
 `.agents/skills/` holds the workflows: `add-module`, `add-bar-plugin`,
-`test-in-vm`.
+`test-in-vm`, `browser-eval` (measures agents on web tasks with
+`misu-ai-browser`).
 
 ## Rules
 

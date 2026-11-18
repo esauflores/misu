@@ -1,0 +1,5 @@
+<!doctype html><title>Editor</title><style>.ed{position:relative;width:600px;height:200px;border:1px solid #888;font:14px monospace;cursor:text}.ed pre{margin:0;padding:8px;height:100%;box-sizing:border-box}.wrap{position:absolute;overflow:hidden;width:3px;height:0;top:8px;left:8px}.wrap textarea{width:1000px;height:1em;padding:0;border:0;outline:0}</style>
+<h1>Script editor</h1><div class=ed id=ed><div class=wrap><textarea id=ta autocapitalize=off>console.log("hello")</textarea></div><pre id=view></pre></div>
+<p><button id=run>Run</button> <span id=out></span></p>
+<script>const sync = () => view.textContent = ta.value || ' '; sync(); ta.addEventListener('input', sync); ed.addEventListener('mousedown', e => { e.preventDefault(); ta.focus(); });
+run.onclick = () => fetch('/submit/editor', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: ta.value }) }).then(() => out.textContent = 'Ran.');</script>

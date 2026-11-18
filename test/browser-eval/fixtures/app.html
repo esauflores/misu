@@ -1,0 +1,16 @@
+<!doctype html><title>CRM</title><nav><a href=/app/customers data-r>Customers</a> | <a href=/app/report data-r>Report</a></nav><main id=main></main>
+<script>
+const orders = { Ana: [['A-1001','2026-01-03']], Lin: [['A-7102','2026-02-11'], ['A-7731','2026-09-30'], ['A-7409','2026-06-02']], Bo: [['A-5550','2026-10-01']] };
+function render() {
+  const p = location.pathname; let h = '';
+  if (p.endsWith('/customers')) h = '<h1>Customers</h1><ul>' + Object.keys(orders).map(c => `<li><a href=/app/customers/${c} data-r>${c}</a></li>`).join('') + '</ul>';
+  else if (/\/customers\/\w+$/.test(p)) { const c = p.split('/').pop(); h = `<h1>${c}</h1><a href=/app/customers/${c}/orders data-r>Orders</a>`; }
+  else if (p.endsWith('/orders')) { const c = p.split('/').at(-2); h = `<h1>${c}: orders</h1><table><tr><th>Order</th><th>Date</th></tr>` + orders[c].map(o => `<tr><td>${o[0]}</td><td>${o[1]}</td></tr>`).join('') + '</table>'; }
+  else if (p.endsWith('/report')) h = '<h1>Report</h1><form id=f><label>Order number <input name=order></label> <button>Send</button></form><p id=ok></p>';
+  else h = '<h1>Welcome</h1><p>Pick a section.</p>';
+  setTimeout(() => { main.innerHTML = h; document.title = 'CRM · ' + (main.querySelector('h1')?.textContent ?? '');
+    const f = document.getElementById('f'); if (f) f.onsubmit = e => { e.preventDefault(); fetch('/submit/spa', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ order: f.order.value }) }).then(() => ok.textContent = 'Saved.'); }; }, 400);
+}
+document.addEventListener('click', e => { const a = e.target.closest('a[data-r]'); if (!a) return; e.preventDefault(); history.pushState({}, '', a.getAttribute('href')); render(); });
+addEventListener('popstate', render); render();
+</script>

@@ -1,0 +1,18 @@
+<!doctype html><title>Products</title><h1>Products</h1><p><label>Search <input id=q placeholder="Filter by name"></label></p>
+<table border=1 cellpadding=4><thead><tr><th>Product</th><th>Price</th><th>Rating</th><th>Stock</th><th></th></tr></thead><tbody id=tb></tbody></table>
+<p id=pager></p><p id=msg></p>
+<script>
+const P = [['Red mug', 9.5, 4.6, 'In stock'], ['Teapot', 24, 4.8, 'In stock'], ['Blue mug', 7.9, 4.1, 'In stock'], ['Saucer', 3, 4.0, 'In stock'], ['Tiny mug', 4.2, 3.9, 'In stock'],
+  ['Green mug', 6.8, 4.4, 'Out of stock'], ['Kettle', 39, 4.5, 'In stock'], ['Travel mug', 12, 4.7, 'In stock'], ['Plate', 8, 4.2, 'In stock'], ['Bowl', 7, 4.3, 'In stock'],
+  ['Espresso cup', 5.5, 4.5, 'In stock'], ['Glass mug', 7.2, 4.0, 'In stock'], ['Spoon set', 6, 4.1, 'In stock'], ['Camping mug', 7.1, 4.2, 'In stock'], ['Fork set', 6, 3.8, 'In stock'],
+  ['Jug', 15, 4.4, 'In stock'], ['Gold mug', 30, 4.9, 'In stock'], ['Coaster', 2, 4.0, 'In stock'], ['Enamel mug', 6.95, 4.0, 'In stock'], ['Cracked mug', 1.5, 2.1, 'In stock'],
+  ['Tray', 18, 4.1, 'In stock'], ['Sugar bowl', 9, 4.2, 'In stock'], ['Milk jug', 11, 4.3, 'In stock'], ['Stone mug', 6.5, 3.95, 'In stock'], ['Napkins', 4, 3.5, 'In stock'],
+  ['Cup set', 22, 4.6, 'In stock'], ['Lid', 3.5, 4.0, 'In stock'], ['Kids mug', 5.9, 4.1, 'Out of stock'], ['Bamboo mug', 7.05, 4.6, 'In stock'], ['Wine glass', 10, 4.4, 'In stock'],
+  ['Cake stand', 26, 4.7, 'In stock'], ['Mug tree', 14, 4.5, 'In stock'], ['Big mug', 8.4, 4.8, 'In stock'], ['Ladle', 9, 4.0, 'In stock'], ['Whisk', 5, 4.2, 'In stock'], ['Sieve', 7, 4.1, 'In stock'], ['Grater', 6, 3.9, 'In stock']];
+let page = 0; const per = 10;
+function draw() { const f = P.filter(p => p[0].toLowerCase().includes(q.value.toLowerCase())); const pages = Math.max(1, Math.ceil(f.length / per)); page = Math.min(page, pages - 1);
+  tb.innerHTML = ''; for (const p of f.slice(page * per, page * per + per)) { const tr = document.createElement('tr'); tr.innerHTML = '<td></td><td></td><td></td><td></td><td><button>Buy</button></td>'; [p[0], '$' + p[1].toFixed(2), p[2] + ' ★', p[3]].forEach((v, i) => tr.children[i].textContent = v);
+    const b = tr.querySelector('button'); if (p[3] !== 'In stock') b.disabled = true; b.onclick = () => fetch('/submit/paged', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bought: p[0] }) }).then(() => msg.textContent = 'Bought ' + p[0]); tb.append(tr); }
+  pager.innerHTML = ''; for (let i = 0; i < pages; i++) { const b = document.createElement('button'); b.textContent = 'Page ' + (i + 1); if (i === page) b.setAttribute('aria-current', 'page'); b.onclick = () => { page = i; draw(); }; pager.append(b, ' '); } }
+q.oninput = () => { page = 0; draw(); }; draw();
+</script>
