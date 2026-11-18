@@ -13,10 +13,14 @@ use only your assigned seat. For more concurrent seats, increase `seats` in
 `~/.config/wm/config.json` and restart the session. Do not change the user's
 seat or run `next-seat`. No headless output, uinput, or pointer daemon is needed.
 
-Move your seat to a workspace the user is not using before opening apps:
+Choose a workspace for your work before opening apps: if the user names one,
+use it and keep using it for the rest of the task, every app included.
+Otherwise pick the lowest-numbered workspace that `wm msg tree` shows empty and
+no other seat is on (close to the user's, not far away like 9), then stay on
+it. Apps open on your seat's current workspace:
 
 ```sh
-misu-ai-workspace 9
+misu-ai-workspace 2
 misu-ai-app open foot
 misu-ai-app open nautilus
 misu-ai-app list
