@@ -1072,6 +1072,9 @@ pub struct SeatData {
     pub pointer_used: bool,
     /// The surface its pointer was last sent over, with that surface's place.
     pub pointer_under: Option<(WlSurface, Point<f64, Logical>)>,
+    /// When it last pressed a key or button, and the client the press went
+    /// to (see `activation.rs`).
+    pub pressed: Option<(Instant, Option<smithay::reexports::wayland_server::backend::ClientId>)>,
 }
 
 #[derive(Default)]
@@ -1106,6 +1109,7 @@ impl Seats {
             cursor: CursorImageStatus::default_named(),
             pointer_used: false,
             pointer_under: None,
+            pressed: None,
         });
         index
     }

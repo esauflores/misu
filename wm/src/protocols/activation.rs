@@ -5,10 +5,15 @@
 //! no seat behind it (no recent input, an old token) does nothing.
 //!
 //! A token is valid when made with a serial of the seat's keyboard focus
-//! on the asking app, or by wm itself for what a seat spawns
+//! on the asking app within `PRESSED` of a key or button press that went to
+//! that app (an app raising a window on its own, minutes after the last
+//! input or while the seat types elsewhere, is no request of the seat's: a
+//! browser driven over DevTools would pull its user's seat to the windows it
+//! opens), or by wm itself for what a seat spawns
 //! (`XDG_ACTIVATION_TOKEN`). It lasts 10 s, and can't activate a window
 //! newer than itself: a launched app's new window opens focused on its
-//! seat already, and its late self-activation would pull the seat back.
+//! seat already, and its late self-activation would pull the seat back. A
+//! window another seat's app opened in the last `NEW` can't pull a seat.
 
 use std::time::Duration;
 
@@ -23,6 +28,12 @@ use crate::state::State;
 
 /// How long a token can activate.
 const LIFETIME: Duration = Duration::from_secs(10);
+
+/// How soon after a key or button press a token must be made.
+const PRESSED: Duration = Duration::from_secs(2);
+
+/// How long a new window of another seat's app can't pull a seat to it.
+const NEW: Duration = Duration::from_secs(5);
 
 /// The seat a token is for.
 struct TokenSeat(usize);
@@ -64,7 +75,9 @@ impl State {
         let focused = keyboard.current_focus()?;
         let same_client = focused.client().map(|c| c.id()) == data.client_id;
         let recent = keyboard.last_enter().is_some_and(|enter| serial.is_no_older_than(&enter));
-        (same_client && recent).then_some(index)
+        let pressed = self.seats[index].pressed.as_ref()
+            .is_some_and(|(at, to)| at.elapsed() <= PRESSED && to.is_some() && *to == data.client_id);
+        (same_client && recent && pressed).then_some(index)
     }
 }
 
@@ -94,7 +107,18 @@ impl XdgActivationHandler for State {
         if window.user_data().get::<MappedAt>().is_some_and(|m| m.0 > data.timestamp) {
             return;
         }
-        tracing::info!("seat{seat}: activating a window");
+        // A window another seat's app just opened (an agent's browser asks
+        // to raise every window it opens, as whichever seat it uses) is that
+        // seat's: it doesn't pull this one. Once older, it can, as any window.
+        let new = window.user_data().get::<MappedAt>().is_some_and(|m| m.0.elapsed() < NEW);
+        if new && self.home_seat(&window) != seat {
+            tracing::info!("seat{seat}: not following another seat's new window");
+            return;
+        }
+        // Which window, and whose: the eval counts agents' windows taking seat 0.
+        let app = crate::state::window_info(&window).0;
+        let from = self.launcher_of(&surface).map_or("no seat".to_string(), |s| format!("seat{s}"));
+        tracing::info!("seat{seat}: activating a window ({}, launched by {from})", app.as_deref().unwrap_or("?"));
         self.activate(seat, &window);
     }
 }

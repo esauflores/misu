@@ -47,7 +47,8 @@ pub const BORDER: i32 = 2;
 pub struct Colors {
     /// Seat N's pointer and focus border: the Nth, round again past the end.
     pub seats: Vec<[f32; 4]>,
-    /// The border of a window no seat focuses.
+    /// The border of a window no seat focuses (an agent seat's windows are
+    /// in that seat's colour: dimmed toward this one when unfocused).
     pub inactive: [f32; 4],
 }
 
@@ -95,8 +96,19 @@ impl State {
     /// px wide round its rounded corners. None without shaders.
     pub fn border_of(&self, renderer: &mut GlesRenderer, window: &Window, loc: Point<i32, Logical>, alpha: f32) -> Option<PixelShaderElement> {
         let shaders = shaders(renderer)?;
-        let seat = self.focusing(window).next();
-        let color = seat.map_or(self.config.colors.inactive, |s| self.config.colors.seat(s));
+        // A window an agent seat (not seat 0, the user) launched is always in
+        // that seat's colour, so agents' windows stand out from the user's
+        // even while the user works in one: full while a seat focuses it,
+        // dimmed otherwise. The user's windows: the focusing seat's colour,
+        // else inactive.
+        let focused = self.focusing(window).next();
+        let agent = window.toplevel().and_then(|t| self.launcher_of(t.wl_surface())).filter(|&s| s != 0);
+        let color = match (agent, focused) {
+            (Some(agent), Some(_)) => self.config.colors.seat(agent),
+            (Some(agent), None) => mix(self.config.colors.seat(agent), self.config.colors.inactive, AGENT_TINT),
+            (None, Some(seat)) => self.config.colors.seat(seat),
+            (None, None) => self.config.colors.inactive,
+        };
         let size = window.geometry().size;
         let area = Rectangle::new(loc - Point::from((BORDER, BORDER)), (size.w + 2 * BORDER, size.h + 2 * BORDER).into());
         let key = (area, color.map(f32::to_bits), alpha.to_bits());
@@ -122,6 +134,14 @@ impl State {
         *cached = Some((key, element.clone()));
         Some(element)
     }
+}
+
+/// How much of its seat's colour an unfocused agent window's border has.
+const AGENT_TINT: f32 = 0.6;
+
+/// `a` over `b`, `t` of the way.
+fn mix(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
+    [0, 1, 2, 3].map(|i| a[i] * t + b[i] * (1.0 - t))
 }
 
 /// The corners' radius, inside the border.

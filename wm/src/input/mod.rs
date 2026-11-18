@@ -5,6 +5,7 @@ pub mod bindings;
 pub mod cursor;
 pub mod settings;
 
+use smithay::reexports::wayland_server::Resource as _;
 use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, GestureBeginEvent as _, GestureEndEvent as _,
@@ -167,6 +168,10 @@ impl State {
     /// Returns a requested VT switch for the DRM backend to execute.
     pub fn keyboard_input(&mut self, seat: usize, source: KeyboardSource, keycode: Keycode, key_state: KeyState, time: InputTime) -> Option<i32> {
         self.seat_active(seat);
+        if key_state == KeyState::Pressed {
+            let to = self.seats[seat].seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| f.client()).map(|c| c.id());
+            self.seats.list[seat].pressed = Some((std::time::Instant::now(), to));
+        }
         let backend = self.config.backend;
         let keyboard = self.seats[seat].seat.get_keyboard().unwrap();
         let action = keyboard.input_from_source(source, self, keycode, key_state, SERIAL_COUNTER.next_serial(), time, |state, mods, handle| {
@@ -251,6 +256,8 @@ impl State {
         self.seat_active(seat);
         self.seats.list[seat].pointer_used = true;
         if state == ButtonState::Pressed {
+            let to = self.seats[seat].pointer_under.as_ref().and_then(|(s, _)| s.client()).map(|c| c.id());
+            self.seats.list[seat].pressed = Some((std::time::Instant::now(), to));
             self.refresh_pointer(seat, time);
         }
         let pointer = self.seats[seat].seat.get_pointer().unwrap();
