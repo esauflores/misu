@@ -27,5 +27,8 @@ for skill in "$home"/.agents/skills/*; do
   done
   unlink_ours "$home/.agents/skills/$name"
 done
+for agent in "$home"/.claude/agents/*.md; do
+  [[ -L $agent && $(readlink "$agent") == "$M/wm/agents/"* ]] && unlink_ours "$agent"
+done
 
 remove_packages wm

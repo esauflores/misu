@@ -1,0 +1,1521 @@
+#!/usr/bin/env node
+// misu-ai-browser: the agent seat's own Brave, driven over the DevTools
+// protocol, since Brave (Chromium) keeps only the first Wayland seat, the
+// user's. A separate profile per seat (sign-ins persist), in a normal window
+// on the seat's current workspace. Input goes through DevTools as trusted
+// events, so it needs neither the seat's pointer nor focus, and screenshots
+// work off screen too. Run without arguments for usage.
+import { execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { resolve as resolvePath } from 'node:path';
+
+const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab=ID] [--dialog=accept[:TEXT]]
+  open [URL]             start Brave if needed; load URL in your tab showing it
+                         or a new one (no URL: your current tab, or a blank one)
+  tabs                   your tabs (* the current one); --all: every tab
+  close-tab [ID]         close your current tab (or tab ID)
+  goto URL               load URL in the tab ("example.com" means https://)
+  back, forward, reload  as Brave's buttons (reload --hard skips the cache;
+                         a page from a sent form needs reload --resend)
+  snapshot               the page's controls, frames' too, numbered:
+                         [N] role "name"; an open dialog's first.
+                         --find=TEXT filters, --from=N lists from the Nth
+                         listed control on (as the more line says)
+  text                   the page's visible text (--from=CHARS, --max=CHARS)
+  click TARGET           TARGET: N (from snapshot), text:WORDS (the element
+                         showing them), a CSS selector, or X,Y (CSS pixels,
+                         as in shot)
+  hover TARGET           move the pointer there (menus that open on hover)
+  type TEXT [TARGET]     type TEXT at the cursor (clicking TARGET first)
+  fill TEXT TARGET       replace a text field's text (dates and times too)
+  form N=VALUE... [--submit=N]
+                         set several fields at once (text, dropdowns by
+                         option, checkboxes on/off, radios on), then click N
+  select TARGET OPTION   pick a dropdown's option by its label or value
+  upload TARGET FILE...  give a file input these files (no file chooser)
+  key COMBO              Enter, Tab, Escape, arrows, F1-F12, ctrl+a, shift+Tab;
+                         Brave's own F5, ctrl+r, alt+left/right, ctrl+w and
+                         ctrl+t do what they do there
+  scroll DY [TARGET]     scroll by DY pixels (down positive), over TARGET
+  wait COND              until COND: SELECTOR or text:T shows, url:PART, or
+                         gone:SELECTOR / gone:text:T (--timeout=MS, 10000)
+  shot FILE              PNG of what the tab shows, one pixel per CSS pixel
+  eval JS                run JS in the tab (await allowed), print the value
+  close                  quit this seat's Brave, every tab in it (the user's
+                         too): to finish, use close-tab instead
+Loading a page (open URL, goto, reload, an action leading to a page) prints
+its controls and other text, as snapshot and text would. An action that
+changes the page in place prints the text lines that appeared and went away,
+and says when controls changed. Actions also print tabs they opened,
+files they downloaded (to ${'~'}/Downloads/misu-agent-N), dialogs, bot checks
+that need a person. Dialogs are answered as they open: alerts accepted,
+confirms and prompts dismissed unless the command has --dialog=accept
+(prompt text: --dialog=accept:TEXT).
+Commands act on your current tab: the last one you opened, went to or named
+with --tab (one of yours; an ID's first characters will do). A tab of the
+user's only with --user-tab=ID, when the user handed it to you (never closed);
+another agent's never. --as=NAME on every command keeps a set of tabs of your
+own when other agents may use this Brave at the same time. Numbers come from the latest snapshot (a page load's
+counts); take a new one when an action says controls changed.`;
+
+const seat = process.env.MISU_AGENT_SEAT ?? '1';
+const profile = `${process.env.XDG_CACHE_HOME || process.env.HOME + '/.cache'}/misu-agent-brave-${seat}`;
+// --as=NAME (or MISU_BROWSER_STATE) names a separate set of tabs (own and
+// current), so agents working in the same Brave at once don't take each
+// other's tabs. Subagents of one session share its environment and process,
+// so a name is the only thing telling them apart.
+const asName = (() => {
+  const at = process.argv.findIndex(a => a === '--as' || a.startsWith('--as='));
+  if (at < 2) return null;
+  const [arg] = process.argv.splice(at, 1);
+  return arg.includes('=') ? arg.slice(5) : process.argv.splice(at, 1)[0] ?? '';
+})();
+// MISU_BROWSER_STATE wins: the eval sets it, and an agent's own --as mustn't move it.
+const stateName = (process.env.MISU_BROWSER_STATE || asName || '').replace(/[^A-Za-z0-9_.-]/g, '');
+const stateFile = `${profile}/misu-tabs${stateName ? '-' + stateName : ''}.json`;
+const busyDir = `${profile}/misu-busy`;
+const guardFile = `${profile}/misu-guard.pid`;
+const dialogFile = `${profile}/misu-dialogs.json`;
+const downloadDir = `${process.env.HOME}/Downloads/misu-agent-${seat}`;
+const port = 9332 + Number(seat);
+const api = `http://127.0.0.1:${port}`;
+
+// Output fully written before exiting: a pipe takes it in 64 KiB pieces.
+const write = (stream, text) => new Promise(resolve => stream.write(text + '\n', resolve));
+const print = text => write(process.stdout, text);
+// A reader that stops early (head) is fine.
+process.stdout.on('error', e => process.exit(e.code === 'EPIPE' ? 0 : 1));
+class Failure extends Error {
+  constructor(message, code = 1) { super(message); this.code = code; }
+}
+const fail = (message, code) => { throw new Failure(message, code); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// "example.com" is https://example.com.
+const href = url => /^[a-z][a-z0-9+.-]*:(?![0-9])/i.test(url) ? url
+  : /^(localhost|127\.|\[|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)/.test(url) ? `http://${url}` : `https://${url}`;
+// A tab behind another in its window draws nothing, so input and
+// screenshots there stall: bring it to the front, only then (that also asks
+// the compositor to raise the window, as the user's seat).
+async function toFront(cdp, id) {
+  const shown = await evaluate(cdp, 'document.visibilityState').catch(() => 'visible');
+  if (shown !== 'visible') await fetch(`${api}/json/activate/${id}`).catch(() => {});
+}
+const same = (a, b) => { try { return new URL(a).href === new URL(b).href; } catch { return a === b; } };
+const round = Math.round;
+
+async function json(path, method = 'GET') {
+  const res = await fetch(api + path, { method });
+  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+  return res.json();
+}
+async function up() {
+  try { await json('/json/version'); return true; } catch { return false; }
+}
+async function pages() {
+  return (await json('/json/list')).filter(p => p.type === 'page');
+}
+
+// The tabs this tool opened (and the tabs they opened), and the current one.
+function loadState() {
+  let s = null;
+  try { s = JSON.parse(readFileSync(stateFile, 'utf8')); } catch { /* none yet */ }
+  const own = Array.isArray(s?.own) ? s.own.filter(id => typeof id === 'string') : [];
+  return { own, current: typeof s?.current === 'string' ? s.current : null };
+}
+const alive = pid => { if (!(pid > 0)) return false; try { process.kill(pid, 0); return true; } catch { return false; } };
+const pidIn = file => { try { return Number(readFileSync(file, 'utf8')) || 0; } catch { return 0; } };
+function saveState(state) {
+  try { writeFileSync(stateFile, JSON.stringify(state)); } catch { /* profile not made yet */ }
+}
+
+// One DevTools session on a page or the browser, and the sessions of the
+// page's frames on it (sessionId). A JavaScript dialog blocks its page until
+// answered, and one that opens with no session listening waits in Brave's
+// window for a person, out of DevTools' reach: so dialogs are answered as
+// they open, per `policy` (alerts and leave-page prompts accepted, confirms
+// and prompts dismissed unless --dialog=accept[:TEXT]), and noted for the
+// command's output.
+async function connect(url, policy) {
+  const ws = new WebSocket(url);
+  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = () => reject(new Error('DevTools connection failed')); });
+  let next = 0;
+  const waiting = new Map();
+  const listeners = new Map();
+  const session = { notes: [], closed: new Promise(r => ws.addEventListener('close', r)) };
+  const raw = (method, params, sessionId) => ws.send(JSON.stringify({ id: ++next, method, params, ...(sessionId && { sessionId }) }));
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.method === 'Page.javascriptDialogOpening' && typeof policy === 'function') policy(m.params, m.sessionId, raw);
+    else if (m.method === 'Page.javascriptDialogOpening') {
+      const d = m.params;
+      const [choice, text] = (policy ?? '').split(/:(.*)/s);
+      const accept = choice ? choice === 'accept' : ['alert', 'beforeunload'].includes(d.type);
+      raw('Page.handleJavaScriptDialog', { accept, ...(text !== undefined && { promptText: text }) }, m.sessionId);
+      session.notes.push(`${/^[aeiou]/.test(d.type) ? 'an' : 'a'} ${d.type} dialog "${d.message}" opened and was ${accept ? 'accepted' + (text ? ` with "${text}"` : '') : 'dismissed'}`
+        + (accept || d.type === 'alert' ? '' : ' (repeat with --dialog=accept to accept it)'));
+    }
+    if (m.method) for (const f of listeners.get(m.method) ?? []) f(m.params, m.sessionId);
+    const w = waiting.get(m.id);
+    if (!w) return;
+    waiting.delete(m.id);
+    m.error ? w.reject(new Error(m.error.message)) : w.resolve(m.result);
+  };
+  Object.assign(session, {
+    send(method, params = {}, timeout = 20000, sessionId = undefined) {
+      const id = ++next;
+      ws.send(JSON.stringify({ id, method, params, ...(sessionId && { sessionId }) }));
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => { waiting.delete(id); reject(new Error(`${method} timed out`)); }, timeout);
+        waiting.set(id, {
+          resolve: v => { clearTimeout(timer); resolve(v); },
+          reject: e => { clearTimeout(timer); reject(e); },
+        });
+      });
+    },
+    on(method, f) { listeners.set(method, [...(listeners.get(method) ?? []), f]); },
+    close() { ws.close(); },
+  });
+  return session;
+}
+
+// Between commands no command's session listens, and a dialog then would
+// wait in Brave's window for a person, blocking the page. A guard process,
+// one per seat while Brave runs, keeps sessions on your tabs (and their
+// frames) and answers such dialogs as a command would by default (alerts
+// and leave-page prompts accepted, confirms and prompts dismissed), noting
+// them for the next command; while a command runs it leaves them to it.
+// It doesn't touch the page, nor any tab you didn't open.
+// One file per running command, holding its tab (several agents may run
+// at once, each on its own tabs): only that tab's dialogs are left to it.
+const commandRunning = tab => {
+  try {
+    return readdirSync(busyDir).some(f => {
+      if (!alive(Number(f))) { rmSync(`${busyDir}/${f}`, { force: true }); return false; }
+      try { return tab && readFileSync(`${busyDir}/${f}`, 'utf8') === tab; } catch { return false; }
+    });
+  } catch { return false; }
+};
+function busy(on, tab = '') {
+  try { on ? (mkdirSync(busyDir, { recursive: true }), writeFileSync(`${busyDir}/${process.pid}`, tab)) : rmSync(`${busyDir}/${process.pid}`, { force: true }); } catch { /* no profile */ }
+}
+function noted(take) {
+  let all = [];
+  try { all = JSON.parse(readFileSync(dialogFile, 'utf8')); } catch { /* none */ }
+  if (!Array.isArray(all)) all = [];
+  const mine = all.filter(take);
+  if (mine.length) writeFileSync(dialogFile, JSON.stringify(all.filter(n => !take(n))));
+  return mine;
+}
+function startGuard() {
+  if (alive(pidIn(guardFile))) return;
+  spawn(process.execPath, [process.argv[1], '--guard'], { detached: true, stdio: 'ignore', env: process.env }).unref();
+}
+async function guard() {
+  if (alive(pidIn(guardFile))) return;
+  writeFileSync(guardFile, String(process.pid));
+  const tabOf = new Map(), attached = new Map();
+  const browser = await connect((await json('/json/version')).webSocketDebuggerUrl, (d, sessionId, raw) => {
+    if (commandRunning(tabOf.get(sessionId))) return;
+    const accept = ['alert', 'beforeunload'].includes(d.type);
+    raw('Page.handleJavaScriptDialog', { accept }, sessionId);
+    let all = [];
+    try { all = JSON.parse(readFileSync(dialogFile, 'utf8')); } catch { /* none */ }
+    if (!Array.isArray(all)) all = [];
+    all.push({ tab: tabOf.get(sessionId), type: d.type, message: d.message, accept });
+    writeFileSync(dialogFile, JSON.stringify(all.slice(-50)));
+  });
+  const follow = async sessionId => {
+    await browser.send('Page.enable', {}, 5000, sessionId).catch(() => {});
+    await browser.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, 5000, sessionId).catch(() => {});
+  };
+  browser.on('Target.attachedToTarget', (p, parent) => {
+    if (!parent || p.targetInfo.type !== 'iframe') return;
+    tabOf.set(p.sessionId, tabOf.get(parent));
+    follow(p.sessionId);
+  });
+  browser.on('Target.detachedFromTarget', p => {
+    for (const [tab, s] of attached) if (s === p.sessionId) attached.delete(tab);
+    tabOf.delete(p.sessionId);
+  });
+  const sync = async () => {
+    const own = new Set();
+    for (const f of (() => { try { return readdirSync(profile); } catch { return []; } })().filter(f => /^misu-tabs.*\.json$/.test(f))) {
+      try { for (const id of JSON.parse(readFileSync(`${profile}/${f}`, 'utf8')).own ?? []) own.add(id); } catch { /* being written */ }
+    }
+    for (const p of await pages().catch(() => [])) {
+      if (!own.has(p.id) || attached.has(p.id)) continue;
+      attached.set(p.id, null);
+      const r = await browser.send('Target.attachToTarget', { targetId: p.id, flatten: true }, 5000).catch(() => null);
+      if (!r) { attached.delete(p.id); continue; }
+      attached.set(p.id, r.sessionId);
+      tabOf.set(r.sessionId, p.id);
+      await follow(r.sessionId);
+    }
+  };
+  await sync();
+  const timer = setInterval(sync, 1000);
+  await browser.closed;
+  clearInterval(timer);
+  if (pidIn(guardFile) === process.pid) rmSync(guardFile, { force: true });
+}
+
+// A page session that hears its dialogs (Page.enable). A page that doesn't
+// answer is busy (a long script, a slow load) or blocked by a dialog;
+// navigating clears either.
+async function attach(page, policy, navigating) {
+  const cdp = await connect(page.webSocketDebuggerUrl, policy);
+  for (const n of noted(n => n.tab === page.id)) {
+    cdp.notes.push(`between commands, ${/^[aeiou]/.test(n.type) ? 'an' : 'a'} ${n.type} dialog "${n.message}" opened and was ${n.accept ? 'accepted' : 'dismissed'}`);
+  }
+  try {
+    await cdp.send('Page.enable', {}, 3000);
+  } catch {
+    if (!navigating) fail('the tab is not responding: busy (a long script or a slow load: wait and retry) or blocked by a dialog (goto a page to clear it)');
+  }
+  return cdp;
+}
+
+async function evaluate(cdp, expression, timeout) {
+  const r = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, timeout);
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+  return r.result.value;
+}
+
+// Downloads go to downloadDir instead of a save dialog, and are reported.
+async function downloads() {
+  const browser = await connect((await json('/json/version')).webSocketDebuggerUrl);
+  mkdirSync(downloadDir, { recursive: true });
+  await browser.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadDir, eventsEnabled: true });
+  const started = new Map(), done = new Map();
+  browser.on('Browser.downloadWillBegin', d => started.set(d.guid, d.suggestedFilename));
+  browser.on('Browser.downloadProgress', d => { if (d.state !== 'inProgress') done.set(d.guid, d.state); });
+  return {
+    count: () => started.size,
+    // What downloaded, waiting up to `grace` ms for one to start (the
+    // setting ends with this session) and a minute for those that started.
+    async finish(grace = 0) {
+      for (const end = Date.now() + grace; !started.size && Date.now() < end;) await sleep(100);
+      const until = Date.now() + 60000;
+      while ([...started.keys()].some(g => !done.has(g)) && Date.now() < until) await sleep(200);
+      browser.close();
+      return [...started].map(([g, name]) => ({ completed: `downloaded ${downloadDir}/${name}`, canceled: `download of ${name} canceled` }[done.get(g)] ?? `still downloading ${downloadDir}/${name}`));
+    },
+  };
+}
+
+// Every frame of the tab, each a place to run scripts in: the top document
+// in its own world, other frames in a world of ours (their page's scripts
+// don't see it), which reaches cross-origin frames too. Cross-site frames
+// run in processes of their own, each reached through a session of its own.
+async function frameSessions(cdp) {
+  if (cdp.oopifs) return;
+  cdp.oopifs = new Map();
+  const follow = sessionId => cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, 3000, sessionId).catch(() => {});
+  cdp.on('Target.attachedToTarget', p => {
+    if (p.targetInfo.type !== 'iframe') return;
+    cdp.oopifs.set(p.targetInfo.targetId, p.sessionId);
+    cdp.send('Page.enable', {}, 3000, p.sessionId).catch(() => {});
+    follow(p.sessionId);
+  });
+  cdp.on('Target.detachedFromTarget', p => {
+    for (const [frame, s] of cdp.oopifs) if (s === p.sessionId) cdp.oopifs.delete(frame);
+  });
+  await follow(undefined);
+  await sleep(150);
+}
+
+// A frame's element in its parent: where its content starts there, and
+// whether it shows.
+const OWNER = `function () {
+  const r = this.getBoundingClientRect(), s = getComputedStyle(this);
+  const hit = this.ownerDocument.elementFromPoint(innerWidth / 2, innerHeight / 2);
+  const name = this.title || this.getAttribute('aria-label') || this.name || this.getAttribute('src') || '';
+  // Where the frame's content starts, past border and padding, and its scale (a transform).
+  const sx = this.offsetWidth ? r.width / this.offsetWidth : 1, sy = this.offsetHeight ? r.height / this.offsetHeight : 1;
+  const pl = parseFloat(s.paddingLeft) || 0, pt = parseFloat(s.paddingTop) || 0;
+  return { x: r.left + (this.clientLeft + pl) * sx, y: r.top + (this.clientTop + pt) * sy, sx, sy,
+    width: (this.clientWidth - pl - (parseFloat(s.paddingRight) || 0)) * sx, height: (this.clientHeight - pt - (parseFloat(s.paddingBottom) || 0)) * sy,
+    shown: r.width >= 20 && r.height >= 20 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0',
+    covers: hit === this && r.width * r.height > innerWidth * innerHeight * 0.6,
+    label: this.tagName.toLowerCase() + (this.id ? '#' + this.id : '') + ' "' + name.replace(/\\s+/g, ' ').slice(0, 60) + '"' };
+}`;
+
+async function frames(cdp, boxes = true) {
+  await frameSessions(cdp);
+  const all = [];
+  const walk = (tree, sessionId, root) => {
+    const f = tree.frame;
+    if (!root && cdp.oopifs.has(f.id)) return;
+    all.push({ id: f.id, parentId: f.parentId ?? null, sessionId, top: !sessionId && !f.parentId });
+    for (const c of tree.childFrames ?? []) walk(c, sessionId, false);
+  };
+  for (const sessionId of [undefined, ...cdp.oopifs.values()]) {
+    const r = await cdp.send('Page.getFrameTree', {}, 3000, sessionId).catch(() => null);
+    if (r) walk(r.frameTree, sessionId, true);
+  }
+  cdp.worlds ??= new Map();
+  for (const f of all.filter(f => !f.top)) {
+    if (!cdp.worlds.has(f.id)) {
+      const r = await cdp.send('Page.createIsolatedWorld', { frameId: f.id, worldName: 'misu' }, 3000, f.sessionId).catch(() => null);
+      if (r) cdp.worlds.set(f.id, r.executionContextId);
+    }
+    f.contextId = cdp.worlds.get(f.id);
+  }
+  const usable = all.filter(f => f.top || f.contextId);
+  if (!boxes) return usable;
+  const byId = new Map(all.map(f => [f.id, f]));
+  const box = async f => {
+    if (f.box !== undefined) return f.box;
+    if (f.top) return f.box = { x: 0, y: 0, sx: 1, sy: 1, visible: true, covers: false, chain: [] };
+    const p = byId.get(f.parentId);
+    const pb = p && (p.top || p.contextId) ? await box(p) : null;
+    if (!pb) return f.box = null;
+    try {
+      const { backendNodeId } = await cdp.send('DOM.getFrameOwner', { frameId: f.id }, 3000, p.sessionId);
+      const { object } = await cdp.send('DOM.resolveNode', { backendNodeId, ...(p.contextId && { executionContextId: p.contextId }) }, 3000, p.sessionId);
+      const { result } = await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: OWNER, returnByValue: true }, 3000, p.sessionId);
+      const o = result.value, x = pb.x + o.x * pb.sx, y = pb.y + o.y * pb.sy;
+      f.label = `${o.label} from ${round(x)},${round(y)} to ${round(x + o.width * pb.sx)},${round(y + o.height * pb.sy)}`;
+      return f.box = {
+        x, y, sx: pb.sx * o.sx, sy: pb.sy * o.sy, covers: p.top ? o.covers : pb.covers,
+        visible: pb.visible && o.shown,
+        chain: [{ objectId: object.objectId, sessionId: p.sessionId }, ...pb.chain],
+      };
+    } catch { return f.box = null; }
+  };
+  for (const f of usable) await box(f);
+  return usable.filter(f => f.box);
+}
+
+async function run(cdp, f, expression, timeout) {
+  const r = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, ...(f.contextId && { contextId: f.contextId }) }, timeout, f.sessionId);
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+  return r.result.value;
+}
+
+// Page-side helpers, in each frame: elements through open shadow roots; a
+// target by snapshot number, text:WORDS or selector; whether it shows.
+const PAGE = `
+const misuAll = (root, sel, out = []) => {
+  for (const el of root.querySelectorAll('*')) {
+    if (el.matches(sel)) out.push(el);
+    if (el.shadowRoot) misuAll(el.shadowRoot, sel, out);
+  }
+  return out;
+};
+const misuShown = el => {
+  const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+  return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0';
+};
+// The element showing WORDS (any case): a control or link whose text is
+// exactly them first, then any element's, then the innermost containing
+// them. Only elements holding text with the words are looked at, open
+// shadow roots included; a text input's value isn't its text.
+const misuControl = 'a[href], button, input, textarea, select, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=option], [role=checkbox], [role=radio], [onclick]';
+const misuByText = words => {
+  const norm = t => String(t ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+  words = norm(words);
+  const all = misuAll(document, '*');
+  const near = new Set();
+  const climb = el => { for (; el && !near.has(el); el = el.parentElement ?? el.getRootNode().host) near.add(el); };
+  for (const root of [document, ...all.filter(el => el.shadowRoot).map(el => el.shadowRoot)]) {
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) if (n.data.toLowerCase().includes(words)) climb(n.parentElement);
+  }
+  const own = el => [el.matches('input[type=submit], input[type=button], input[type=reset]') ? el.value : '', el.getAttribute('aria-label')];
+  for (const el of all) if (own(el).some(t => norm(t).includes(words))) climb(el);
+  // Words split over elements ("Log<b>in</b>"): every element, as a last resort.
+  const pool = near.size ? all.filter(el => near.has(el)) : all;
+  let exactControl = null, exact = null, inner = null;
+  for (const el of pool) {
+    // Elements far longer than the words can't show exactly them, and an
+    // innermost one is shorter: skip their (costly) rendered text.
+    if ((el.textContent?.length ?? 0) > words.length * 4 + 400 && (exact || inner)) continue;
+    if (el.closest('head, script, style, noscript, template')) continue;
+    const ts = [el.innerText ?? el.textContent, ...own(el)].map(norm);
+    if (!ts.some(t => t.includes(words)) || !misuShown(el)) continue;
+    if (ts.includes(words)) {
+      if (!exactControl && el.matches(misuControl)) exactControl = el;
+      if (!exact || misuWithin(el, exact)) exact = el;
+    }
+    if (!inner || misuWithin(el, inner)) inner = el;
+  }
+  return exactControl ?? exact?.closest(misuControl) ?? exact ?? inner?.closest(misuControl) ?? inner;
+};
+// Whether inner is outer or inside it, through shadow roots.
+const misuWithin = (inner, outer) => {
+  for (let n = inner; n; n = n.parentNode ?? n.host) if (n === outer) return true;
+  return false;
+};
+// What covers el at x,y, if anything: something over it that isn't part of
+// it. A widget that draws over its own invisible or tiny input (a code
+// editor's text area) isn't a cover, unless what's on top sits in a layer
+// of its own (fixed, a dialog); the widget is kept as what a click may land on.
+const misuCover = (el, x, y) => {
+  const hit = el.getRootNode().elementFromPoint(x, y);
+  if (!hit || misuWithin(hit, el) || misuWithin(el, hit) || (el.labels && [...el.labels].some(l => l.contains(hit)))) return null;
+  const r = el.getBoundingClientRect(), st = getComputedStyle(el);
+  // How much of it shows, clipped by its ancestors (CodeMirror keeps its
+  // text area inside a box of 3 by 0 pixels).
+  let [l, t, rr, b] = [r.left, r.top, r.right, r.bottom];
+  for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+    if (getComputedStyle(a).overflow === 'visible') continue;
+    const ar = a.getBoundingClientRect();
+    [l, t, rr, b] = [Math.max(l, ar.left), Math.max(t, ar.top), Math.min(rr, ar.right), Math.min(b, ar.bottom)];
+  }
+  if (!(Number(st.opacity) < 0.05 || rr - l <= 4 || b - t <= 4 || st.color === 'transparent' || st.clipPath !== 'none')) return hit;
+  const mine = new Set();
+  for (let n = el; n; n = n.parentNode ?? n.host) mine.add(n);
+  let common = hit, layered = false;
+  for (; common && !mine.has(common); common = common.parentNode ?? common.host) {
+    if (common.nodeType === 1 && (['fixed', 'sticky'].includes(getComputedStyle(common).position) || common.matches('dialog, [role=dialog], [aria-modal=true]'))) layered = true;
+  }
+  const top = !common || common.nodeType !== 1 || ['HTML', 'BODY'].includes(common.tagName) || common.parentElement?.tagName === 'BODY';
+  if (layered || top) return hit;
+  window.misuWidget = common;
+  return null;
+};
+const misuFind = target => {
+  if (/^[0-9]+$/.test(target)) return misuAll(document, '[data-misu-ref="' + target + '"]')[0];
+  // A command looks a target up several times: the first find is kept for it.
+  if (target.startsWith('text:')) {
+    const kept = window.misuFound;
+    if (kept?.target === target && kept.el.isConnected && Date.now() - kept.at < 5000) return kept.el;
+    const el = misuByText(target.slice(5));
+    window.misuFound = el && { target, el, at: Date.now() };
+    return el;
+  }
+  try { return misuAll(document, target)[0]; } catch { throw new Error('not a control number, text:WORDS or CSS selector: ' + target); }
+};
+const misuDescribe = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '')
+  + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).slice(0, 2).join('.') : '');
+`;
+
+// The frame showing a target (the top document first).
+async function locate(cdp, target) {
+  // Numbers live only in frames that show (a hidden one may keep old ones).
+  const numbered = /^[0-9]+$/.test(target);
+  for (const f of (await frames(cdp)).filter(f => !numbered || f.box.visible)) {
+    const found = await run(cdp, f, `(() => { ${PAGE} return !!misuFind(${JSON.stringify(target)}); })()`, 5000).catch(e => {
+      if (/not a control number/.test(e.message)) fail(e.message.split('\n')[0].replace(/^Error: /, ''), 2);
+      return false;
+    });
+    if (found) return f;
+  }
+  fail(/^[0-9]+$/.test(target) ? `no control ${target}; take a snapshot` : `nothing matches ${target}`);
+}
+// Run BODY on a target's element (el) in its frame.
+async function onTarget(cdp, target, body) {
+  const f = await locate(cdp, target);
+  return { frame: f, value: await run(cdp, f, `(() => { ${PAGE} const el = misuFind(${JSON.stringify(target)}); ${body} })()`) };
+}
+
+// One frame's controls, numbered from base + 1: controls, focusable
+// elements with a name or role, and elements that only act clickable (an
+// onclick, a pointer cursor) outside any control; headings as context; an
+// open dialog's controls first.
+const SNAPSHOT = base => `(() => { ${PAGE}
+  window.misuSnapshot = { running: true, at: Date.now() };
+  const CONTROL = 'a[href], button, input:not([type=hidden]), textarea, select, summary, [contenteditable=""], [contenteditable=true], [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=textbox], [role=searchbox], [role=combobox], [role=slider], [role=treeitem]';
+  const DIALOGS = 'dialog[open], [aria-modal=true], [role=dialog], [role=alertdialog]';
+  for (const el of misuAll(document, '[data-misu-ref]')) el.removeAttribute('data-misu-ref');
+  const onScreen = el => { const r = el.getBoundingClientRect(); return r.x < innerWidth && r.y < innerHeight && r.x + r.width > 0 && r.y + r.height > 0; };
+  const clip = (t, n = 80) => (t ?? '').replace(/[\\u200B-\\u200D\\uFEFF]/g, '').replace(/\\s+/g, ' ').trim().slice(0, n);
+  const labelled = el => (el.getAttribute('aria-labelledby') ?? '').split(' ')
+    .map(id => el.ownerDocument.getElementById(id)?.innerText).filter(Boolean).join(' ');
+  // Unlabelled checkboxes and radios: the text beside them.
+  const beside = el => ['checkbox', 'radio'].includes(el.type)
+    ? (el.nextSibling?.textContent || el.parentElement?.innerText || '') : '';
+  const name = el => clip(el.getAttribute('aria-label') || labelled(el) || el.labels?.[0]?.innerText
+    || (el.tagName === 'SELECT' ? '' : el.innerText) || (['submit', 'button', 'reset'].includes(el.type) ? el.value || (el.type === 'submit' ? 'Submit' : '') : '') || el.getAttribute('placeholder')
+    || el.getAttribute('title') || el.getAttribute('alt') || el.querySelector?.('img[alt]')?.getAttribute('alt')
+    || beside(el) || el.getAttribute('name') || '');
+  const role = el => el.getAttribute('role') || ({ A: 'link', BUTTON: 'button', SELECT: 'select', TEXTAREA: 'textbox', SUMMARY: 'summary' }[el.tagName])
+    || (el.tagName === 'INPUT' ? ({ checkbox: 'checkbox', radio: 'radio', submit: 'button', button: 'button', reset: 'button', image: 'button', range: 'slider', file: 'file' }[el.type] ?? 'textbox(' + el.type + ')')
+      : el.isContentEditable ? 'textbox' : el.matches(CONTROL) || el.matches('[tabindex]') ? el.tagName.toLowerCase() : 'clickable');
+  const state = el => {
+    let s = '';
+    if (el.tagName === 'SELECT') {
+      const opts = [...el.options].map(o => clip(o.label, 40));
+      s += ' value="' + clip(el.selectedOptions[0]?.label ?? '') + '" options=' + JSON.stringify(opts.slice(0, 15)) + (opts.length > 15 ? '+' + (opts.length - 15) : '');
+    } else if (el.type === 'file') {
+      if (el.files?.length) s += ' files=' + JSON.stringify([...el.files].map(f => f.name));
+    } else if ('value' in el && el.value && !['BUTTON', 'LI'].includes(el.tagName) && !['checkbox', 'radio', 'submit', 'button', 'reset', 'image'].includes(el.type)) {
+      s += ' value="' + clip(el.type === 'password' ? '•••' : el.value) + '"';
+    }
+    if (el.type === 'radio' && el.name) s += ' group=' + el.name;
+    const aria = a => el.getAttribute('aria-' + a);
+    if (el.checked || aria('checked') === 'true') s += ' checked';
+    if (aria('selected') === 'true') s += ' selected';
+    if (aria('pressed') === 'true') s += ' pressed';
+    if (aria('expanded')) s += aria('expanded') === 'true' ? ' expanded' : ' collapsed';
+    if (aria('current') && aria('current') !== 'false') s += ' current';
+    if (el.disabled || aria('disabled') === 'true') s += ' disabled';
+    if (el.tagName === 'A') s += ' -> ' + clip(el.getAttribute('href'), 100);
+    return s;
+  };
+  const pointer = el => getComputedStyle(el).cursor === 'pointer';
+  const candidates = misuAll(document, '*').filter(el => {
+    if (/^H[1-3]$/.test(el.tagName) || el.tagName === 'IFRAME' || el.tagName === 'FRAME') return true;
+    if (el.matches(CONTROL)) return true;
+    if (el.closest('a[href], button, [role=button], [role=link], label, select, summary')) return false;
+    if (el.matches('[tabindex]:not([tabindex="-1"])')) return !!(el.getAttribute('role') || name(el));
+    // (The cursor style is looked at only where text is: it costs.)
+    return (el.hasAttribute('onclick') || ([...el.childNodes].some(n => n.nodeType === 3 && n.data.trim())
+        && pointer(el) && !(el.parentElement && pointer(el.parentElement))))
+      && !el.querySelector(CONTROL) && !!clip(el.innerText);
+  }).filter(misuShown);
+  const dialogs = misuAll(document, DIALOGS).filter(d => misuShown(d) && onScreen(d) && d.getAttribute('aria-hidden') !== 'true');
+  const inDialog = el => dialogs.some(d => d.contains(el));
+  const ordered = dialogs.length ? [...candidates.filter(inDialog), ...candidates.filter(el => !inDialog(el))] : candidates;
+  const items = [], refs = [], named = [];
+  let n = ${base};
+  for (const el of ordered) {
+    if (/^H[1-3]$/.test(el.tagName)) { items.push({ h: '#'.repeat(Number(el.tagName[1])) + ' ' + clip(el.innerText) }); continue; }
+    if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
+      const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+      const sx = el.offsetWidth ? r.width / el.offsetWidth : 1, sy = el.offsetHeight ? r.height / el.offsetHeight : 1;
+      items.push({ m: [r.left + (el.clientLeft + (parseFloat(s.paddingLeft) || 0)) * sx, r.top + (el.clientTop + (parseFloat(s.paddingTop) || 0)) * sy] });
+      continue;
+    }
+    refs.push(el);
+    const label = name(el);
+    named.push({ el, label, item: items.length });
+    items.push({ line: '[' + ++n + '] ' + role(el) + ' "' + label + '"' + state(el) });
+  }
+  // Controls with the same label (a "Buy" on every row) say which row: the
+  // text of the largest part of the page around each that holds no other.
+  const same = new Map();
+  for (const c of named) if (c.label) same.set(c.label, [...(same.get(c.label) ?? []), c]);
+  for (const group of same.values()) {
+    if (group.length < 2 || group.length > 60) continue;
+    for (const c of group) {
+      let around = c.el;
+      while (around.parentElement && !group.some(o => o !== c && around.parentElement.contains(o.el))) around = around.parentElement;
+      const text = clip((around.innerText ?? '').split(c.label).join(' '), 50);
+      if (around !== c.el && text) items[c.item].line += ' (by "' + text + '")';
+    }
+  }
+  // Numbers are written after everything is read: a write between reads
+  // makes the page work its styles out again, once per control.
+  refs.forEach((el, i) => el.setAttribute('data-misu-ref', String(${base} + i + 1)));
+  const result = { count: n - ${base}, items, dialog: dialogs.length ? name(dialogs[0]).slice(0, 60) || 'unnamed' : null };
+  window.misuSnapshot = { result, href: location.href, at: Date.now(), running: false };
+  return result;
+})()`;
+
+// A Cloudflare bot check: the whole page ("Just a moment...") or a widget in it.
+const CHALLENGE = `(document.querySelector('#cf-error-details, .cf-error-details') || /you have been blocked|error 1020|access denied/i.test(document.title + ' ' + (document.querySelector('h1, h2')?.innerText ?? '')) && /cloudflare/i.test(document.body?.innerText ?? '') ? 'blocked'
+  : /^(just a moment|attention required|un momento|einen moment|un instant)/i.test(document.title)
+  || !!document.querySelector('#challenge-form, #challenge-stage, #cf-challenge-running') ? 'page'
+  : document.querySelector('.cf-turnstile, iframe[src*="challenges.cloudflare.com"], [name="cf-turnstile-response"]') ? 'widget' : null)`;
+
+function where() {
+  try {
+    const tree = JSON.parse(execFileSync('wm', ['msg', 'tree'], { encoding: 'utf8' })).result;
+    const s = tree.seats.find(s => String(s.index) === seat);
+    return s ? ` (workspace ${s.workspace_number})` : '';
+  } catch { return ''; }
+}
+
+// After a page loads: a full-page bot check usually passes by itself within
+// seconds; one that doesn't needs the user.
+async function botCheck(cdp) {
+  const check = await evaluate(cdp, CHALLENGE, 3000).catch(() => null);
+  if (check === 'blocked') return cdp.notes.push(`the site's Cloudflare rules block this browser: ask the user what to do, and don't try to get around it (the page is open in your Brave window${where().replace(' (', ', ').replace(')', '')})`);
+  if (check !== 'page') return;
+  for (let i = 0; i < 30; i++) {
+    await sleep(500);
+    if (await evaluate(cdp, CHALLENGE, 3000).catch(() => 'page') !== 'page') {
+      await loaded(cdp);
+      cdp.notes.push('(a Cloudflare check passed by itself)');
+      return;
+    }
+  }
+  cdp.notes.push(`Cloudflare's bot check is waiting for a person: ask the user to complete it in your Brave window${where()}, then continue (it stays passed for this profile a while)`);
+}
+
+async function snapshot(cdp, find, from) {
+  const all = await frames(cdp);
+  const parts = [];
+  let base = 0;
+  for (const f of all.filter(f => !f.top && !f.box.visible)) {
+    await run(cdp, f, `(() => { ${PAGE} for (const el of misuAll(document, '[data-misu-ref]')) el.removeAttribute('data-misu-ref'); })()`, 3000).catch(() => {});
+  }
+  // A very large page may take longer than the 10 s a snapshot waits: its
+  // reading goes on in the page, which keeps the result for the next
+  // snapshot (within a minute, same page) to pick up.
+  const kept = await evaluate(cdp, `(() => { const s = window.misuSnapshot; if (!s) return null;
+    if (s.running) return Date.now() - s.at < 120000 ? 'running' : null;
+    if (s.href !== location.href || Date.now() - s.at > 60000 || s.claimed) return null;
+    s.claimed = true; return s.result; })()`, 3000).catch(() => null);
+  if (kept === 'running') return `${await evaluate(cdp, 'document.title + " — " + location.href')}\n(still reading this very large page: run snapshot again in a few seconds)`;
+  for (const f of all.filter(f => f.top || f.box.visible)) {
+    if (f.top && kept) { base += kept.count; parts.push({ f, ...kept }); continue; }
+    const r = await run(cdp, f, SNAPSHOT(base), 10000).catch(e => ({ count: 0, items: [], error: e.message.split('\n')[0] }));
+    // (The page can't answer anything else until it is done.)
+    if (f.top && /timed out/.test(r.error ?? '')) return '(still reading this very large page: run snapshot again in a few seconds)';
+    if (f.top && r.error) fail(`could not read the page: ${r.error}`);
+    if (f.top) await evaluate(cdp, 'window.misuSnapshot && (window.misuSnapshot.claimed = true)', 3000).catch(() => {});
+    base += r.count;
+    parts.push({ f, ...r });
+  }
+  const main = parts[0];
+  // Frames come where they are in the page's document (one covering the
+  // page, or holding a dialog, first), each in a section of its own.
+  const first = parts.filter(p => p !== main && p.f.parentId === main.f.id && (p.f.box.covers || p.dialog));
+  const lines = [await evaluate(cdp, 'document.title.replace(/\\s+/g, " ").slice(0, 120) + " — " + location.href')];
+  const check = await evaluate(cdp, CHALLENGE).catch(() => null);
+  if (check === 'blocked') lines.push("(Cloudflare blocks this browser here: ask the user what to do)");
+  else if (check) lines.push(`(a Cloudflare bot check ${check === 'page' ? 'covers the page' : 'is on the page'}: it may pass by itself; if not, ask the user to complete it, and don't click it yourself)`);
+  if (main.dialog) lines.push(`(a dialog is open: "${main.dialog}"; its controls come first)`);
+  for (const p of first) lines.push(`(the frame ${p.f.label} ${p.dialog ? `holds a dialog "${p.dialog}"` : 'covers the page'}; its controls come first)`);
+  const rows = [];
+  const emit = (p, header) => {
+    rows.push({ header });
+    if (p.error) rows.push({ note: `(unreadable: ${p.error})` });
+    const kids = parts.filter(q => q !== main && q.f.parentId === p.f.id && !first.includes(q));
+    const placed = new Set();
+    const child = k => { placed.add(k); emit(k, `--- frame ${k.f.label} ---`); rows.push({ header }); };
+    for (const it of p.items) {
+      if (!it.m) { rows.push(it); continue; }
+      const k = kids.find(k => !placed.has(k) && Math.abs(k.f.box.x - p.f.box.x - it.m[0]) < 2 && Math.abs(k.f.box.y - p.f.box.y - it.m[1]) < 2);
+      if (k) child(k);
+    }
+    for (const k of kids.filter(k => !placed.has(k))) child(k);
+  };
+  for (const p of first) emit(p, `--- frame ${p.f.label} ---`);
+  emit(main, first.length ? '--- the page ---' : null);
+  const want = (find ?? '').toLowerCase(), skip = (Number(from) || 1) - 1;
+  let seen = 0, listed = 0, header = null, shown = null, heading = null, headingShown = false, under = 0;
+  for (const row of rows) {
+    if ('header' in row) { if (row.header !== header) heading = null; header = row.header; continue; }
+    // With --find, a heading that matches brings the controls under it (up
+    // to the next heading of its level or above), and matches show their heading.
+    if (row.h) {
+      const level = row.h.indexOf(' ');
+      if (want && under && level <= under) under = 0;
+      if (want && row.h.toLowerCase().includes(want)) under = level;
+      heading = row.h; headingShown = false; continue;
+    }
+    if (row.note) { lines.push(header ?? '', row.note); continue; }
+    if (want && !under && !row.line.toLowerCase().includes(want)) continue;
+    if (seen++ < skip || listed >= 300) continue;
+    if (header !== shown && !(shown === null && header === null)) { lines.push(header ?? '--- the page ---'); }
+    shown = header;
+    if (heading && !headingShown) { lines.push(heading); headingShown = true; }
+    lines.push(row.line); listed++;
+  }
+  if (seen > skip + listed) lines.push(`(${seen - skip - listed} more; snapshot --from=${skip + listed + 1}${want ? ' --find=' + find : ''} or --find=TEXT)`);
+  if (!base) lines.push('(no controls)');
+  return lines.join('\n');
+}
+
+// Carry a point in a frame out to the top page, scrolling each frame's
+// element into view on the way; null if each level shows it, else what covers it.
+const LIFT = `function (x, y) {
+  const at = () => {
+    const r = this.getBoundingClientRect(), s = getComputedStyle(this);
+    const sx = this.offsetWidth ? r.width / this.offsetWidth : 1, sy = this.offsetHeight ? r.height / this.offsetHeight : 1;
+    return { x: r.left + (this.clientLeft + (parseFloat(s.paddingLeft) || 0) + x) * sx, y: r.top + (this.clientTop + (parseFloat(s.paddingTop) || 0) + y) * sy };
+  };
+  let p = at();
+  if (p.x < 0 || p.y < 0 || p.x > innerWidth || p.y > innerHeight) {
+    this.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    p = at();
+    if (p.x < 0 || p.y < 0 || p.x > innerWidth || p.y > innerHeight) { scrollBy({ left: p.x - innerWidth / 2, top: p.y - innerHeight / 2, behavior: 'instant' }); p = at(); }
+  }
+  const hit = this.getRootNode().elementFromPoint(p.x, p.y);
+  let mine = false;
+  for (let n = this; n; n = n.parentNode ?? n.host) if (n === hit) mine = true;
+  return { ...p, covered: hit && !mine && !this.contains(hit) ? hit.tagName.toLowerCase() + (hit.id ? '#' + hit.id : '') : null };
+}`;
+
+// A target's centre in top-page CSS pixels, scrolled into view at once
+// (smooth scrolling would move it after it was measured); fails if
+// something else covers it there.
+async function point(cdp, target) {
+  const xy = /^(-?[0-9.]+),(-?[0-9.]+)$/.exec(target);
+  if (xy) return { x: Number(xy[1]), y: Number(xy[2]) };
+  const { frame, value: p } = await onTarget(cdp, target, `
+    if (!misuShown(el)) return { hidden: true };
+    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    window.misuWidget = null;
+    const cover = misuCover(el, x, y);
+    return { x, y, covered: cover ? misuDescribe(cover) : null };`);
+  if (p.hidden) fail(`${target} is not shown (hidden or of no size); take a snapshot`);
+  if (p.covered) { p.x = frame.box.x + p.x * frame.box.sx; p.y = frame.box.y + p.y * frame.box.sy; }
+  for (const link of frame.box.chain) {
+    if (p.covered) break;
+    const r = await cdp.send('Runtime.callFunctionOn', { objectId: link.objectId, functionDeclaration: LIFT, arguments: [{ value: p.x }, { value: p.y }], returnByValue: true }, 5000, link.sessionId);
+    Object.assign(p, r.result.value);
+  }
+  if (p.covered) fail(`${target} is covered by ${p.covered} at ${round(p.x)},${round(p.y)}; close what covers it first`);
+  return { x: p.x, y: p.y, frame };
+}
+
+// Run an input action and say what it caused: a page it led to (a load or
+// an in-page route change, watched for a second), tabs it opened, downloads.
+async function act(cdp, page, state, action) {
+  const tabs = new Set((await pages()).map(p => p.id));
+  const location = async () => evaluate(cdp, 'location.href', 1500).catch(() => null);
+  const before = await location() ?? page.url;
+  const titleBefore = await evaluate(cdp, 'document.title', 1500).catch(() => null);
+  const textBefore = await pageText(cdp), controlsBefore = await controlCount(cdp);
+  const frameUrls = async () => {
+    const urls = new Map();
+    const walk = t => { if (t.frame.parentId) urls.set(t.frame.id, t.frame.url); for (const c of t.childFrames ?? []) walk(c); };
+    for (const sessionId of [undefined, ...(cdp.oopifs?.values() ?? [])]) {
+      const r = await cdp.send('Page.getFrameTree', {}, 2000, sessionId).catch(() => null);
+      if (r) walk(r.frameTree);
+    }
+    return urls;
+  };
+  await frameSessions(cdp);
+  const framesBefore = await frameUrls();
+  // What the action sets off, from events rather than fixed waits: a
+  // navigation the page asks for, frames loading, requests in flight, and
+  // when the page's DOM last changed.
+  let loadedNew = false, requested = false, navEnded = false, requestSeen = false;
+  const frameLoading = new Set(), inflight = new Set();
+  cdp.on('Page.frameNavigated', (p, sessionId) => { if (!sessionId && !p.frame.parentId) loadedNew = true; });
+  cdp.on('Page.frameRequestedNavigation', (p, sessionId) => { if (!sessionId && p.frameId === page.id && p.disposition === 'currentTab') requested = true; });
+  cdp.on('Page.frameStartedLoading', (p, sessionId) => { if (sessionId || p.frameId !== page.id) frameLoading.add(p.frameId); });
+  cdp.on('Page.frameStoppedLoading', (p, sessionId) => { frameLoading.delete(p.frameId); if (!sessionId && p.frameId === page.id) navEnded = true; });
+  cdp.on('Page.navigatedWithinDocument', (p, sessionId) => { if (!sessionId && p.frameId === page.id) navEnded = true; });
+  cdp.on('Network.requestWillBeSent', (p, sessionId) => { if (!sessionId && ['XHR', 'Fetch', 'Document'].includes(p.type)) { inflight.add(p.requestId); requestSeen = true; } });
+  cdp.on('Network.loadingFinished', p => inflight.delete(p.requestId));
+  // A navigation that fails (or a 204) never commits: it ends here.
+  cdp.on('Network.loadingFailed', p => { inflight.delete(p.requestId); if (p.type === 'Document') navEnded = true; });
+  await cdp.send('Network.enable', {}, 2000).catch(() => {});
+  const quietFor = () => evaluate(cdp, `(() => { const w = window; if (!w.misuObserver) { w.misuChanged = 0; w.misuObserver = new MutationObserver(() => { w.misuChanged = performance.now(); }); w.misuObserver.observe(document, { subtree: true, childList: true, characterData: true, attributes: true }); } return performance.now() - w.misuChanged; })()`, 500).catch(() => Infinity);
+  await quietFor();
+  const files = await downloads();
+  // A link to another page is watched longer: in-page routers can take seconds.
+  const link = await action();
+  let url = before;
+  const started = Date.now(), cap = link && !same(link, before) ? 5000 : 1500;
+  while (Date.now() - started < cap) {
+    await sleep(50);
+    if (requested || loadedNew) break;
+    url = await location() ?? (await pages()).find(p => p.id === page.id)?.url ?? before;
+    if (url !== before) break;
+    // Settled: nothing loading, the DOM quiet for 150 ms; and either the page
+    // reacted (a change or a request since the action) or 400 ms passed,
+    // for what it does after a delay (a debounced search, a toast).
+    const elapsed = Date.now() - started;
+    if (elapsed >= 150 && !inflight.size && !frameLoading.size) {
+      const quiet = await quietFor();
+      if (quiet >= 150 && (elapsed >= 400 || requestSeen || quiet < elapsed)) break;
+    }
+  }
+  // A navigation asked for: it lands, turns into a download, or ends (failed, a 204).
+  for (const until = Date.now() + 10000; requested && !loadedNew && !navEnded && !files.count() && Date.now() < until;) await sleep(50);
+  url = await location() ?? url;
+  const said = [];
+  if (url !== before || loadedNew) {
+    await loaded(cdp);
+    if (!loadedNew) {
+      // An in-page route: routers swap the content and title after the URL.
+      // Wait until the title is a new one and the DOM is quiet (1.5 s at most,
+      // for routes that keep the title).
+      for (const until = Date.now() + 1500; Date.now() < until;) {
+        await sleep(100);
+        const t = await evaluate(cdp, 'document.title', 1500).catch(() => null);
+        if (t !== null && t !== titleBefore && !inflight.size && await quietFor() >= 150) break;
+      }
+    }
+    await botCheck(cdp);
+    // The new page's controls, so reading it takes no command of its own.
+    said.push(await shortSnapshot(cdp));
+  } else {
+    // A form or link inside a frame loads there.
+    for (const until = Date.now() + 5000; frameLoading.size && Date.now() < until;) await sleep(50);
+    for (const [id, u] of await frameUrls()) {
+      if (framesBefore.has(id) && framesBefore.get(id) !== u) said.push(`a frame is now at: ${u} (its controls: snapshot)`);
+    }
+    // What changed on the page, so seeing it takes no command of its own.
+    said.push(...changes(textBefore, await pageText(cdp)));
+    const controlsAfter = await controlCount(cdp);
+    if (controlsBefore && controlsAfter && controlsAfter.join('\n') !== controlsBefore.join('\n')) {
+      const d = controlsAfter.length - controlsBefore.length;
+      said.push(`(${d > 0 ? d + ' controls appeared' : d < 0 ? -d + ' controls went away' : 'controls changed'}: snapshot for their numbers)`);
+    }
+  }
+  // Tabs this tab opened (not ones another agent or the user opened meanwhile).
+  const browser = await connect((await json('/json/version')).webSocketDebuggerUrl);
+  const { targetInfos } = await browser.send('Target.getTargets', {}, 5000).catch(() => ({ targetInfos: [] }));
+  browser.close();
+  for (const t of targetInfos.filter(t => t.type === 'page' && !tabs.has(t.targetId) && t.openerId === page.id)) {
+    state.own.push(t.targetId);
+    said.push(`opened tab ${t.targetId}: ${t.url} (use --tab=${t.targetId})`);
+  }
+  // A link may download without loading anything (<a download>): Brave
+  // saves to our folder only while this session lasts, so wait for it.
+  said.push(...await files.finish(link && url === before && !loadedNew ? 1000 : 0));
+  saveState(state);
+  if (said.length || !cdp.notes.length) await print(said.join('\n') || 'ok');
+}
+
+const pageText = cdp => evaluate(cdp, 'document.body?.innerText ?? ""', 2000).catch(() => null);
+// The page's controls (kind and label each), to tell when they change: a
+// count alone misses some swapped for as many others.
+const controlCount = cdp => evaluate(cdp, `[...document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, [contenteditable=true], [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option], [role=menuitem], [role=textbox], [role=combobox]')].map(e => e.tagName + ':' + (e.getAttribute('aria-label') || e.textContent || e.name || '').trim().slice(0, 40))`, 2000).catch(() => null);
+
+// The page's text lines that appeared and went away (as many times as they
+// did: a second "Liked" counts).
+function changes(before, after) {
+  if (before === null || after === null || before === after) return [];
+  const lines = t => t.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const left = new Map();
+  for (const l of lines(before)) left.set(l, (left.get(l) ?? 0) + 1);
+  const added = [];
+  for (const l of lines(after)) left.get(l) ? left.set(l, left.get(l) - 1) : added.push(l);
+  const gone = [...left].flatMap(([l, n]) => Array(n).fill(l));
+  const show = (title, ls, max) => ls.length ? [title, ...ls.slice(0, max).map(l => '  ' + (l.length > 160 ? l.slice(0, 159) + '…' : l)), ...(ls.length > max ? [`  (${ls.length - max} more lines: text)`] : [])] : [];
+  return [...show('the page now shows:', added, 12), ...show('no longer shows:', gone, 6)];
+}
+
+// A page's controls, at most 80 lines of them (all with snapshot).
+// With the page's text that isn't in them (messages, errors, values),
+// at most 15 lines of it (all with text).
+async function shortSnapshot(cdp) {
+  const lines = (await snapshot(cdp)).split('\n');
+  const out = lines.length <= 81 ? lines : [...lines.slice(0, 81), `(${lines.length - 81} more lines: snapshot, or snapshot --find=WORD)`];
+  const listed = lines.join('\n').toLowerCase();
+  const text = ((await pageText(cdp)) ?? '').split('\n').map(l => l.replace(/\s+/g, ' ').trim())
+    .filter(l => l && !listed.includes(l.toLowerCase()));
+  if (text.length) {
+    out.push('text:', ...text.slice(0, 15).map(l => '  ' + (l.length > 160 ? l.slice(0, 159) + '…' : l)));
+    if (text.length > 15) out.push(`  (${text.length - 15} more lines: text)`);
+  }
+  return out.join('\n');
+}
+
+async function mouse(cdp, type, { x, y }, extra = {}) {
+  await cdp.send('Input.dispatchMouseEvent', { type, x, y, ...extra });
+}
+
+// A click on a control or selector is checked: the click must reach it.
+// Returns the page a link leads to.
+async function click(cdp, target) {
+  const p = await point(cdp, target);
+  let link = null;
+  if (p.frame) {
+    const r = await run(cdp, p.frame, `(() => { ${PAGE}
+      const el = misuFind(${JSON.stringify(target)});
+      if (el.matches('input[type=file]')) return { file: true };
+      window.misuClicked = null;
+      window.misuMatched = null;
+      const widget = window.misuWidget;
+      el.ownerDocument.addEventListener('click', e => { const path = e.composedPath(); window.misuClicked = path.includes(el) || (widget && path.includes(widget)) ? 'hit' : misuDescribe(e.target); }, { capture: true, once: true });
+      ${target.startsWith('text:') ? `{ const t = (el.innerText || el.value || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
+        if (t.toLowerCase() !== ${JSON.stringify(target.slice(5).toLowerCase().trim())}) window.misuMatched = misuDescribe(el) + ' "' + t.slice(0, 60) + '"'; }` : ''}
+      const a = el.closest('a[href]');
+      return { link: a && !a.getAttribute('href').startsWith('#') && a.target !== '_blank' ? a.href : null };
+    })()`);
+    if (r.file) fail(`${target} is a file input, which opens a file chooser: upload ${target} FILE instead`);
+    link = r.link;
+  }
+  await mouse(cdp, 'mouseMoved', p);
+  await mouse(cdp, 'mousePressed', p, { button: 'left', clickCount: 1 });
+  await mouse(cdp, 'mouseReleased', p, { button: 'left', clickCount: 1 });
+  if (!p.frame) return null;
+  // Gone (the page moved on) or null (no click event: a drag) are fine.
+  const landed = await run(cdp, p.frame, 'window.misuClicked ?? null', 1500).catch(() => null);
+  const matched = await run(cdp, p.frame, 'window.misuMatched ?? null', 1500).catch(() => null);
+  if (matched) cdp.notes.push(`(${target} matched ${matched})`);
+  if (landed && landed !== 'hit') fail(`the click at ${round(p.x)},${round(p.y)} landed on ${landed}, not on ${target}; take a snapshot and retry`);
+  return link;
+}
+
+const KEYS = {
+  enter: [13, 'Enter', '\r'], tab: [9, 'Tab'], escape: [27, 'Escape'], esc: [27, 'Escape'],
+  backspace: [8, 'Backspace'], delete: [46, 'Delete'], space: [32, 'Space', ' '], insert: [45, 'Insert'],
+  up: [38, 'ArrowUp'], down: [40, 'ArrowDown'], left: [37, 'ArrowLeft'], right: [39, 'ArrowRight'],
+  arrowup: [38, 'ArrowUp'], arrowdown: [40, 'ArrowDown'], arrowleft: [37, 'ArrowLeft'], arrowright: [39, 'ArrowRight'],
+  home: [36, 'Home'], end: [35, 'End'], pageup: [33, 'PageUp'], pagedown: [34, 'PageDown'],
+  ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i + 1}`, [112 + i, `F${i + 1}`]])),
+};
+const MODIFIERS = { alt: 1, ctrl: 2, control: 2, meta: 4, super: 4, shift: 8 };
+// Punctuation by its key on a US keyboard: [virtual key code, code, shifted].
+const PUNCTUATION = {
+  ';': [186, 'Semicolon'], ':': [186, 'Semicolon', 1], '=': [187, 'Equal'], '+': [187, 'Equal', 1],
+  ',': [188, 'Comma'], '<': [188, 'Comma', 1], '-': [189, 'Minus'], '_': [189, 'Minus', 1],
+  '.': [190, 'Period'], '>': [190, 'Period', 1], '/': [191, 'Slash'], '?': [191, 'Slash', 1],
+  '`': [192, 'Backquote'], '~': [192, 'Backquote', 1], '[': [219, 'BracketLeft'], '{': [219, 'BracketLeft', 1],
+  '\\': [220, 'Backslash'], '|': [220, 'Backslash', 1], ']': [221, 'BracketRight'], '}': [221, 'BracketRight', 1],
+  "'": [222, 'Quote'], '"': [222, 'Quote', 1],
+  ...Object.fromEntries([...')!@#$%^&*('].map((c, i) => [c, [48 + i, 'Digit' + i, 1]])),
+};
+const splitCombo = combo => {
+  const m = /^(.*?)\+?(\+|[^+]+)$/.exec(combo);
+  return m ? [m[1] ? m[1].split('+') : [], m[2]] : [[], combo];
+};
+
+// Keys DevTools can't give Brave (they reach only the page), done as Brave would.
+const BRAVE_KEYS = {
+  f5: 'reload', 'ctrl+r': 'reload', 'shift+f5': 'reload --hard', 'ctrl+shift+r': 'reload --hard', 'ctrl+f5': 'reload --hard',
+  'alt+left': 'back', 'alt+right': 'forward', 'ctrl+w': 'close-tab', 'ctrl+f4': 'close-tab', 'ctrl+t': 'new-tab',
+  'ctrl+l': 'address', 'alt+d': 'address', f6: 'address',
+};
+function braveKey(combo) {
+  const [mods, end] = splitCombo(combo.toLowerCase());
+  const keys = mods.map(k => k === 'control' ? 'ctrl' : k);
+  const last = { arrowleft: 'left', arrowright: 'right' }[end] ?? end;
+  return BRAVE_KEYS[[...keys.sort(), last].join('+')];
+}
+
+async function key(cdp, combo) {
+  const [parts, last] = splitCombo(combo);
+  let modifiers = 0;
+  for (const m of parts) {
+    if (!(m.toLowerCase() in MODIFIERS)) fail(`unknown modifier ${m}`, 2);
+    modifiers |= MODIFIERS[m.toLowerCase()];
+  }
+  let event;
+  const named = KEYS[last.toLowerCase()];
+  if (named) {
+    const [code, name, text] = named;
+    event = { key: name === 'Space' ? ' ' : name, code: name, windowsVirtualKeyCode: code, text };
+  } else if (PUNCTUATION[last]) {
+    const [code, name, shifted] = PUNCTUATION[last];
+    if (shifted) modifiers |= 8;
+    event = { key: last, code: name, windowsVirtualKeyCode: code, text: last };
+  } else if ([...last].length === 1) {
+    const upper = last.toUpperCase();
+    const code = /[A-Z]/.test(upper) ? 'Key' + upper : /[0-9]/.test(last) ? 'Digit' + last : '';
+    // Other characters (accented, other scripts) carry no key code: text only.
+    const ascii = /[A-Z0-9]/.test(upper);
+    event = { key: modifiers & 8 ? upper : last, code, windowsVirtualKeyCode: ascii ? upper.charCodeAt(0) : 0, text: modifiers & 8 ? upper : last };
+  } else {
+    fail(`unknown key ${last}`, 2);
+  }
+  // Shortcuts (ctrl, alt, meta) type no text.
+  if (modifiers & 7) delete event.text;
+  await cdp.send('Input.dispatchKeyEvent', { type: event.text ? 'keyDown' : 'rawKeyDown', modifiers, ...event });
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', modifiers, ...event, text: undefined });
+}
+
+async function history(cdp, step) {
+  const { currentIndex, entries } = await cdp.send('Page.getNavigationHistory');
+  const entry = entries[currentIndex + step];
+  if (!entry) fail(step < 0 ? 'no earlier page in this tab' : 'no later page in this tab');
+  await cdp.send('Page.navigateToHistoryEntry', { entryId: entry.id });
+}
+
+// Replace a text field's text: inputs that take no typing (dates, times,
+// colours, ranges) get their value set; others are selected and typed over.
+async function fill(cdp, text, target) {
+  const { value: kind } = await onTarget(cdp, target, `
+    if (el.disabled || el.readOnly || el.closest('fieldset:disabled') || el.getAttribute('aria-disabled') === 'true') return 'disabled';
+    if (el.tagName === 'INPUT') return { file: 'file', checkbox: 'toggle', radio: 'toggle', submit: 'button', button: 'button', reset: 'button', image: 'button' }[el.type]
+      ?? (['date', 'time', 'datetime-local', 'month', 'week', 'color', 'range'].includes(el.type) ? 'value' : 'text');
+    if (el.tagName === 'TEXTAREA' || el.isContentEditable || ['textbox', 'searchbox', 'combobox'].includes(el.getAttribute('role'))) return 'text';
+    return el.tagName === 'SELECT' ? 'select' : 'other';`);
+  const wrong = {
+    file: `${target} is a file input: upload ${target} FILE`, toggle: `${target} is a checkbox or radio: click it`,
+    select: `${target} is a dropdown: select ${target} OPTION`, button: `${target} is a button: click it`,
+    other: `${target} is not a text field`, disabled: `${target} is disabled or read-only: it takes no text now`,
+  }[kind];
+  if (wrong) fail(wrong);
+  await click(cdp, target);
+  if (kind === 'value' || text === '') {
+    const { value: ok } = await onTarget(cdp, target, `
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(text)});
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return el.value === ${JSON.stringify(text)};`);
+    if (!ok) fail(`${target} did not take "${text}" (wrong format for its type?)`);
+    return;
+  }
+  await onTarget(cdp, target, `
+    if (typeof el.select === 'function') el.select();
+    else el.ownerDocument.getSelection().selectAllChildren(el);`);
+  await cdp.send('Input.insertText', { text });
+}
+
+// One form field, whatever kind: text (as fill), a dropdown (as select),
+// a checkbox (on/yes/true checks it, off/no/false clears it) or a radio.
+async function setField(cdp, target, value) {
+  const { value: kind } = await onTarget(cdp, target, `
+    if (el.tagName === 'SELECT') return 'select';
+    if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio') || ['checkbox', 'radio', 'switch'].includes(el.getAttribute('role')))
+      return { checked: el.checked ?? el.getAttribute('aria-checked') === 'true', radio: el.type === 'radio' || el.getAttribute('role') === 'radio' };
+    return 'text';`);
+  // What the field holds after: a page can refuse a value or put another back.
+  const holds = async () => (await onTarget(cdp, target, `
+    if (el.tagName === 'SELECT') return el.selectedOptions[0]?.label ?? '';
+    if (el.type === 'checkbox' || el.type === 'radio') return el.checked ? 'on' : 'off';
+    if (['checkbox', 'radio', 'switch'].includes(el.getAttribute('role'))) return el.getAttribute('aria-checked') === 'true' ? 'on' : 'off';
+    return el.isContentEditable ? el.innerText : el.value;`)).value;
+  if (kind === 'select') {
+    const note = await choose(cdp, target, value);
+    return note;
+  }
+  if (kind === 'text') {
+    await fill(cdp, value, target);
+    const now = await holds();
+    if (String(now).trim() !== value.trim()) fail(`it shows "${String(now).slice(0, 60)}", not "${value}" (the page changed or refused it)`);
+    return null;
+  }
+  const on = /^(on|yes|true|check(ed)?|1|x)$/i.test(value.trim());
+  if (!on && !/^(off|no|false|uncheck(ed)?|0)$/i.test(value.trim())) fail(`a ${kind.radio ? 'radio' : 'checkbox'} takes on or off, not "${value}"`);
+  if (kind.radio && !on) fail('a radio is turned off by choosing another');
+  if (kind.checked !== on) await click(cdp, target);
+  if ((await holds()) !== (on ? 'on' : 'off')) fail(`it stayed ${on ? 'off' : 'on'} after clicking it`);
+  return null;
+}
+
+async function choose(cdp, target, option) {
+  const { value: r } = await onTarget(cdp, target, `
+    if (el.tagName !== 'SELECT') return { error: 'not a <select>; click it and pick from what opens' };
+    const want = ${JSON.stringify(option)}.trim().toLowerCase();
+    const exact = [...el.options].find(o => o.label.trim().toLowerCase() === want || o.value.toLowerCase() === want);
+    const partial = [...el.options].filter(o => o.label.trim().toLowerCase().includes(want));
+    if (!exact && partial.length > 1) return { error: '"' + ${JSON.stringify(option)} + '" matches several options: ' + JSON.stringify(partial.map(o => o.label)) + '; give one exactly' };
+    const o = exact ?? partial[0];
+    if (!o) return { error: 'no option "' + ${JSON.stringify(option)} + '"; options: ' + JSON.stringify([...el.options].map(o => o.label)) };
+    el.focus();
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, o.value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return { chose: o.label, exact: !!exact };`);
+  if (r.error) fail(r.error);
+  return r.exact ? null : `chose "${r.chose}" for "${option}"`;
+}
+
+async function upload(cdp, target, files) {
+  const paths = files.map(f => resolvePath(f));
+  for (const f of paths) if (!existsSync(f)) fail(`no file ${f}`);
+  const f = await locate(cdp, target);
+  const r = await cdp.send('Runtime.evaluate', { expression: `(() => { ${PAGE}
+    const el = misuFind(${JSON.stringify(target)});
+    return el?.tagName === 'INPUT' && el.type === 'file' ? el : null; })()`, ...(f.contextId && { contextId: f.contextId }) }, 5000, f.sessionId);
+  if (!r.result.objectId) fail(`${target} is not a file input (snapshot shows them as file)`);
+  await cdp.send('DOM.setFileInputFiles', { files: paths, objectId: r.result.objectId }, 5000, f.sessionId);
+}
+
+async function loaded(cdp, timeout = 15000) {
+  const until = Date.now() + timeout;
+  while (Date.now() < until) {
+    try { if (await evaluate(cdp, 'document.readyState', 2000) === 'complete') return; } catch { /* navigating */ }
+    await sleep(150);
+  }
+}
+
+// Load a URL in the tab; a URL that downloads saves the file instead.
+async function navigate(cdp, url) {
+  const files = await downloads();
+  const r = await cdp.send('Page.navigate', { url: href(url) });
+  // A download aborts the navigation.
+  if (r.isDownload || r.errorText === 'net::ERR_ABORTED') {
+    const said = await files.finish(3000);
+    if (said.length) return said.join('\n');
+  }
+  if (r.errorText) fail(`${href(url)}: ${r.errorText}`);
+  await sleep(200);
+  await loaded(cdp);
+  await files.finish();
+  await botCheck(cdp);
+  return null;
+}
+
+async function open(url, state, fresh = false) {
+  if (!(await up())) {
+    mkdirSync(profile, { recursive: true });
+    forgetTabs();
+    execFileSync('misu-ai-app', ['open', 'brave-origin', `--user-data-dir=${profile}`,
+      `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble',
+      // An agent's tabs behind its current one keep running.
+      '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'], { stdio: 'ignore' });
+    for (let i = 0; i < 50 && !(await up()); i++) await sleep(200);
+    if (!(await up())) fail('Brave did not open its DevTools port');
+    // A new profile first shows Origin's startup page, without tabs: proceed.
+    await sleep(1000);
+    const startup = (await json('/json/list')).find(p => p.url.startsWith('chrome://brave-origin-startup'));
+    if (startup) {
+      const cdp = await connect(startup.webSocketDebuggerUrl);
+      await evaluate(cdp, `(() => { ${PAGE}
+        misuAll(document, '*').find(el => !el.children.length && /Proceed with Origin/.test(el.textContent))?.click(); })()`).catch(() => {});
+      cdp.close();
+      await sleep(1000);
+    }
+    // The empty tab Brave starts with, closed once ours is open.
+    launchedWith = (await pages()).filter(p => /^chrome:\/\/newtab/.test(p.url)).map(p => p.id);
+  }
+  // Your tab showing URL (no URL: your current tab), else a new one; only
+  // your own tabs are reused.
+  const list = await pages();
+  const own = list.filter(p => state.own.includes(p.id));
+  let page = fresh ? null : url ? own.find(p => same(p.url, href(url))) : own.find(p => p.id === state.current) ?? own.at(-1);
+  fresh = !page;
+  if (fresh) {
+    // Each agent gets one window, opened in the background, its further tabs
+    // in it (from its current tab, as a link to a new tab would). Agents
+    // share no window: a tab behind another's barely runs (frames don't
+    // load, downloads ask where to save), even with the flags below.
+    const opener = own.find(p => p.id === state.current) ?? own.at(-1);
+    const browser = await connect((await json('/json/version')).webSocketDebuggerUrl);
+    try {
+      let targetId = null;
+      if (opener) {
+        browser.on('Target.targetCreated', p => { if (p.targetInfo.type === 'page' && p.targetInfo.openerId === opener.id) targetId = p.targetInfo.targetId; });
+        await browser.send('Target.setDiscoverTargets', { discover: true }, 3000).catch(() => {});
+        const from = await connect(opener.webSocketDebuggerUrl).catch(() => null);
+        await from?.send('Runtime.evaluate', { expression: "window.open('about:blank', '_blank'); 0", userGesture: true }, 3000).catch(() => {});
+        from?.close();
+        for (let i = 0; i < 20 && !targetId; i++) await sleep(100);
+      }
+      targetId ??= (await browser.send('Target.createTarget', { url: 'about:blank', newWindow: true, background: true })).targetId;
+      for (let i = 0; i < 20 && !page; i++) { page = (await pages()).find(p => p.id === targetId); if (!page) await sleep(100); }
+    } finally { browser.close(); }
+    page ??= await json('/json/new?about:blank', 'PUT');
+    state.own.push(page.id);
+    for (const id of launchedWith) await fetch(`${api}/json/close/${id}`).catch(() => {});
+  }
+  state.current = page.id;
+  saveState(state);
+  busy(true, page.id);
+  const cdp = await attach(page, undefined, true);
+  try {
+    if (!fresh) await toFront(cdp, page.id);
+    const note = fresh && url && url !== 'about:blank' ? await navigate(cdp, url) : null;
+    const title = await evaluate(cdp, 'document.title').catch(() => '');
+    await print(JSON.stringify({ tab: page.id, title, url: await evaluate(cdp, 'location.href').catch(() => url), profile, port }));
+    if (note) await print(note);
+    else if (url && url !== 'about:blank') await print(await shortSnapshot(cdp));
+    for (const n of cdp.notes) await print(n);
+  } finally {
+    cdp.close();
+  }
+}
+
+// The agent's Brave starts with no tabs from before (another task's, or a
+// tab the user opened there): its saved session goes, it opens a new tab
+// page on startup, and the last exit counts as clean (no "Restore pages?").
+// Sign-ins and cookies stay. Only while Brave is down.
+let launchedWith = [];
+function forgetTabs() {
+  for (const d of ['Sessions', 'Sessions_Encrypted']) rmSync(`${profile}/Default/${d}`, { recursive: true, force: true });
+  const file = `${profile}/Default/Preferences`;
+  try {
+    const prefs = JSON.parse(readFileSync(file, 'utf8'));
+    prefs.session = { ...prefs.session, restore_on_startup: 5 };
+    prefs.profile = { ...prefs.profile, exit_type: 'Normal', exited_cleanly: true };
+    writeFileSync(file, JSON.stringify(prefs));
+  } catch { /* a new profile: nothing saved yet */ }
+}
+
+// The tab set (other than this one) that opened tab `id`, if any.
+function otherOwner(id) {
+  let files = [];
+  try { files = readdirSync(profile).filter(f => /^misu-tabs.*\.json$/.test(f)); } catch { /* none */ }
+  for (const f of files) {
+    if (`${profile}/${f}` === stateFile) continue;
+    try { if (JSON.parse(readFileSync(`${profile}/${f}`, 'utf8')).own?.includes(id)) return f.slice(10, -5) || 'default'; } catch { /* unreadable */ }
+  }
+  return null;
+}
+
+function option(args, name) {
+  const at = args.findIndex(a => a === `--${name}` || a.startsWith(`--${name}=`));
+  if (at < 0) return undefined;
+  return args[at].includes('=') ? args.splice(at, 1)[0].slice(name.length + 3) : args.splice(at, 2)[1];
+}
+function flag(args, name) {
+  const at = args.indexOf(`--${name}`);
+  return at >= 0 && !!args.splice(at, 1);
+}
+
+async function main() {
+  if (!/^[1-9][0-9]*$/.test(seat)) fail('MISU_AGENT_SEAT must be a seat above 0', 2);
+  const args = process.argv.slice(2);
+  if (args[0] === '--guard') return guard();
+  let tabId = option(args, 'tab');
+  const userTab = option(args, 'user-tab');
+  const opts = { submit: option(args, 'submit'), dialog: option(args, 'dialog'), find: option(args, 'find'), from: option(args, 'from'), max: option(args, 'max'), timeout: option(args, 'timeout') };
+  const all = flag(args, 'all');
+  let hard = flag(args, 'hard');
+  const resend = flag(args, 'resend');
+  let [command, ...rest] = args;
+  const need = (n, what) => { if (rest.length < n) fail(`${command} needs ${what}`, 2); };
+  if (!command || command === 'help' || command === '--help') return print(USAGE);
+  const COMMANDS = ['open', 'tabs', 'close-tab', 'goto', 'back', 'forward', 'reload', 'snapshot', 'text', 'click', 'hover', 'type', 'fill', 'form', 'select', 'upload', 'key', 'scroll', 'wait', 'shot', 'eval', 'close'];
+  if (!COMMANDS.includes(command)) fail(`no command ${command}; the commands: ${COMMANDS.join(', ')} (help: what each takes)`, 2);
+  // fill and type take the text first, select the target first: a number
+  // first and words after is a target and its text, either way.
+  if (['fill', 'type'].includes(command) && rest.length === 2 && /^\d+$/.test(rest[0]) && !/^\d+$/.test(rest[1])) rest.reverse();
+  // form N VALUE ... as N=VALUE ...
+  if (command === 'form' && rest.length % 2 === 0 && rest.every((a, i) => i % 2 || /^\d+$/.test(a))) {
+    rest = rest.flatMap((a, i) => i % 2 ? [] : [`${a}=${rest[i + 1]}`]);
+  }
+  if (opts.dialog !== undefined && !/^(accept|dismiss)(:.*)?$/s.test(opts.dialog)) fail('--dialog takes accept, accept:TEXT or dismiss', 2);
+  // Brave's own keys become the commands that do the same.
+  if (command === 'key' && rest[0] && braveKey(rest[0])) {
+    const as = braveKey(rest[0]);
+    if (as === 'address') fail("Brave's address bar takes no keys from here: goto URL", 2);
+    if (as === 'new-tab') { await open('about:blank', loadState(), true); return startGuard(); }
+    hard = as.endsWith('--hard');
+    [command, ...rest] = [as.split(' ')[0]];
+  }
+  const state = loadState();
+  if (command === 'open') {
+    busy(true);
+    try { await open(rest[0], state); } finally { busy(false); }
+    return startGuard();
+  }
+  if (command === 'close') {
+    if (!(await up())) return;
+    const browser = await connect((await json('/json/version')).webSocketDebuggerUrl);
+    await browser.send('Browser.close', {}, 3000).catch(() => {});
+    return;
+  }
+  if (!(await up())) fail('not running; use open');
+  startGuard();
+  const list = await pages();
+  state.own = state.own.filter(id => list.some(p => p.id === id));
+  if (command === 'tabs') {
+    saveState(state);
+    const shown = list.filter(p => all || state.own.includes(p.id));
+    if (!shown.length) return print('(no tabs of yours: open URL)');
+    for (const p of shown) {
+      await print((p.id === state.current ? '* ' : '  ') + JSON.stringify({ id: p.id, title: p.title, url: p.url }) + (state.own.includes(p.id) ? '' : ' (not yours)'));
+    }
+    return;
+  }
+  // The older form: eval JS TAB_ID.
+  if (command === 'eval' && /^[0-9A-F]{32}$/.test(rest[1] ?? '') && !tabId) tabId = rest[1];
+  if (command === 'close-tab' && rest[0]) tabId = rest[0];
+  if (userTab && tabId) fail('--tab or --user-tab, not both', 2);
+  if (tabId || userTab) {
+    // An ID's first characters will do, four at least.
+    const want = tabId ?? userTab;
+    if (want.length < 4) fail(`--tab needs at least 4 characters of the ID (see tabs)`, 2);
+    const matches = list.filter(p => p.id.startsWith(want.toUpperCase()));
+    if (matches.length !== 1) fail(matches.length ? `${want} matches several tabs; give more of the ID` : `no tab ${want}; see tabs`);
+    tabId = matches[0].id;
+    // Your tabs by --tab; a tab of the user's only when they handed it over
+    // (--user-tab); another agent's never.
+    if (!state.own.includes(tabId)) {
+      const other = otherOwner(tabId);
+      if (other) fail(`${tabId} is another agent's tab${other === 'default' ? '' : ` (${other})`}; work in your own`);
+      if (!userTab) fail(`${tabId} is not one of your tabs: it is the user's; use it only when the user asked you to, with --user-tab=${tabId.slice(0, 8)}`);
+    }
+  } else {
+    tabId = state.own.includes(state.current) ? state.current : state.own.at(-1);
+    if (!tabId) fail('no tab of yours is open: open URL first (or name one with --tab=ID)');
+  }
+  const page = list.find(p => p.id === tabId);
+  if (command === 'close-tab') {
+    if (!state.own.includes(tabId)) fail(`${tabId} is not one of your tabs; close only your own`);
+    await fetch(`${api}/json/close/${tabId}`);
+    state.own = state.own.filter(id => id !== tabId);
+    if (state.current === tabId) state.current = state.own.at(-1) ?? null;
+    saveState(state);
+    return print(state.current ? `closed; current tab now ${state.current}` : 'closed; no tabs of yours left');
+  }
+  if (state.own.includes(tabId)) state.current = tabId;
+  saveState(state);
+  busy(true, tabId);
+  const cdp = await attach(page, opts.dialog, ['goto', 'reload', 'back', 'forward'].includes(command));
+  try {
+    if (['click', 'hover', 'type', 'fill', 'select', 'upload', 'key', 'scroll', 'shot'].includes(command)) await toFront(cdp, tabId);
+    switch (command) {
+      case 'goto': {
+        need(1, 'a URL');
+        const note = await navigate(cdp, rest[0]);
+        await print(note ?? await shortSnapshot(cdp));
+        break;
+      }
+      case 'reload': {
+        // As Brave asks before sending a form again, so does this.
+        const { currentIndex, entries } = await cdp.send('Page.getNavigationHistory');
+        if (entries[currentIndex]?.transitionType === 'form_submit' && !resend) {
+          fail('this page came from sending a form: reloading sends it again; reload --resend to do that, or goto its URL to load it plainly');
+        }
+        await cdp.send('Page.reload', { ignoreCache: hard });
+        await sleep(300);
+        await loaded(cdp);
+        await botCheck(cdp);
+        await print('reloaded:\n' + await shortSnapshot(cdp));
+        break;
+      }
+      case 'back':
+      case 'forward':
+        await act(cdp, page, state, () => history(cdp, command === 'back' ? -1 : 1));
+        break;
+      case 'snapshot':
+        await print(await snapshot(cdp, opts.find, opts.from));
+        break;
+      case 'text': {
+        const fs = await frames(cdp);
+        let text = await evaluate(cdp, 'document.body?.innerText ?? ""');
+        for (const f of fs.filter(f => !f.top && f.box.visible)) {
+          const t = await run(cdp, f, 'document.body?.innerText ?? ""', 5000).catch(() => '');
+          if (t.trim()) text += `\n--- frame ${f.label} ---\n${t}`;
+        }
+        const from = Number(opts.from) || 0, max = Number(opts.max) || 30000;
+        if (from && from >= text.length) fail(`the text ends at ${text.length}`);
+        // Pages end at a line or space, not mid-word.
+        let end = Math.min(from + max, text.length);
+        if (end < text.length) {
+          const cut = Math.max(text.lastIndexOf('\n', end), text.lastIndexOf(' ', end));
+          if (cut > from + max * 0.9) end = cut + 1;
+        }
+        await print(text.slice(from, end) + (end < text.length ? `\n(${text.length - end} more characters: text --from=${end})` : ''));
+        break;
+      }
+      case 'click':
+        need(1, 'a target');
+        await act(cdp, page, state, () => click(cdp, rest[0]));
+        break;
+      case 'hover':
+        need(1, 'a target');
+        await act(cdp, page, state, async () => mouse(cdp, 'mouseMoved', await point(cdp, rest[0])));
+        break;
+      case 'type':
+        need(1, 'text');
+        if (rest[1]) {
+          const { value: off } = await onTarget(cdp, rest[1], `return !!(el.disabled || el.readOnly || el.closest('fieldset:disabled') || el.getAttribute('aria-disabled') === 'true');`);
+          if (off) fail(`${rest[1]} is disabled or read-only: it takes no text now`);
+        }
+        await act(cdp, page, state, async () => {
+          if (rest[1]) await click(cdp, rest[1]);
+          await cdp.send('Input.insertText', { text: rest[0] });
+        });
+        break;
+      case 'fill':
+        need(2, 'text and a target');
+        // Both numbers (fill 2 1380): the other order when no control has the
+        // number; when both are controls, ask (form N=VALUE says which is which).
+        if (/^\d+$/.test(rest[0]) && /^\d+$/.test(rest[1]) && await onTarget(cdp, rest[0], 'return true').then(() => true, () => false)
+          && await onTarget(cdp, rest[1], 'return true').then(() => true, () => false)) {
+          fail(`${rest[0]} and ${rest[1]} are both controls: which takes which? say it with form (form ${rest[1]}=${rest[0]} puts "${rest[0]}" in ${rest[1]})`);
+        }
+        await act(cdp, page, state, () => fill(cdp, rest[0], rest[1]).catch(e => {
+          if (/^\d+$/.test(rest[0]) && /^no control/.test(e.message)) return fill(cdp, rest[1], rest[0]);
+          throw e;
+        }));
+        break;
+      case 'form': {
+        // Several fields in one go: N=VALUE each, then --submit=N clicks.
+        const fields = rest.map(a => /^(\d+)=([\s\S]*)$/.exec(a) ?? fail(`"${a}" is not N=VALUE (N from snapshot)`));
+        if (!fields.length && !opts.submit) fail('form needs fields: N=VALUE ...');
+        await act(cdp, page, state, async () => {
+          for (const [i, [, n, v]] of fields.entries()) {
+            try { const note = await setField(cdp, n, v); if (note) cdp.notes.push(`field ${n}: ${note}`); } catch (e) {
+              throw new Failure(`field ${n}: ${e.message}${i ? ` (${fields.slice(0, i).map(f => f[1]).join(', ')} set)` : ''}`, e.code);
+            }
+          }
+          if (opts.submit) return click(cdp, opts.submit);
+        });
+        break;
+      }
+      case 'select':
+        need(2, 'a target and an option');
+        await act(cdp, page, state, async () => { const note = await choose(cdp, rest[0], rest[1]); if (note) cdp.notes.push(note); });
+        break;
+      case 'upload':
+        need(2, 'a target and files');
+        await act(cdp, page, state, () => upload(cdp, rest[0], rest.slice(1)));
+        break;
+      case 'key':
+        need(1, 'a key');
+        await act(cdp, page, state, () => key(cdp, rest[0]));
+        break;
+      case 'scroll': {
+        need(1, 'pixels');
+        const at = rest[1] ? await point(cdp, rest[1]) : await evaluate(cdp, '({ x: innerWidth / 2, y: innerHeight / 2 })');
+        const before = await evaluate(cdp, 'document.documentElement.scrollHeight');
+        await mouse(cdp, 'mouseWheel', at, { deltaX: 0, deltaY: Number(rest[0]) });
+        await sleep(500);
+        const s = await evaluate(cdp, `({ y: Math.round(scrollY), height: document.documentElement.scrollHeight, view: innerHeight })`);
+        await print(`page scrollY=${s.y} of ${s.height - s.view}` + (s.y <= 0 ? ' (top)' : s.y >= s.height - s.view - 2 ? ' (bottom)' : '')
+          + (s.height > before ? ` (the page grew by ${s.height - before}px)` : ''));
+        break;
+      }
+      case 'wait': {
+        need(1, 'a condition');
+        const cond = rest[0];
+        const gone = cond.startsWith('gone:');
+        const what = gone ? cond.slice(5) : cond;
+        const url = /^url:(.*)$/s.exec(what)?.[1];
+        const text = /^text:(.*)$/s.exec(what)?.[1];
+        if (gone && url !== undefined) fail('gone: takes a selector or text:T', 2);
+        // Shown, not merely present: hidden elements don't count. Any frame.
+        const test = text !== undefined ? `!!document.body?.innerText.includes(${JSON.stringify(text)})`
+          : `(() => { ${PAGE} return misuAll(document, ${JSON.stringify(what)}).some(misuShown); })()`;
+        const holds = async () => {
+          if (url !== undefined) return evaluate(cdp, `location.href.includes(${JSON.stringify(url)})`, 3000);
+          for (const f of await frames(cdp, false)) {
+            try { if (await run(cdp, f, test, 3000)) return true; } catch (e) {
+              if (/not a valid selector|SyntaxError/.test(e.message)) fail(`not a CSS selector: ${what}`, 2);
+            }
+          }
+          return false;
+        };
+        const until = Date.now() + (Number(opts.timeout) || 10000);
+        for (;;) {
+          let ok = false;
+          try { ok = await holds(); } catch (e) { if (e instanceof Failure) throw e; /* navigating */ }
+          if (ok !== gone) break;
+          if (Date.now() > until) fail(`timed out waiting for ${cond}`);
+          await sleep(250);
+        }
+        await print('ok');
+        break;
+      }
+      case 'shot': {
+        need(1, 'a file');
+        // One pixel per CSS pixel, so positions in it are click X,Y.
+        const v = await evaluate(cdp, '({ x: scrollX, y: scrollY, width: innerWidth, height: innerHeight, dpr: devicePixelRatio })');
+        const { data } = await cdp.send('Page.captureScreenshot', {
+          format: 'png', clip: { x: v.x, y: v.y, width: v.width, height: v.height, scale: 1 / v.dpr },
+        });
+        writeFileSync(rest[0], Buffer.from(data, 'base64'));
+        await print(`${rest[0]} (${v.width}x${v.height}, click X,Y in these pixels)`);
+        break;
+      }
+      case 'eval': {
+        need(1, 'JavaScript');
+        // As in the DevTools console: top-level await; elements described.
+        const r = await cdp.send('Runtime.evaluate', { expression: rest[0], awaitPromise: true, replMode: true }, Number(opts.timeout) || 20000);
+        if (r.exceptionDetails) fail(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+        let value = r.result.value;
+        if (r.result.subtype === 'node') value = `<${r.result.description}>`;
+        else if (r.result.objectId) {
+          const v = await cdp.send('Runtime.callFunctionOn', { objectId: r.result.objectId, functionDeclaration: 'function () { return this; }', returnByValue: true }).catch(() => null);
+          value = v?.result.value ?? r.result.description;
+        } else if (r.result.type === 'undefined') value = null;
+        await print(JSON.stringify(value ?? null, null, 1));
+        break;
+      }
+      default:
+        fail(`unknown command ${command}\n${USAGE}`, 2);
+    }
+    for (const note of cdp.notes) await print(note);
+  } finally {
+    cdp.close();
+    busy(false);
+  }
+}
+
+// MISU_BROWSER_LOG: a JSON line per command (for measuring agents).
+const started = Date.now();
+function logged(code, error) {
+  if (!process.env.MISU_BROWSER_LOG || process.argv[2] === '--guard') return;
+  try {
+    appendFileSync(process.env.MISU_BROWSER_LOG, JSON.stringify({ at: new Date(started).toISOString(), state: stateName, ...(asName && { as: asName }), args: process.argv.slice(2), ms: Date.now() - started, code, ...(error && { error }) }) + '\n');
+  } catch { /* no log then */ }
+}
+main().then(
+  () => { logged(0); process.exit(0); },
+  async err => {
+    logged(err.code ?? 1, err.message);
+    await write(process.stderr, `misu-ai-browser: ${err.message}`);
+    process.exit(err.code ?? 1);
+  },
+);

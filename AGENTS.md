@@ -54,7 +54,9 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   it (apps no seat launched see all), so one-seat apps (Zed, Electron) work on
   either seat, and seats never drive each other's apps. xdg-foreign puts a
   portal's dialog over the window that asked for it. `misu-ai-app open <command>`, `misu-ai-shot`,
-  `misu-ai-pointer` and `misu-ai-workspace <1-9>` wrap `wm msg seat N`.
+  `misu-ai-pointer` and `misu-ai-workspace <1-9>` wrap
+  `wm msg seat N`; `misu-ai-browser` runs a seat's own Brave profile, driven over
+  DevTools.
   `skills/misu-agent-seat` teaches GUI agents to use them; it is linked into
   `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`.
   No virtual-output workspace, uinput device or separate pointer overlay.

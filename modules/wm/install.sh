@@ -49,3 +49,12 @@ for skill in "$M"/wm/skills/*/; do
   link "$skill" "$home/.agents/skills/$name"
   for agent_dir in "$home/.claude/skills" "$home/.codex/skills"; do link "$home/.agents/skills/$name" "$agent_dir/$name"; done
 done
+# Claude Code subagents (agents/<name>.md), e.g. misu-web: web tasks on Haiku
+# with a short prompt of their own. Links to ones the checkout no longer has go first.
+for link_ in "$home"/.claude/agents/*.md; do
+  [[ -L $link_ && $(readlink "$link_") == "$M/wm/agents/"* && ! -e $link_ ]] || continue
+  as_user rm "$link_"
+done
+for agent in "$M"/wm/agents/*.md; do
+  [[ -f $agent ]] && link "$agent" "$home/.claude/agents/${agent##*/}"
+done
