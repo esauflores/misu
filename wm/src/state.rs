@@ -537,22 +537,30 @@ impl State {
             return None;
         }
         let ws = &self.workspaces[&self.seats[seat].workspace];
-        let placed: Vec<_> = ws.positions(seat, Instant::now()).collect();
+        let placed: Vec<_> = ws.rects(seat, Instant::now()).collect();
         // Past the area, only a full-screen window or a menu: a neighbour
         // column starts at its edge, where the bar may not take the pointer,
         // but a window's menus can reach over the bar.
         let in_area = ws.area().to_f64().contains(pos);
-        placed.into_iter().rev().find_map(|(window, loc)| {
+        placed.into_iter().rev().find_map(|(window, slot)| {
             // Windows are placed by their geometry; their surfaces start
             // before it (client-side shadows).
-            let render_loc = loc - window.geometry().loc;
+            let render_loc = slot.loc - window.geometry().loc;
+            // Drawn cut to its column's room (see `Workspace::rects`), so
+            // it takes the pointer only there.
+            let mut geometry = window.geometry();
+            geometry.size = (geometry.size.w.min(slot.size.w), geometry.size.h.min(slot.size.h)).into();
             let mut bbox = window.bbox_with_popups();
             bbox.loc += render_loc;
             let at = pos - render_loc.to_f64();
+            // Outside its geometry, only its menus: apps' resize borders
+            // (Chromium's reach ~10px out) would set a resize cursor over a
+            // neighbour or the gap, and wm has no interactive resize.
+            let popup = || window.surface_under(at, WindowSurfaceType::POPUP).is_some();
             let hit = if in_area || ws.is_fullscreen(window) {
-                window.is_in_input_region(&at)
+                popup() || (geometry.to_f64().contains(at) && window.is_in_input_region(&at))
             } else {
-                window.surface_under(at, WindowSurfaceType::POPUP).is_some()
+                popup()
             };
             (bbox.to_f64().contains(pos) && hit).then(|| (window.clone(), render_loc))
         })
