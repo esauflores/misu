@@ -30,9 +30,16 @@ for app in "${hidden_apps[@]}"; do link "$M/apps/hidden.desktop" "$home/.local/s
 # linked an entry over the system one that ran it on X11.
 unlink_ours "$home/.local/share/applications/dev.zed.Zed.desktop"
 # Zed rewrites settings.json from its UI (replacing a link), so Misu's
-# defaults (zed/settings.json: panels on the right, a guide at 120 columns, no
-# AI, the extensions it installs, the Misu theme, 0.9 of its font sizes) are
-# merged into the user's file; Misu's keys win. The theme is matugen's wallpaper palette.
+# defaults (zed/settings.json) are merged into the user's file; Misu's keys
+# win. They are: 0.9 of its font sizes; panels on the right, 220 px wide so
+# the guide at 120 columns fits beside one on a 1366 px screen; Markdown
+# wrapped at it; no fold arrows, minimap, toolbar icons, history arrows,
+# collaboration or debugger buttons; no AI (agents run in herdr); no
+# telemetry; the launchpad on start rather than the last session's projects;
+# saving on focus change, never formatting on save; Python checked by Pyrefly
+# and formatted by Ruff (when asked); the extensions it installs (oxc for
+# Vite+'s oxlint and oxfmt among them); the Misu theme, matugen's wallpaper
+# palette.
 if (( DRY_RUN )); then
   echo "+ merge $M/apps/zed/settings.json into $home/.config/zed/settings.json"
 else

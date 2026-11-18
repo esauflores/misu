@@ -7,19 +7,48 @@
     "git-firefly": true,
     "material-icon-theme": true,
     "env": true,
-    "catppuccin": true
+    "catppuccin": true,
+    "oxc": true,
+    "sql": true,
+    "dockerfile": true,
+    "csv": true,
+    "html": true,
+    "comment": true,
+    "codebook": true,
+    "log": true,
+    "github-actions": true,
+    "marksman": true,
+    "markdownlint": true
   },
+  "restore_on_startup": "launchpad",
   "ui_font_size": 14.4,
   "buffer_font_size": 13.5,
   "wrap_guides": [120],
   "show_wrap_guides": true,
-  "project_panel": { "dock": "right", "hide_gitignore": true },
-  "outline_panel": { "dock": "right" },
-  "git_panel": { "dock": "right" },
+  "languages": {
+    "Markdown": { "soft_wrap": "bounded", "preferred_line_length": 120 },
+    "Python": {
+      "language_servers": ["pyrefly", "ruff", "!basedpyright", "!pyright", "!ty", "!pylsp", "..."],
+      "formatter": { "language_server": { "name": "ruff" } },
+      "code_actions_on_format": { "source.organizeImports.ruff": true }
+    }
+  },
+  "project_panel": { "dock": "right", "hide_gitignore": true, "default_width": 220 },
+  "outline_panel": { "dock": "right", "default_width": 220 },
+  "git_panel": { "dock": "right", "default_width": 220 },
   "agent": { "enabled": false, "button": false },
   "buffer_font_family": "JetBrainsMono Nerd Font",
   "buffer_font_fallbacks": ["monospace"],
   "terminal": { "font_family": "JetBrainsMono Nerd Font", "font_fallbacks": ["monospace"] },
   "theme": { "mode": "dark", "light": "One Light", "dark": "Misu" },
-  "icon_theme": "Material Icon Theme"
+  "icon_theme": "Material Icon Theme",
+  "minimap": { "show": "never" },
+  "gutter": { "folds": false },
+  "tab_bar": { "show_nav_history_buttons": false },
+  "toolbar": { "quick_actions": false },
+  "collaboration_panel": { "button": false },
+  "debugger": { "button": false },
+  "telemetry": { "diagnostics": false, "metrics": false },
+  "autosave": "on_focus_change",
+  "format_on_save": "off"
 }
