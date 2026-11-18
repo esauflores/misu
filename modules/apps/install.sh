@@ -41,7 +41,8 @@ else
 fi
 link "$home/.local/state/rice/zed-theme.json" "$home/.config/zed/themes/misu.json"
 # Brave Origin's policies win over every profile's settings: no built-in
-# password manager or card autofill (Bitwarden does both), and these
+# password manager or card autofill (Bitwarden does both), a new tab on
+# start rather than the last session's tabs (RestoreOnStartup 5), and these
 # extensions, force-installed from the Chrome Web Store: Bitwarden, uBlock Origin
 # Lite (the store has no uBlock Origin since MV2 ended; Brave's hosted copy is
 # switched on by hand at brave://settings/extensions/v2), Enhancer for YouTube

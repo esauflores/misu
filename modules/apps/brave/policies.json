@@ -1,6 +1,7 @@
 {
   "PasswordManagerEnabled": false,
   "AutofillCreditCardEnabled": false,
+  "RestoreOnStartup": 5,
   "ExtensionSettings": {
     "nngceckbapebfimnlniiiahkandclblb": {
       "installation_mode": "force_installed",
