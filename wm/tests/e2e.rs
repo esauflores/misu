@@ -582,6 +582,7 @@ fn nested_in_headless_scroll() {
     activation(&wm, &dir);
     focus_previous(&wm);
     remote_input(&wm, &dir);
+    seat_visibility(&wm, &dir);
     session_lock(&wm, &dir);
 
     // Errors come back as errors.
@@ -1270,6 +1271,33 @@ fn focus_previous(wm: &Wm) {
     wm.msg("seat 0 focus previous");
     let tree = wm.tree();
     assert_eq!((seat(&tree, 0)["workspace"].clone(), focus(&tree, 0)), (home, last));
+}
+
+/// The seats an app sees: one seat 0 launched sees seat 0 alone; one seat 1
+/// launched sees seat 1 and seat 0, so the user can work in it too.
+fn seat_visibility(wm: &Wm, dir: &Path) {
+    if !has_gtk4() {
+        eprintln!("seat visibility: skipped, needs python3 with GTK 4");
+        return;
+    }
+    let script = dir.join("seats.py");
+    fs::write(
+        &script,
+        r#"import sys, gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gtk, Gdk
+Gtk.init()
+open(sys.argv[1], "w").write(str(len(Gdk.Display.get_default().list_seats())))
+"#,
+    )
+    .unwrap();
+    for (s, expected) in [(0, "1"), (1, "2")] {
+        let out = dir.join(format!("seats-{s}"));
+        let _ = fs::remove_file(&out);
+        spawn_tracked(wm, s, dir, &format!("seats-{s}"), &format!("env GDK_BACKEND=wayland python3 {} {}", script.display(), out.display()));
+        let seen = wait_for(&format!("the seats seat {s}'s app sees"), || fs::read_to_string(&out).ok().filter(|n| !n.is_empty()));
+        assert_eq!(seen, expected, "seats seen by an app seat {s} launched");
+    }
 }
 
 /// Seat 1, driven only through `wm msg` (as an agent's would be), works a GTK app: typing

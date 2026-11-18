@@ -347,9 +347,12 @@ impl smithay::wayland::xdg_foreign::XdgForeignHandler for State {
 }
 
 // smithay's `delegate_dispatch2!`, expanded so `can_view` can also hide a
-// seat: a client one seat launched sees only that seat's wl_seat. Apps that
-// keep a single seat (Zed keeps the last, Electron and kitty the first) then
-// get their own seat's input, whatever the order.
+// seat: a client seat 0 (the user) launched sees only seat 0's wl_seat,
+// and one another seat (an agent) launched sees that seat's and seat 0's, so
+// the user can work in an agent's apps too, but an agent never in the user's.
+// Apps that take every seat (Qt, GTK 4) get both seats' input; apps that keep
+// a single one take the user's if they keep the first (Electron, Chromium)
+// and the agent's if they keep the last (Zed).
 impl<I, U> Dispatch<I, U> for State
 where
     I: Resource,
@@ -394,7 +397,7 @@ where
 }
 
 /// Whether `data`, if a wl_seat global's, is for the seat that launched
-/// `client` (any seat, for a client none launched). smithay keeps a seat
+/// `client` or for seat 0 (any seat, for a client none launched). smithay keeps a seat
 /// global's seat private but prints its name, `seat<N>` (see `Seats::add`).
 fn seat_visible<U: 'static>(client: &Client, data: &U) -> bool {
     let Some(seat) = (data as &dyn std::any::Any).downcast_ref::<smithay::wayland::seat::SeatGlobalData<State>>() else {
@@ -405,7 +408,7 @@ fn seat_visible<U: 'static>(client: &Client, data: &U) -> bool {
     };
     let debug = format!("{seat:?}");
     let index = debug.split_once("name: \"seat").and_then(|(_, rest)| rest[..rest.find('"')?].parse::<usize>().ok());
-    index.is_none_or(|index| index == home)
+    index.is_none_or(|index| index == home || index == 0)
 }
 
 // The clipboard and the primary selection (select, then middle-click),

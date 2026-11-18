@@ -36,12 +36,13 @@ including windows off the user's screen. Focus windows by their IDs from tree.
 IPC replies are JSON: check `error` and the command's exit status. Spawn replies
 confirm process launch, not that an app opened a window; inspect tree afterward.
 
-An app sees only the seat that launched it: what you open with `misu-ai-app
-open` takes your seat's input and only yours, and the user's apps never get
-your clicks or keys (the user cannot type into yours either). So open every app
-you need to drive yourself; you can see the user's windows in screenshots but
-not operate them. Apps that bind one seat (Electron, kitty, Zed) work this way
-too. Apps nobody's seat launched (systemd services, portals) see every seat.
+The user's apps never see your seat: you can see their windows in screenshots
+but not operate them, so open every app you need to drive yourself. What you open
+with `misu-ai-app open` sees your seat and the user's, so the user can work in it
+too. Apps that take every seat (Qt, GTK 4) get your input; apps that keep one
+seat take the user's if they keep the first (Brave and other Chromium or Electron
+apps), so you cannot drive those, and yours if they keep the last (Zed).
+Apps nobody's seat launched (systemd services, portals) see every seat.
 X11 through xwayland-satellite has one seat: use native Wayland apps.
 Single-instance apps (Zed, Brave, Nautilus) may hand your request to the
 user's running process, which then opens the window as the user's; start a
