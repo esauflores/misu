@@ -24,8 +24,9 @@ Item {
     // it says it's charging (Material's charging glyphs hide the level).
     function glyph() {
         if (!Battery.present) return "battery_unknown";
-        const pct = Battery.pct;
-        return pct > 95 ? "battery_full" : "battery_" + Math.round(pct / 100 * 6) + "_bar";
+        if (Battery.full) return "battery_full";
+        // seven even steps of ~14 points; 0 bars is exactly the red low range
+        return "battery_" + Math.min(6, Math.floor(Battery.pct / 100 * 7)) + "_bar";
     }
 
     RailButton {

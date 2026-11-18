@@ -15,7 +15,7 @@ Singleton {
     readonly property bool charging: present && (dev.state === UPowerDeviceState.Charging
         || dev.state === UPowerDeviceState.PendingCharge)
     readonly property bool full: present && (dev.state === UPowerDeviceState.FullyCharged || pct >= 100)
-    readonly property bool low: present && !charging && pct <= 15
+    readonly property bool low: present && !charging && pct < 15
     readonly property real rateW: present ? Math.abs(dev.changeRate) : 0
     readonly property real capacityWh: present ? dev.energyCapacity : 0
     readonly property bool healthSupported: present && dev.healthSupported
