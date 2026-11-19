@@ -95,8 +95,8 @@ struct Column<W> {
 }
 
 /// A window an app opened for another of its windows (a dialog): it floats
-/// centred over that one, its parent, wherever a seat's view has it, at the
-/// size it picks. Without a parent here, centred on the screen.
+/// centered over that one, its parent, wherever a seat's view has it, at the
+/// size it picks. Without a parent here, centered on the screen.
 struct Float<W> {
     window: W,
     parent: Option<W>,
@@ -234,8 +234,8 @@ impl<W: Tile> Workspace<W> {
     }
 
     /// Remove `window`; returns the window that should take its focus: a
-    /// floating one's parent, a column's neighbour. Windows floating over it
-    /// stay, centred on the screen.
+    /// floating one's parent, a column's neighbor. Windows floating over it
+    /// stay, centered on the screen.
     pub fn remove(&mut self, window: &W, now: Instant, animate: bool) -> Option<W> {
         for float in &mut self.floats {
             if float.parent.as_ref() == Some(window) {
@@ -254,7 +254,7 @@ impl<W: Tile> Workspace<W> {
     }
 
     /// The column beside `window`'s (a floating one's: its parent's).
-    pub fn neighbour(&self, window: &W, dir: Direction) -> Option<W> {
+    pub fn neighbor(&self, window: &W, dir: Direction) -> Option<W> {
         let index = self.column_of(window)?;
         let index = match dir {
             Direction::Left => index.checked_sub(1)?,

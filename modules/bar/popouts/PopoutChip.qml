@@ -7,7 +7,7 @@ import qs.services
 // A hairline chip shared by the popout cards. `act` makes it a tappable,
 // hoverable control; `on` fills it to a bone plate for the selected state (an
 // active power profile, the current codec). Reads the Theme directly so every
-// card's chips match without threading colours through.
+// card's chips match without threading colors through.
 Item {
     id: root
 

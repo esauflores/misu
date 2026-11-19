@@ -8,7 +8,7 @@ import qs.services
 // "bold" (a tall italic Z with Saturn resting on its diagonal) or "line" (a
 // thin Z whose diagonal is Saturn's ring).
 // markText (a glyph or text) or markImage (an image path, shown in its own
-// colours) replaces it. Pass the pixel size as `size` and the colour as
+// colors) replaces it. Pass the pixel size as `size` and the color as
 // `color`.
 Item {
     id: mark
@@ -145,7 +145,7 @@ Item {
             readonly property real cy: bold.withZed ? 316 : 300   // or alone and large
             readonly property real r: bold.withZed ? 112 : 168
             // The ring: an outer and an inner ellipse, nearly as long, so its
-            // tips taper to points; tilted and a little below the planet's centre.
+            // tips taper to points; tilted and a little below the planet's center.
             readonly property real ringX: bold.withZed ? 321 : 320
             readonly property real ringY: bold.withZed ? 336 : 326
             readonly property real tilt: -16 * Math.PI / 180

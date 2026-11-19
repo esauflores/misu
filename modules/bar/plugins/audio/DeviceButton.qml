@@ -13,7 +13,7 @@ import qs.services
 // Size is minW x minH; a content-height row (a revealer header, a device entry)
 // sets minH from its content's implicit height. The 8px inner padding is a
 // filled `hold` the content anchors into, so nothing sizes off childrenRect
-// (which would loop against a centred child).
+// (which would loop against a centered child).
 Item {
     id: root
 
@@ -23,7 +23,7 @@ Item {
     property real pad: Theme.paddingMd
     property real minW: 0
     property real minH: 0
-    // The content colour a child icon/label binds to, resolved through the
+    // The content color a child icon/label binds to, resolved through the
     // state so a caller never recomputes surface/primary/disabled tones.
     readonly property color restingInk: Theme.ink(Theme.effectiveSurface)
     readonly property color contentColor: root.selected ? Theme.inkOn(Theme.primary, Theme.primaryText)

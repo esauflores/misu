@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.services
 
-// The right-edge rail: a fixed-thickness band holding the top, centre and
+// The right-edge rail: a fixed-thickness band holding the top, center and
 // bottom zones (Config.rail). It is content inside the frame overlay, not a
 // surface. A hidden rail slides off the edge; the overlay keeps a 1px strip
 // there, so pointer proximity reveals it without re-reserving the edge.

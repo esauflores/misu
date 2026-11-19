@@ -32,7 +32,7 @@ Item {
     RailButton {
         id: btn
         anchors.centerIn: parent
-        // nudged left while the bolt shows, so the pair sits centred
+        // nudged left while the bolt shows, so the pair sits centered
         anchors.horizontalCenterOffset: root.charging ? -btn.glyphPx * 0.2 : 0
         edge: root.edge
         scale: root.scale

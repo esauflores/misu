@@ -5,7 +5,7 @@ import qs.services
 
 // The shared card action: a bone-plate primary (Connect / Turn on / Scan) or,
 // with `destructive`, a hairline-outlined word (Forget). Sizes to its label but
-// a caller may set `width` for a full-width plate. Honours the built-in
+// a caller may set `width` for a full-width plate. Honors the built-in
 // `enabled` for the dim/uninteractive state.
 Item {
     id: root

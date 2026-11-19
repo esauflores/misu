@@ -14,7 +14,7 @@
 //!
 //! A screen has a number (`ScreenId`, 1, 2, …) that everything refers to,
 //! and an identity (make, model and serial from the monitor's EDID) used only
-//! to recognise it when it comes back. Unplugged, a screen isn't removed: it
+//! to recognize it when it comes back. Unplugged, a screen isn't removed: it
 //! floats, out of sight, with its workspaces and windows as they were, and a
 //! monitor plugged back in, into any port, gets it back.
 //!
@@ -569,7 +569,7 @@ impl State {
         }
         let ws = &self.workspaces[&self.seats[seat].workspace];
         let placed: Vec<_> = ws.rects(seat, Instant::now()).collect();
-        // Past the area, only a full-screen window or a menu: a neighbour
+        // Past the area, only a full-screen window or a menu: a neighbor
         // column starts at its edge, where the bar may not take the pointer,
         // but a window's menus can reach over the bar.
         let in_area = ws.area().to_f64().contains(pos);
@@ -586,7 +586,7 @@ impl State {
             let at = pos - render_loc.to_f64();
             // Outside its geometry, only its menus: apps' resize borders
             // (Chromium's reach ~10px out) would set a resize cursor over a
-            // neighbour or the gap, and wm has no interactive resize.
+            // neighbor or the gap, and wm has no interactive resize.
             let popup = || window.surface_under(at, WindowSurfaceType::POPUP).is_some();
             let hit = if in_area || ws.is_fullscreen(window) {
                 popup() || (geometry.to_f64().contains(at) && window.is_in_input_region(&at))
@@ -659,7 +659,7 @@ impl State {
         window.user_data().insert_if_missing(|| crate::protocols::activation::MappedAt(now));
         self.list_toplevel(&window);
         // A dialog floats: over its parent, else (polkit's prompt, a
-        // browser extension's window) centred on its seat's screen; then
+        // browser extension's window) centered on its seat's screen; then
         // `size_dialog` sizes it.
         let parent = self.parent_of(&window).filter(|p| self.workspace_of(p).is_some());
         let seat = parent.as_ref().and_then(|p| self.focusing(p).next()).unwrap_or_else(|| self.home_seat(&window));
@@ -736,7 +736,7 @@ impl State {
     }
 
     /// `window` out of its workspace; the seats on it move on to its
-    /// neighbour.
+    /// neighbor.
     fn take_out(&mut self, window: &Window) {
         let now = Instant::now();
         let Some(ws) = self.workspace_of(window) else { return };
@@ -845,7 +845,7 @@ impl State {
     pub fn focus_dir(&mut self, seat: usize, dir: Direction) {
         let ws = &self.workspaces[&self.seats[seat].workspace];
         let next = match self.seats[seat].focus.as_ref().filter(|w| ws.contains(w)) {
-            Some(w) => ws.neighbour(w, dir),
+            Some(w) => ws.neighbor(w, dir),
             None => ws.first(),
         };
         if next.is_some() {
@@ -956,7 +956,7 @@ impl State {
         if from == target {
             return;
         }
-        // Every seat on it moves on to its neighbour; the window waits, unfocused.
+        // Every seat on it moves on to its neighbor; the window waits, unfocused.
         self.take_out(&window);
         let animate = self.animates_workspace(target);
         self.ws(target).add(window.clone(), None, Instant::now(), animate);

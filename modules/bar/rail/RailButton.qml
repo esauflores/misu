@@ -39,7 +39,7 @@ Item {
     // reads as "every bar is a different size".
     readonly property real glyphScale: root.iconSize > 0 ? root.glyphPx / root.iconSize : root.scale
     readonly property color foreground: active ? Theme.primaryText : Theme.surfaceText
-    // widgets that recolour their glyph (recording -> error) override this.
+    // widgets that recolor their glyph (recording -> error) override this.
     property color iconColor: root.foreground
     readonly property real pad: 6 * scale  // misu: 10 in sumi
 
@@ -62,8 +62,8 @@ Item {
                 : "transparent")
     }
 
-    // Centred wrapper: children sit at their natural origin so childrenRect
-    // measures them, and the wrapper is centred in the button.
+    // Centered wrapper: children sit at their natural origin so childrenRect
+    // measures them, and the wrapper is centered in the button.
     Item {
         id: body
         x: Math.round((root.width - width) / 2)

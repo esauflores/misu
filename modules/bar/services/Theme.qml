@@ -5,7 +5,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Misu's palette and type scale. Colours are Material roles read from the
+// Misu's palette and type scale. Colors are Material roles read from the
 // matugen output at $XDG_STATE_HOME/rice/misu-colors.json (template in the
 // rice repo: modules/theme/matugen/templates/misu-colors.json), reloaded live when
 // matugen rewrites it; any role the file lacks falls back to the defaults below.
@@ -68,7 +68,7 @@ Singleton {
     readonly property color ghost:       Qt.darker(surfaceVariantText, 1.6)
 
     readonly property real windowOpacity: Config.frameOpacity
-    // The colour actually under the bar's glyphs: the surface, composited
+    // The color actually under the bar's glyphs: the surface, composited
     // over black when the frame is translucent.
     readonly property color effectiveSurface: windowOpacity >= 0.999 ? surface
         : Qt.rgba(surface.r * windowOpacity, surface.g * windowOpacity, surface.b * windowOpacity, 1)

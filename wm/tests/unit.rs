@@ -147,7 +147,7 @@ mod layout {
     }
 
     #[test]
-    fn removing_hands_focus_to_a_neighbour_and_closes_the_gap() {
+    fn removing_hands_focus_to_a_neighbor_and_closes_the_gap() {
         let now = Instant::now();
         let (mut ws, windows) = workspace(3, now);
         assert_eq!(ws.remove(&windows[1], now, true).map(|w| w.id), Some(3));
@@ -170,12 +170,12 @@ mod layout {
     }
 
     #[test]
-    fn neighbours_and_moves() {
+    fn neighbors_and_moves() {
         let now = Instant::now();
         let (mut ws, windows) = workspace(3, now);
-        assert_eq!(ws.neighbour(&windows[0], Direction::Left), None);
-        assert_eq!(ws.neighbour(&windows[0], Direction::Right).map(|w| w.id), Some(2));
-        assert_eq!(ws.neighbour(&windows[2], Direction::Right), None);
+        assert_eq!(ws.neighbor(&windows[0], Direction::Left), None);
+        assert_eq!(ws.neighbor(&windows[0], Direction::Right).map(|w| w.id), Some(2));
+        assert_eq!(ws.neighbor(&windows[2], Direction::Right), None);
         ws.move_column(&windows[0], Direction::Right, now, true);
         assert_eq!(ws.windows().map(|w| w.id).collect::<Vec<_>>(), vec![2, 1, 3]);
         ws.move_column(&windows[2], Direction::Right, now, true);
@@ -274,9 +274,9 @@ mod layout {
         assert!(ws.is_floating(&dialog) && ws.contains(&dialog));
         assert_eq!(dialog.size.get(), None, "it keeps its own size");
         assert_eq!(ws.windows().count(), 3);
-        // Centred over its parent, as each seat sees it: off my screen at
+        // Centered over its parent, as each seat sees it: off my screen at
         // first, on the other's once it scrolls there.
-        let centre = |ws: &Workspace<Fake>, seat| {
+        let center = |ws: &Workspace<Fake>, seat| {
             let pos: Vec<_> = ws.positions(seat, now).map(|(w, p)| (w.id, p)).collect();
             let parent = pos.iter().find(|(id, _)| *id == 2).unwrap().1;
             let float = pos.last().unwrap();
@@ -284,18 +284,18 @@ mod layout {
             (float.1.x - parent.x, float.1.y - parent.y)
         };
         let over = ((column_width() - DIALOG.0) / 2, (OUT.1 - 2 * GAP - DIALOG.1) / 2);
-        assert_eq!(centre(&ws, ME), over);
+        assert_eq!(center(&ws, ME), over);
         ws.reveal(OTHER, &dialog, now, false);
         assert_eq!(ws.view_target(OTHER), (GAP + column_width()) as f64, "revealing it shows its parent's column");
-        assert_eq!(centre(&ws, OTHER), over);
-        // Beside it are its parent's neighbours; closing it hands focus back.
-        assert_eq!(ws.neighbour(&dialog, Direction::Left).map(|w| w.id), Some(1));
+        assert_eq!(center(&ws, OTHER), over);
+        // Beside it are its parent's neighbors; closing it hands focus back.
+        assert_eq!(ws.neighbor(&dialog, Direction::Left).map(|w| w.id), Some(1));
         assert_eq!(ws.remove(&dialog, now, false).map(|w| w.id), Some(2));
         assert!(!ws.contains(&dialog));
     }
 
     #[test]
-    fn a_dialog_whose_parent_closes_centres_on_the_screen() {
+    fn a_dialog_whose_parent_closes_centers_on_the_screen() {
         let now = Instant::now();
         let (mut ws, windows) = workspace(1, now);
         let dialog = fake(9);
@@ -760,7 +760,7 @@ mod options {
     }
 
     #[test]
-    fn colours_come_from_wm_then_the_file() {
+    fn colors_come_from_wm_then_the_file() {
         let colors = Config::default().colors;
         assert_eq!(colors.seat(0), [242.0 / 255.0, 242.0 / 255.0, 242.0 / 255.0, 1.0]);
         assert_eq!(colors.seat(4), colors.seat(0), "round again past the end");

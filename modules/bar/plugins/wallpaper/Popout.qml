@@ -12,7 +12,7 @@ import qs.services
 // WALLPAPER title, a search field and a grid of the images in
 // ~/Pictures/Wallpapers ($RICE_WALLPAPERS), the current one ringed. Enter
 // or a click sets it (misu-wall set: swaybg plus the matugen palette, so the
-// bar recolours with it) and closes. Arrows move on the grid (Left/Right
+// bar recolors with it) and closes. Arrows move on the grid (Left/Right
 // while the search is empty), Esc closes. Takes the keyboard while open
 // (keyboard: "exclusive" in index.js).
 Item {

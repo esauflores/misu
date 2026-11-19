@@ -5,7 +5,7 @@ import qs.services
 import "../plugins/index.js" as Plugins
 
 // This monitor's rail cards (plugins/<name>/Popout.qml). At most one is open:
-// it slides out of the rail next to the button that asked for it, or centred
+// it slides out of the rail next to the button that asked for it, or centered
 // on the rail when opened over IPC. Asking for the open card again closes it.
 // The frame unions `mask` into its input region while a card shows.
 Item {

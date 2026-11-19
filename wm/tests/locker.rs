@@ -1,5 +1,5 @@
 //! A session locker for the e2e run: locks wm through `ext-session-lock`,
-//! covers each screen in one colour, and notes which seats' keyboards come
+//! covers each screen in one color, and notes which seats' keyboards come
 //! to it; then unlocks, or dies without unlocking.
 
 use std::{

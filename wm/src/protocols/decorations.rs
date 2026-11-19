@@ -1,8 +1,8 @@
 //! Server-side decorations: apps are told not to draw their own title bars
 //! (`xdg-decoration`, server side always), and wm draws a border round each
-//! window instead, `BORDER` px wide in the gap around it, in the colour of
-//! the first seat focusing it, else the inactive colour. A full-screen
-//! window has none. The colours are the config file's `colors`.
+//! window instead, `BORDER` px wide in the gap around it, in the color of
+//! the first seat focusing it, else the inactive color. A full-screen
+//! window has none. The colors are the config file's `colors`.
 //!
 //! Windows have rounded corners (`RADIUS`): their own surfaces are drawn
 //! with a texture shader that cuts them to the window's geometry
@@ -42,13 +42,13 @@ use crate::state::State;
 /// The border's width, in the gap around the window.
 pub const BORDER: i32 = 2;
 
-/// The colours seats and borders are drawn in.
+/// The colors seats and borders are drawn in.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Colors {
     /// Seat N's pointer and focus border: the Nth, round again past the end.
     pub seats: Vec<[f32; 4]>,
     /// The border of a window no seat focuses (an agent seat's windows are
-    /// in that seat's colour: dimmed toward this one when unfocused).
+    /// in that seat's color: dimmed toward this one when unfocused).
     pub inactive: [f32; 4],
 }
 
@@ -77,18 +77,18 @@ impl Colors {
 
 /// `"#rrggbb"` or `"#rrggbbaa"`.
 fn color(value: &Value) -> Result<[f32; 4], String> {
-    let text = value.as_str().ok_or("a colour is a \"#rrggbb\" string")?;
-    let hex = text.strip_prefix('#').filter(|h| matches!(h.len(), 6 | 8) && h.is_ascii()).ok_or(format!("bad colour {text:?}"))?;
-    let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).map(|b| b as f32 / 255.0).map_err(|_| format!("bad colour {text:?}"));
+    let text = value.as_str().ok_or("a color is a \"#rrggbb\" string")?;
+    let hex = text.strip_prefix('#').filter(|h| matches!(h.len(), 6 | 8) && h.is_ascii()).ok_or(format!("bad color {text:?}"))?;
+    let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).map(|b| b as f32 / 255.0).map_err(|_| format!("bad color {text:?}"));
     Ok([byte(0)?, byte(2)?, byte(4)?, if hex.len() == 8 { byte(6)? } else { 1.0 }])
 }
 
-/// A window's border element, kept while its place and colour hold, so
+/// A window's border element, kept while its place and color hold, so
 /// damage tracking sees it unchanged.
 #[derive(Default)]
 struct Border(Mutex<Option<(BorderKey, PixelShaderElement)>>);
 
-/// What a border is drawn for: its area, colour and alpha (as bits).
+/// What a border is drawn for: its area, color and alpha (as bits).
 type BorderKey = (Rectangle<i32, Logical>, [u32; 4], u32);
 
 impl State {
@@ -97,9 +97,9 @@ impl State {
     pub fn border_of(&self, renderer: &mut GlesRenderer, window: &Window, geo: Rectangle<i32, Logical>, alpha: f32) -> Option<PixelShaderElement> {
         let shaders = shaders(renderer)?;
         // A window an agent seat (not seat 0, the user) launched is always in
-        // that seat's colour, so agents' windows stand out from the user's
+        // that seat's color, so agents' windows stand out from the user's
         // even while the user works in one: full while a seat focuses it,
-        // dimmed otherwise. The user's windows: the focusing seat's colour,
+        // dimmed otherwise. The user's windows: the focusing seat's color,
         // else inactive.
         let focused = self.focusing(window).next();
         let agent = window.toplevel().and_then(|t| self.launcher_of(t.wl_surface())).filter(|&s| s != 0);
@@ -136,7 +136,7 @@ impl State {
     }
 }
 
-/// How much of its seat's colour an unfocused agent window's border has.
+/// How much of its seat's color an unfocused agent window's border has.
 const AGENT_TINT: f32 = 0.6;
 
 /// `a` over `b`, `t` of the way.
@@ -147,7 +147,7 @@ fn mix(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
 /// The corners' radius, inside the border.
 pub const RADIUS: i32 = 8;
 
-/// A rounded rectangle's signed distance: `p` from its centre, `extent`
+/// A rounded rectangle's signed distance: `p` from its center, `extent`
 /// its half size (`half` is reserved in GLSL ES).
 const ROUNDED_BOX: &str = "
 float rounded_box(vec2 p, vec2 extent, float r) {

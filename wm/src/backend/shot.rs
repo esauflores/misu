@@ -161,7 +161,7 @@ impl State {
         let placed: Vec<_> = workspace
             .rects(viewer, now)
             // Covered, only the full-screen window and dialogs show: the
-            // neighbours' borders reach into its edges, and would show
+            // neighbors' borders reach into its edges, and would show
             // through a translucent one.
             .filter(|(w, _)| !covered || workspace.is_fullscreen(w) || workspace.is_floating(w))
             .map(|(w, r)| (w.clone(), Rectangle::new(r.loc + Point::from((0, dy)), r.size)))
@@ -193,7 +193,7 @@ impl State {
             // full-screen one, a dialog) covers all of them.
             let (popups, own) = window_surfaces(renderer, &window, geo, alpha, fullscreen);
             elements.extend(popups.into_iter().filter_map(grow));
-            // Only for a window in the area: a neighbour's border would lie
+            // Only for a window in the area: a neighbor's border would lie
             // in the gap at its edge.
             if !fullscreen && geo.overlaps(self.workspaces[&ws].area()) {
                 elements.extend(self.border_of(renderer, &window, geo, alpha).and_then(|b| grow(WindowElement::Border(b))));

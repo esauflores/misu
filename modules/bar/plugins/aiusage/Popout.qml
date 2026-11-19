@@ -10,7 +10,7 @@ import "usage.js" as Calc
 // windows below, each
 // leading with the percent used, a gauge with a faint tick where even spending
 // would be by now, then the pace in points beside the countdown to the reset.
-// Colour follows the CLI's severity: amber at high, red at critical. Windows
+// Color follows the CLI's severity: amber at high, red at critical. Windows
 // that report a balance show the amount instead of a gauge. Never grabs the
 // keyboard; dismisses on an outside click.
 Item {

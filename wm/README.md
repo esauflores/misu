@@ -9,11 +9,11 @@ built around several seats on one screen:
   them or not. Two seats on the same workspace each scroll their own view.
 - **One app per screen**: each window gets a column as wide as the screen,
   and a workspace is a row of them to scroll along. A window an app opens
-  for another of its windows (a dialog, a file picker) floats centred over
+  for another of its windows (a dialog, a file picker) floats centered over
   that one at its own size instead. Full screen (`Mod+f`, or the app
   asking) a window covers the whole screen, bar and all. Apps leave
   their title bars to wm (GTK 4 ones keep theirs), and wm draws a 2px
-  border round each window: the colour of the seat focusing it, from
+  border round each window: the color of the seat focusing it, from
   the config file's `colors`. X11 apps run through xwayland-satellite
   (when it is installed) as ordinary windows. A menu holds
   the pointer and keyboard of the seat that opened it, and only that
@@ -23,8 +23,8 @@ built around several seats on one screen:
   the middle of an animation carries on from where it is, never restarts.
   Switching workspaces slides: a later one comes up from below, an earlier
   one down from above. A full-screen window covering the screen shows alone,
-  without its neighbours' borders at its edges.
-- **Screens are numbered** (1, 2, …) and recognised by make, model and serial
+  without its neighbors' borders at its edges.
+- **Screens are numbered** (1, 2, …) and recognized by make, model and serial
   (plus the connector for identical twins or a missing serial), so a monitor
   plugged back in, into any port, gets its number and workspaces back.
   Unplugged, a screen floats out of sight with its workspaces and windows as
@@ -125,8 +125,8 @@ behind it, the request does nothing. What a seat spawns gets a token
 Each seat on the shown workspace has its pointer drawn with a real cursor:
 the app's (its own surface, or a shape it names), else the theme's arrow,
 from `XCURSOR_THEME` and `XCURSOR_SIZE`. Seat 0 has the theme as it is;
-the others have it tinted their colour. The window a seat focuses has a
-border in that colour. Clicking
+the others have it tinted their color. The window a seat focuses has a
+border in that color. Clicking
 focuses without scrolling. Seats start on workspaces of their own (seat0 on
 1, seat1 on 2, …), and each screen shows one seat's.
 
@@ -228,7 +228,7 @@ logs and a screenshot in `target/tmp/e2e/`.
 
 - `src/main.rs`: starts it; the rest is a library for the tests
 - `src/state.rs`: compositor state: seats, screens (their ids, and
-  recognising a monitor), workspaces, windows, focus
+  recognizing a monitor), workspaces, windows, focus
 - `src/layout.rs`: columns, each seat's view of them, and animated values
   that retarget instead of restarting
 - `src/ipc/mod.rs`: the control socket, `wm msg`, and what `subscribe` hears
@@ -237,7 +237,7 @@ logs and a screenshot in `target/tmp/e2e/`.
 - `src/input/mod.rs`: input routing, and the actions bindings and `wm msg` run
 - `src/backend/shot.rs`: screenshots of a seat's own view, drawn off screen
 - `src/protocols/capture.rs`: capture for other programs (grim, screen sharing)
-- `src/protocols/decorations.rs`: no title bars from apps; borders, and the colours
+- `src/protocols/decorations.rs`: no title bars from apps; borders, and the colors
 - `src/input/cursor.rs`: each seat's cursor, from the theme or the app
 - `src/input/settings.rs`: input settings: keyboard layout and repeat, touchpad
   and mouse options, focus following the mouse

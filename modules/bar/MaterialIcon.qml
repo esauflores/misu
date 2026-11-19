@@ -1,7 +1,7 @@
 import QtQuick
 import qs.services
 
-// One Material Symbols Rounded glyph by ligature name ("volume_up"), centred
+// One Material Symbols Rounded glyph by ligature name ("volume_up"), centered
 // in a `size` px square. `fill` drives the FILL axis: 0 outline, 1 solid.
 Item {
     id: root

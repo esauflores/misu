@@ -40,7 +40,7 @@ mise install                                   # Rust, pinned in mise.toml
 ## Design (decided; change only for a concrete flaw)
 
 - **Seats** are users. Each has its own pointer, keyboard focus, workspace,
-  scroll view of each workspace, animation setting and colour. Seats not on a
+  scroll view of each workspace, animation setting and color. Seats not on a
   screen keep working there. Nested, the host's input drives one seat
   (`next-seat` switches).
 - **Animations are per seat**: a seat's changes animate when it has them on
@@ -48,18 +48,18 @@ mise install                                   # Rust, pinned in mise.toml
   restarts.
 - **Columns are as wide as the screen** (`DEFAULT_WIDTH` 1.0): one app per
   screen, scrolled between. A toplevel with a parent (xdg `set_parent`: a
-  dialog) floats centred over it at 3/4 of the screen each way, within
+  dialog) floats centered over it at 3/4 of the screen each way, within
   the size range it allows (`layout::dialog_size`; `Workspace::floats`),
   follows it in every seat's view, and gives focus back to it on close.
   A toplevel without a parent but with one fixed size (min == max:
-  polkit's prompt) floats too, centred on its seat's screen at that size
+  polkit's prompt) floats too, centered on its seat's screen at that size
   (`layout::fixed_size`), and so does a Chromium extension's window
   (`layout::extension_window`: Brave's Bitwarden popup). Other apps opened
   by apps still tile.
 - **Full screen** is a column's: its window takes the whole screen
   (`Workspace::screen`, not the area the bar leaves) from the screen's
   corner when a view has the column at its edge, and the column's room is
-  the screen less the gaps, so neighbours stay off screen. The seat that
+  the screen less the gaps, so neighbors stay off screen. The seat that
   asks has its view snapped there. While a seat's view is covered
   (`Workspace::covered`), Top layer surfaces (the bar) are neither drawn
   nor hit; Overlay ones still are. Every backend draws a screen through
@@ -75,7 +75,7 @@ mise install                                   # Rust, pinned in mise.toml
 - **Clicks** focus without scrolling; keyboard and explicit moves reveal the
   window in that seat's view.
 - **Screens** have an incrementing `ScreenId`; make, model and serial (plus
-  the connector for twins or no serial) only recognise a returning monitor.
+  the connector for twins or no serial) only recognize a returning monitor.
   Unplugged screens float with their workspaces. A screen has an optional
   `viewer` seat and shows its workspace (else its first). Each screen has its
   own `Space`.
@@ -91,7 +91,7 @@ mise install                                   # Rust, pinned in mise.toml
   `$WM_SOCK` for clients): one plain-text line in, one JSON line out.
   `subscribe` keeps the connection and streams events, found by diffing a
   snapshot of seats, screens and windows after each turn of the loop.
-- **One thread**: calloop serialises everything, so seats can't race.
+- **One thread**: calloop serializes everything, so seats can't race.
 
 ## Where things are
 
@@ -196,7 +196,7 @@ keyboard back. Closing on a focus change is untested.
 Decorations: xdg-decoration answers server side whatever the app asks,
 so foot and Qt apps drop their title bars (GTK 4 doesn't speak
 it and keeps its own). wm draws a `BORDER` (2 px) border in the gap round
-each window, coloured by the first seat focusing it (`colors.seats`, by
+each window, colored by the first seat focusing it (`colors.seats`, by
 index, also the pointers'), else `colors.inactive`; none when full screen.
 Each border goes just before its window in the elements, so a window over
 it (full screen, a dialog) covers it. They replaced the focus marks.
@@ -204,7 +204,7 @@ it (full screen, a dialog) covers it. They replaced the focus marks.
 Rounded corners (`RADIUS`, 8 px, Misu's scroll look): a window's own
 surfaces are drawn through a texture shader that cuts them to its
 geometry (`Rounded`, opaque regions less the corners), and the border is
-a ring from a pixel shader (cached per window while its place and colour
+a ring from a pixel shader (cached per window while its place and color
 hold); popups aren't cut, full-screen windows are square. Shaders are
 compiled once per renderer; if they fail, square and borderless. The e2e
 run checks a corner is cut. Shadows: not yet.
@@ -226,7 +226,7 @@ by Misu's install.sh):
   have them; capture without pointers drops `Kind::Cursor`): a surface at
   its hotspot, or a theme image (`Cursors`, from `XCURSOR_THEME`/`SIZE`,
   animated frames, cached per name, frame and tint). Seats past 0 are
-  tinted their colour (white × colour; the outline stays black); an app's
+  tinted their color (white × color; the outline stays black); an app's
   own surface can't be. Nested, the host's cursor is hidden over the
   window. The e2e run checks seat 1's red arrow over the gap.
   Another seat's pointer is drawn once that seat has moved or clicked it

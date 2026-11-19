@@ -141,8 +141,8 @@ fn id_at(tree: &Value, workspace: usize, index: usize) -> u64 {
     windows(tree, workspace)[index]["id"].as_u64().unwrap()
 }
 
-/// The centre of a window as seat `s` sees it on its screen.
-fn centre(tree: &Value, s: usize, window: &Value) -> (i64, i64) {
+/// The center of a window as seat `s` sees it on its screen.
+fn center(tree: &Value, s: usize, window: &Value) -> (i64, i64) {
     let n = |k: &str| window[k].as_i64().unwrap();
     (n("x") - view(tree, s) as i64 + n("width") / 2, n("y") + n("height") / 2)
 }
@@ -290,7 +290,7 @@ fn nested_in_headless_scroll() {
     let wm = Wm { sock, runtime: runtime.clone() };
     wait_for("wm's control socket", || wm.try_msg("tree"));
 
-    // Start: one screen, number 1, recognised by its make, model and serial;
+    // Start: one screen, number 1, recognized by its make, model and serial;
     // two seats, each on its own workspace there; the first is shown.
     let tree = wm.tree();
     let screens = tree["screens"].as_array().unwrap();
@@ -338,10 +338,10 @@ fn nested_in_headless_scroll() {
     let (w, pixels) = read_png(&png);
     let at = |x: usize, y: usize| &pixels[(y * w + x) * 4..(y * w + x) * 4 + 4];
     let window = &windows(&tree, 2)[0];
-    let (cx, cy) = centre(&tree, 1, window);
+    let (cx, cy) = center(&tree, 1, window);
     assert_ne!(at(cx as usize, cy as usize), at(w - 4, cy as usize), "the window is drawn: {:?}", at(cx as usize, cy as usize));
     // No title bar of its own (server-side decorations): wm's border, in
-    // seat 1's colour, just outside it.
+    // seat 1's color, just outside it.
     let edge = at(window["x"].as_u64().unwrap() as usize - 1, cy as usize);
     assert!(edge.iter().zip([235, 92, 92, 255]).all(|(&a, b)| a.abs_diff(b) <= 2), "seat 1's border: {edge:?}");
     let beside = at(w - 4, cy as usize);
@@ -375,7 +375,7 @@ fn nested_in_headless_scroll() {
     wm.msg(&format!("seat 1 screenshot {}", png.display()));
     let (w1, pixels) = read_png(&png);
     let red = red_in(&pixels, w1, 4..40, 300..340);
-    assert!(red > 10, "seat 1's cursor is drawn in its colour: {red} red pixels");
+    assert!(red > 10, "seat 1's cursor is drawn in its color: {red} red pixels");
     // Compared with grim's next, so taken once seat 0's view is still.
     wait_for("seat 0's view to settle", || (seat(&wm.tree(), 0)["animating"] == false).then_some(()));
     wm.msg(&format!("seat 0 screenshot {}", dir.join("seat0.png").display()));
@@ -396,7 +396,7 @@ fn nested_in_headless_scroll() {
 
     // Seat 1 clicks the window it sees: its focus, its view unmoved, seat 0
     // untouched.
-    let (cx, cy) = centre(&tree, 1, &windows(&tree, 1)[0]);
+    let (cx, cy) = center(&tree, 1, &windows(&tree, 1)[0]);
     wm.msg(&format!("seat 1 click {cx} {cy}"));
     let after = wm.tree();
     assert_eq!(focus(&after, 1), Some(ids[0]));
@@ -438,7 +438,7 @@ fn nested_in_headless_scroll() {
     let tree = wm.tree();
     assert_eq!(windows(&tree, 1).len(), 2);
     assert_eq!(id_at(&tree, 3, 0), ids[1]);
-    assert_eq!(focus(&tree, 0), Some(ids[2]), "focus moves on to the neighbour");
+    assert_eq!(focus(&tree, 0), Some(ids[2]), "focus moves on to the neighbor");
     assert_eq!(windows(&tree, 3)[0]["activated"], false, "nobody focuses it there");
     assert_eq!(windows(&tree, 1)[1]["activated"], true);
     assert_eq!(tree["screens"][0]["workspaces"].as_array().unwrap().len(), 3, "made on demand");
@@ -467,7 +467,7 @@ fn nested_in_headless_scroll() {
     wm.msg("seat 0 workspace 1");
     assert_eq!(focus(&wm.tree(), 0), Some(ids[2]));
 
-    // Closing seat 1's window hands seat 1 a neighbour.
+    // Closing seat 1's window hands seat 1 a neighbor.
     wm.msg("seat 1 close");
     let tree = wait_for("the window to close", || {
         let tree = wm.tree();
@@ -682,7 +682,7 @@ ShellRoot {
         // are the screen's width, so it is the focused one: clicking another
         // window is the focus-follows-mouse step's, with a dialog.
         let tree = wm.tree();
-        let (cx, _) = centre(&tree, 0, &windows(&tree, 1)[2]);
+        let (cx, _) = center(&tree, 0, &windows(&tree, 1)[2]);
         let top = windows(&tree, 1)[2]["y"].as_i64().unwrap() + 20;
         wm.msg(&format!("seat 0 click {cx} {top}"));
         let tree = wm.tree();
@@ -759,7 +759,7 @@ ShellRoot {
     wait_for("seat 0's view to settle", || (seat(&wm.tree(), 0)["animating"] == false).then_some(()));
     wm.msg(&format!("seat 0 pointer {} 300", right + 15));
     assert_ne!(seat(&wm.tree(), 0)["pointer"]["over"], next["id"], "past the area, the next column takes no pointer");
-    let png = dir.join("neighbour.png");
+    let png = dir.join("neighbor.png");
     wm.msg(&format!("seat 0 screenshot {}", png.display()));
     let (w, pixels) = read_png(&png);
     let at = |x: i64| pixels[(300 * w + x as usize) * 4..(300 * w + x as usize) * 4 + 3].to_vec();
@@ -838,7 +838,7 @@ fn read_png(path: &Path) -> (usize, Vec<u8>) {
     (info.width as usize, pixels)
 }
 
-/// A GTK window opens a dialog for itself: the dialog floats over it, centred,
+/// A GTK window opens a dialog for itself: the dialog floats over it, centered,
 /// at its own size, focused; the window has a full-screen column.
 fn dialog_floats(wm: &Wm, dir: &Path) {
     if !has_gtk4() {
@@ -857,7 +857,7 @@ fn dialog_floats(wm: &Wm, dir: &Path) {
     assert!(n(&dialog, "width") < n(&parent, "width"), "its own size, not a column's: {dialog}");
     for (x, w) in [("x", "width"), ("y", "height")] {
         let (parent_mid, dialog_mid) = (n(&parent, x) + n(&parent, w) / 2, n(&dialog, x) + n(&dialog, w) / 2);
-        assert!((parent_mid - dialog_mid).abs() <= 1, "centred over its parent along {x}: {parent} {dialog}");
+        assert!((parent_mid - dialog_mid).abs() <= 1, "centered over its parent along {x}: {parent} {dialog}");
     }
     assert_eq!(focus(&wm.tree(), 0), dialog["id"].as_u64(), "the dialog has the focus");
     wm.msg(&format!("seat 0 screenshot {}", dir.join("dialog.png").display()));
@@ -868,10 +868,10 @@ fn dialog_floats(wm: &Wm, dir: &Path) {
     fs::write(&config, r#"{"input": {"focus_follows_mouse": true}}"#).unwrap();
     wm.msg("seat 0 reload");
     let tree = wm.tree();
-    let (px, py) = centre(&tree, 0, &parent);
+    let (px, py) = center(&tree, 0, &parent);
     wm.msg(&format!("seat 0 pointer {} {}", px - n(&parent, "width") / 2 + 30, py));
     assert_eq!(focus(&wm.tree(), 0), parent["id"].as_u64(), "the window under the pointer");
-    let (dx, dy) = centre(&tree, 0, &dialog);
+    let (dx, dy) = center(&tree, 0, &dialog);
     wm.msg(&format!("seat 0 pointer {dx} {dy}"));
     assert_eq!(focus(&wm.tree(), 0), dialog["id"].as_u64(), "back on the dialog");
     fs::write(&config, "{}").unwrap();
@@ -950,7 +950,7 @@ GLib.MainLoop().run()
 
     // Seat 0 clicks low in the window, far from the menu by the button.
     let window = titled(&tree, "e2e-menu").unwrap();
-    let (x, y) = centre(&tree, 0, &window);
+    let (x, y) = center(&tree, 0, &window);
     wm.msg(&format!("seat 0 click {x} {}", y + window["height"].as_i64().unwrap() / 3));
     wait_for("the menu closed", || closed.exists().then_some(()));
     // Free again: its next frame lets go of the grab, the keyboard is back
@@ -1373,7 +1373,7 @@ GLib.MainLoop().run()
     // The pointer, low in the window: the drawing area.
     let tree = wm.tree();
     let window = titled(&tree, "e2e-agent").unwrap();
-    let (x, y) = centre(&tree, 1, &window);
+    let (x, y) = center(&tree, 1, &window);
     let y = y + window["height"].as_i64().unwrap() / 4;
     wm.msg(&format!("seat 1 click right {x} {y}"));
     assert_eq!(read("right"), "1");

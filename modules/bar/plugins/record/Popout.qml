@@ -6,7 +6,7 @@ import "../.."
 import qs.services
 
 // Record card (Super+Shift+R), flat like the network and Bluetooth cards: a
-// labelled row each for what misu-record records (the screen, without the bar
+// labeled row each for what misu-record records (the screen, without the bar
 // while it's invisible, or a region dragged out after the card closes) and
 // the sound (none, the microphone or the computer's audio), a hairline, then
 // one row that starts it (Enter does too). While it records, the settings

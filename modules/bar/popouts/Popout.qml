@@ -4,7 +4,7 @@ import QtQuick
 import qs.services
 
 // A card that grows out of a frame edge, filled with `group.color`. Opening
-// scales the body out of its trigger point on the edge, centred on
+// scales the body out of its trigger point on the edge, centered on
 // `alongCenter` (where the widget was clicked), and closing folds it back.
 // The body and reveal live here; each card file supplies only its content.
 // `align` places the body along the edge when no `alongCenter` is given. The
@@ -20,7 +20,7 @@ Item {
     property real radius: Theme.radiusWidget
     property string edge: "left"          // "left" | "right" | "top" | "bottom"
     property string align: "center"       // "start" | "center" | "end" (along the edge)
-    // When non-negative, centre the body at this coordinate along the edge;
+    // When non-negative, center the body at this coordinate along the edge;
     // negative values fall back to `align`.
     property real alongCenter: -1
     property real openW: 220
@@ -46,10 +46,10 @@ Item {
     // A component-owned hover trigger uses the same `alongCenter` contract as
     // an explicitly pinned control.
     property bool triggerHovered: false
-    // hold the along-centre while the popout is open, so it stays put when the
+    // hold the along-center while the popout is open, so it stays put when the
     // pointer leaves the owning icon for the body. it's live while the icon is
     // the trigger (hover) or the popout is pinned (a click); held otherwise so
-    // the close animation retracts at the icon, not a re-derived centre.
+    // the close animation retracts at the icon, not a re-derived center.
     property real heldAlong: -1
     onAlongCenterChanged: if ((triggerHovered || pinned) && alongCenter >= 0) heldAlong = alongCenter
     onTriggerHoveredChanged: if (triggerHovered && alongCenter >= 0) heldAlong = alongCenter
@@ -63,15 +63,15 @@ Item {
         if (!triggerHovered) { closeGrace.stop(); heldOpen = false; }
     }
     // during a close the manager drops alongCenter to -1 the same frame it clears
-    // menuOpen; a stale live -1 must not fall back to the centre, so hold the last
-    // real centre. a genuinely trigger-less surface keeps heldAlong -1 (-> centre).
+    // menuOpen; a stale live -1 must not fall back to the center, so hold the last
+    // real center. a genuinely trigger-less surface keeps heldAlong -1 (-> center).
     readonly property real effectiveAlong: {
         const live = (triggerHovered || pinned) ? alongCenter : heldAlong;
         return live >= 0 ? live : heldAlong;
     }
 
     // hold the size for the whole close the same way heldAlong holds the
-    // centre: content tears down at prog 0.5 and its implicit size collapses,
+    // center: content tears down at prog 0.5 and its implicit size collapses,
     // so a live openW/openH would chase it mid-melt through the overshooting
     // spatial Behavior, dipping the body past flush before the terminal
     // zero-size frame pops it back. latched, the melt is one monotonic retract.

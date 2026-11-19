@@ -35,7 +35,7 @@ Popout {
     property var record: null
     property string anchor: "right"
     property bool menuOpen: false
-    // The trigger centre along the rail (the button, or the rail's middle).
+    // The trigger center along the rail (the button, or the rail's middle).
     property real triggerAlong: -1
 
     signal requestClose()

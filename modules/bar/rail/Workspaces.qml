@@ -4,7 +4,7 @@ import QtQuick
 import Quickshell
 import qs.services
 
-// misu: workspaces as a strip of dots, the shown one in the primary colour.
+// misu: workspaces as a strip of dots, the shown one in the primary color.
 // Click switches workspace, vertical wheel cycles. Contract 03 sec 2.3/2.4.
 Item {
     id: root

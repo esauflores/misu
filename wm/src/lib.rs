@@ -249,7 +249,7 @@ impl Config {
             }
         }
 
-        // wm's own colours, then the file's over them.
+        // wm's own colors, then the file's over them.
         let mut colors = Colors { seats: vec![[1.0; 4]], inactive: [0.0, 0.0, 0.0, 1.0] };
         for source in [defaults.get("colors"), file.get("colors")].into_iter().flatten() {
             colors = colors.merged(source)?;

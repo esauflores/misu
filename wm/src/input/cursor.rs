@@ -4,7 +4,7 @@
 //! `XCURSOR_SIZE`, as for apps.
 //!
 //! Seat 0 has the theme as it is; every other seat has it tinted its seat
-//! colour (`colors.seats`), so pointers on one screen tell their seats
+//! color (`colors.seats`), so pointers on one screen tell their seats
 //! apart. A cursor an app draws itself (a surface) can't be tinted.
 
 use std::{collections::HashMap, io::Read, time::Instant};
@@ -84,7 +84,7 @@ impl Cursors {
         let entry = self.buffers.entry(key).or_insert_with(|| {
             let mut pixels = image.pixels_rgba.clone();
             if tint.is_some() {
-                // White becomes the colour; the black outline stays.
+                // White becomes the color; the black outline stays.
                 for px in pixels.as_chunks_mut::<4>().0 {
                     for (channel, tint) in px.iter_mut().zip(rgb) {
                         *channel = (*channel as u16 * tint as u16 / 255) as u8;

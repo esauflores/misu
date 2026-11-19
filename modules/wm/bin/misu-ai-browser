@@ -522,12 +522,12 @@ const SNAPSHOT = base => `(() => { ${PAGE}
   for (const el of misuAll(document, '[data-misu-ref]')) el.removeAttribute('data-misu-ref');
   const onScreen = el => { const r = el.getBoundingClientRect(); return r.x < innerWidth && r.y < innerHeight && r.x + r.width > 0 && r.y + r.height > 0; };
   const clip = (t, n = 80) => (t ?? '').replace(/[\\u200B-\\u200D\\uFEFF]/g, '').replace(/\\s+/g, ' ').trim().slice(0, n);
-  const labelled = el => (el.getAttribute('aria-labelledby') ?? '').split(' ')
+  const labeled = el => (el.getAttribute('aria-labelledby') ?? '').split(' ')
     .map(id => el.ownerDocument.getElementById(id)?.innerText).filter(Boolean).join(' ');
-  // Unlabelled checkboxes and radios: the text beside them.
+  // Unlabeled checkboxes and radios: the text beside them.
   const beside = el => ['checkbox', 'radio'].includes(el.type)
     ? (el.nextSibling?.textContent || el.parentElement?.innerText || '') : '';
-  const name = el => clip(el.getAttribute('aria-label') || labelled(el) || el.labels?.[0]?.innerText
+  const name = el => clip(el.getAttribute('aria-label') || labeled(el) || el.labels?.[0]?.innerText
     || (el.tagName === 'SELECT' ? '' : el.innerText) || (['submit', 'button', 'reset'].includes(el.type) ? el.value || (el.type === 'submit' ? 'Submit' : '') : '') || el.getAttribute('placeholder')
     || el.getAttribute('title') || el.getAttribute('alt') || el.querySelector?.('img[alt]')?.getAttribute('alt')
     || beside(el) || el.getAttribute('name') || '');
@@ -732,7 +732,7 @@ const LIFT = `function (x, y) {
   return { ...p, covered: hit && !mine && !this.contains(hit) ? hit.tagName.toLowerCase() + (hit.id ? '#' + hit.id : '') : null };
 }`;
 
-// A target's centre in top-page CSS pixels, scrolled into view at once
+// A target's center in top-page CSS pixels, scrolled into view at once
 // (smooth scrolling would move it after it was measured); fails if
 // something else covers it there.
 async function point(cdp, target) {
@@ -1007,7 +1007,7 @@ async function history(cdp, step) {
 }
 
 // Replace a text field's text: inputs that take no typing (dates, times,
-// colours, ranges) get their value set; others are selected and typed over.
+// colors, ranges) get their value set; others are selected and typed over.
 async function fill(cdp, text, target) {
   const { value: kind } = await onTarget(cdp, target, `
     if (el.disabled || el.readOnly || el.closest('fieldset:disabled') || el.getAttribute('aria-disabled') === 'true') return 'disabled';

@@ -39,7 +39,7 @@ Plugins live in `modules/bar/plugins/<kind>/`, one folder each. Read
 
 Colors from `Theme`, sizes from `Config`/`s`, icons via
 `MaterialIcon { name: "<material symbol>" }`, motion from `Motion`. Match the
-comment style of neighbouring files: a short header comment saying what the
+comment style of neighboring files: a short header comment saying what the
 file draws or serves.
 
 ## Check
