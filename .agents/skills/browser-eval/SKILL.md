@@ -14,6 +14,7 @@ A task passes only if the site got the right result; the agent's own
 ```sh
 test/browser-eval/run.mjs                              # haiku, every task, 3 runs each
 test/browser-eval/run.mjs --model haiku,sonnet,opus    # one batch per model, in turn
+test/browser-eval/run.mjs --model haiku,luna           # Claude Code's misu-web against Codex's
 test/browser-eval/run.mjs --repeat 1 frame editor      # just these tasks, once
 test/browser-eval/run.mjs --score DIR                  # print a finished run again
 ```
@@ -21,14 +22,19 @@ test/browser-eval/run.mjs --score DIR                  # print a finished run ag
 Agents run as the `misu-web` subagent (`modules/wm/agents/misu-web.md`:
 its own short system prompt, the misu-agent-seat skill preloaded), as the
 main model hands web work over; `--plain` runs a whole Claude Code with the
-skill instead, for comparison. Options: `--model` takes `fable`, `opus`, `sonnet`, `haiku` (pinned to full
+skill instead, for comparison. `gpt-*` models (`luna` is `gpt-6-luna`, the
+one comparable with haiku) run in Codex (`codex exec`) instead, with
+`misu-web.toml`'s instructions and effort, from an empty folder; Codex
+reports tokens but no cost, so cost is its tokens at the API list prices in
+`CODEX_PRICES` (models missing there show no cost), and `model s` is empty.
+Options: `--model` takes `fable`, `opus`, `sonnet`, `haiku` (pinned to full
 model names in `run.mjs`; update `MODELS` there when new versions come, and
 expect a break in the history) or full names; `-j` agents at a time
 (default 9); `--timeout` minutes per agent (8).
 
 Needs the session running (each agent gets a Brave window of its own; the
 run moves the agent seat to an empty workspace, 9 first, and back after;
-`EVAL_WORKSPACE=N` picks one, e.g. to watch) and `claude` logged in. Runs cost
+`EVAL_WORKSPACE=N` picks one, e.g. to watch) and `claude` (or `codex`, for gpt models) logged in. Runs cost
 money: with 9 tasks × 3 runs, about $0.25 on haiku, $3 on sonnet, $6 on opus.
 Test on haiku (the default); other models only when comparing models,
 and ask first.

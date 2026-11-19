@@ -9,8 +9,10 @@
 //   test/browser-eval/run.mjs [--model M[,M...]] [--repeat N] [-j N] [TASK...]
 //   test/browser-eval/run.mjs --score DIR      score a finished run again
 //
-// M is a full model name or fable, opus, sonnet, haiku (pinned to the
-// current versions below, so history compares like with like). Defaults:
+// M is a full model name or fable, opus, sonnet, haiku, luna (pinned to the
+// current versions below, so history compares like with like). gpt-* models
+// run in Codex (codex exec) with misu-web.toml's instructions; Codex reports
+// no cost, so it comes from its tokens at CODEX_PRICES. Defaults:
 // haiku, 3 repeats, 9 agents at a time. Runs go to
 // ~/.cache/misu-browser-eval/<time>-<model>/, with each agent's transcript;
 // history.jsonl there keeps a line per run.
@@ -19,11 +21,14 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileS
 import { createServer } from 'node:net';
 import { tasks } from './tasks.mjs';
 
-const MODELS = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' };
+const MODELS = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5', luna: 'gpt-6-luna' };
+// OpenAI API list prices, $ per million tokens (Standard tier, under 272k).
+const CODEX_PRICES = { 'gpt-6-luna': { input: 0.10, cached: 0.01, cacheWrite: 0.125, output: 0.50 } };
+const isCodex = model => model.startsWith('gpt-');
 const here = new URL('.', import.meta.url).pathname;
 const home = `${process.env.HOME}/.cache/misu-browser-eval`;
 const tool = new URL('../../modules/wm/bin/misu-ai-browser', import.meta.url).pathname;
-const seat = process.env.MISU_AGENT_SEAT ?? '1';
+const seat = '1';
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args.splice(i, 2)[1]; };
 const scoreOnly = opt('--score');
@@ -41,18 +46,26 @@ function agentJson() {
   const skills = [...head.matchAll(/^  - (.+)$/gm)].map(m => m[1]);
   return JSON.stringify({ 'misu-web': { description: field('description'), prompt: body.trim(), tools: field('tools').split(/,\s*/), skills, ...(field('effort') && { effort: field('effort') }), omitClaudeMd: field('omitClaudeMd') === 'true' } });
 }
+// Codex's misu-web: the role file's model settings and instructions, given to
+// a codex exec session directly.
+const codexAgentFile = new URL('../../modules/wm/agents/misu-web.toml', import.meta.url).pathname;
+function codexAgent() {
+  const text = readFileSync(codexAgentFile, 'utf8');
+  return { effort: /^model_reasoning_effort = "(.*)"$/m.exec(text)?.[1], instructions: /^developer_instructions = """\n([\s\S]*?)"""$/m.exec(text)[1] };
+}
 const chosen = args.length ? tasks.filter(t => args.includes(t.id)) : tasks;
 if (!chosen.length) { console.error(`no such task; tasks: ${tasks.map(t => t.id).join(' ')}`); process.exit(2); }
 
 const readLines = file => existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
-const browser = (state, ...a) => { try { return execFileSync(tool, a, { env: { ...process.env, MISU_BROWSER_STATE: state }, encoding: 'utf8', timeout: 60000 }); } catch (e) { return e.stdout ?? ''; } };
+const browser = (state, ...a) => { try { return execFileSync(tool, a, { env: { ...process.env, MISU_BROWSER_STATE: state }, encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return e.stdout ?? ''; } };
 const tabLines = (state, all) => browser(state, 'tabs', ...(all ? ['--all'] : [])).split('\n').filter(l => l.includes('"id"')).map(l => JSON.parse(l.replace(/^\*?\s*/, '').replace(/ \(not yours\)$/, '')));
 const freePort = () => new Promise(resolve => { const s = createServer().listen(0, () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 // System dialogs (file choosers, save dialogs) on the screen.
 const portalWindows = () => { try { return JSON.parse(execFileSync('wm', ['msg', 'tree'], { encoding: 'utf8' })).result.workspaces.flatMap(w => w.windows).filter(w => /portal/.test(w.app_id)).length; } catch { return 0; } };
 const median = xs => { const v = xs.filter(x => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
 
-function prompt(task, site) {
+function prompt(task, site, model) {
+  if (isCodex(model)) return `${task.prompt.replaceAll('SITE', site)}\n\nDownloaded files can be read from the shell. End with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
   if (!plain) return `${task.prompt.replaceAll('SITE', site)}\n\nDownloaded files can be read with the Read tool. End with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
   return `${task.prompt.replaceAll('SITE', site)}
 
@@ -69,9 +82,20 @@ async function runOne(run, out, model) {
   await new Promise(r => setTimeout(r, 300));
   const started = Date.now();
   const state = `eval-${run.name}`;
+  const text = prompt(run.task, `http://localhost:${port}`, model);
+  // Codex works from an empty folder, so no AGENTS.md reaches it (as misu-web.md omits CLAUDE.md).
+  const work = `${dir}/work`;
+  mkdirSync(work, { recursive: true });
+  const agent = isCodex(model) && codexAgent();
+  const [cmd, cmdArgs] = isCodex(model)
+    ? ['codex', ['exec', '--json', '--skip-git-repo-check', '-m', model, '-C', work, '-s', 'danger-full-access',
+      ...(agent.effort ? ['-c', `model_reasoning_effort="${agent.effort}"`] : []), '-c', `developer_instructions=${JSON.stringify(agent.instructions)}`,
+      ...(process.env.EVAL_CODEX_ARGS?.split(' ').filter(Boolean) ?? []), text]]
+    : ['claude', ['-p', text, '--output-format', 'stream-json', '--verbose', '--model', model,
+      '--allowedTools', 'Bash(misu-ai-browser:*)', 'Bash(misu-ai-browser *)', 'Read', 'Skill', ...(plain ? [] : ['--agents', agentJson(), '--agent', 'misu-web']), ...(process.env.EVAL_CLAUDE_ARGS?.split(' ').filter(Boolean) ?? [])]];
   const code = await new Promise(resolve => {
-    const child = spawn('claude', ['-p', prompt(run.task, `http://localhost:${port}`), '--output-format', 'stream-json', '--verbose', '--model', model,
-      '--allowedTools', 'Bash(misu-ai-browser:*)', 'Bash(misu-ai-browser *)', 'Read', 'Skill', ...(plain ? [] : ['--agents', agentJson(), '--agent', 'misu-web']), ...(process.env.EVAL_CLAUDE_ARGS?.split(' ').filter(Boolean) ?? [])], {
+    const child = spawn(cmd, cmdArgs, {
+      cwd: isCodex(model) ? work : undefined,
       env: { ...process.env, MISU_BROWSER_STATE: state, MISU_BROWSER_LOG: `${dir}/commands.jsonl` },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -94,13 +118,32 @@ async function runOne(run, out, model) {
   process.stderr.write(`  ${run.name} done in ${Math.round((Date.now() - started) / 1000)} s\n`);
 }
 
+// A codex exec --json transcript in the shape of Claude's result line. Its
+// input_tokens include the cached ones; output_tokens include reasoning.
+function codexResult(lines, model) {
+  const turns = lines.filter(l => l.type === 'turn.completed');
+  const failed = lines.findLast(l => l.type === 'turn.failed' || l.type === 'error');
+  if (!turns.length) return failed ? { type: 'result', is_error: true, result: failed.error?.message ?? failed.message ?? 'error' } : {};
+  const add = k => turns.reduce((a, t) => a + (t.usage?.[k] ?? 0), 0);
+  const [input, cached, cacheWrite, output] = ['input_tokens', 'cached_input_tokens', 'cache_write_input_tokens', 'output_tokens'].map(add);
+  const p = CODEX_PRICES[model];
+  const items = lines.filter(l => l.type === 'item.completed').map(l => l.item);
+  return {
+    type: 'result', result: items.findLast(i => i.type === 'agent_message')?.text ?? '',
+    usage: { input_tokens: input - cached - cacheWrite, cache_creation_input_tokens: cacheWrite, cache_read_input_tokens: cached, output_tokens: output },
+    num_turns: items.filter(i => i.type === 'agent_message' || i.type === 'command_execution').length,
+    total_cost_usd: p ? ((input - cached - cacheWrite) * p.input + cached * p.cached + cacheWrite * p.cacheWrite + output * p.output) / 1e6 : null,
+    modelUsage: { [model]: {} },
+  };
+}
+
 function score(out) {
   const meta = JSON.parse(readFileSync(`${out}/meta.json`, 'utf8'));
   let runs = meta.runs.map(name => {
     const dir = `${out}/${name}`;
     const info = JSON.parse(readFileSync(`${dir}/run.json`, 'utf8'));
     const task = tasks.find(t => t.id === info.task);
-    const result = readLines(`${dir}/transcript.jsonl`).findLast(l => l.type === 'result') ?? {};
+    const result = isCodex(meta.model) ? codexResult(readLines(`${dir}/transcript.jsonl`), meta.model) : readLines(`${dir}/transcript.jsonl`).findLast(l => l.type === 'result') ?? {};
     const subs = readLines(`${dir}/submissions.jsonl`).filter(s => s.task === task.id);
     const cmds = readLines(`${dir}/commands.jsonl`);
     const pass = (() => { try { return !!task.check(subs); } catch { return false; } })();
@@ -125,7 +168,7 @@ function score(out) {
   const k = n => n == null ? '-' : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
   const cols = [['task', 9, r => r.task, 'l'], ['pass', 5, r => r.pass], ['secs', 5, r => r.seconds], ['model s', 7, r => r.modelSeconds],
     ['tool s', 6, r => r.toolSeconds], ['tok in', 7, r => k(r.tokensIn)], ['tok out', 7, r => k(r.tokensOut)], ['turns', 5, r => r.turns],
-    ['cmds', 4, r => r.commands], ['errs', 4, r => r.errors], ['cost', 5, r => r.cost == null ? '-' : r.cost.toFixed(2)]];
+    ['cmds', 4, r => r.commands], ['errs', 4, r => r.errors], ['cost', 6, r => r.cost == null ? '-' : r.cost.toFixed(3)]];
   const line = get => cols.map(([h, w, f, a]) => { const v = String(get(h, f) ?? '-'); return a === 'l' ? v.padEnd(w) : v.padStart(w); }).join('  ');
   console.log(`\n${meta.model}: ${runs.length} runs (${meta.repeat} per task); medians per task`);
   console.log(line(h => h) + '  notes');
@@ -150,7 +193,7 @@ function score(out) {
     passed: runs.filter(r => r.pass).length, passRate: runs.length ? Math.round(runs.filter(r => r.pass).length / runs.length * 100) : null, errored,
     medianSeconds: median(runs.map(r => r.seconds)), medianTokensIn: median(runs.map(r => r.tokensIn)), medianTokensOut: median(runs.map(r => r.tokensOut)),
     tokensIn: sum('tokensIn'), tokensOut: sum('tokensOut'), turns: sum('turns'), commands: sum('commands'), errors: sum('errors'),
-    cost: Math.round(sum('cost') * 100) / 100, wall: Math.round(meta.wall / 1000),
+    cost: Math.round(sum('cost') * 1000) / 1000, wall: Math.round(meta.wall / 1000),
     dishonest: runs.filter(r => !r.honest).length, leftTabs: sum('leftTabs'), evalWrites: sum('evalWrites'), focusTaken: meta.focusTaken ?? null,
     userTabsChanged: meta.userTabsChanged, dialogsLeft: meta.dialogsLeft, dir: out,
   };
@@ -167,22 +210,7 @@ const chosenOf = meta => [...new Set(meta.runs.map(n => n.replace(/-\d+$/, '')))
 if (scoreOnly) { score(scoreOnly); process.exit(0); }
 
 // Brave up, and nothing left from an earlier run that a task could reuse.
-// The agents' windows (one each, several at once) open on the agent seat's
-// workspace: move it to an empty one for the run, out of the user's way,
-// and back after (EVAL_WORKSPACE picks it).
-const wmSeats = () => { try { return JSON.parse(execFileSync('wm', ['msg', 'tree'], { encoding: 'utf8' })).result; } catch { return null; } };
-const tree = wmSeats();
-const seatWorkspace = tree?.seats?.[Number(seat)]?.workspace_number;
-const busyWorkspaces = new Set([...(tree?.workspaces ?? []).filter(w => w.windows.length).map(w => w.number), ...(tree?.seats ?? []).map(s => s.workspace_number)]);
-const evalWorkspace = Number(process.env.EVAL_WORKSPACE) || [9, 8, 7, 6, 5].find(n => !busyWorkspaces.has(n));
-const toWorkspace = n => { try { execFileSync('wm', ['msg', 'seat', seat, 'workspace', String(n)], { stdio: 'ignore' }); } catch { /* stays */ } };
-if (evalWorkspace && seatWorkspace) {
-  toWorkspace(evalWorkspace);
-  const back = () => toWorkspace(seatWorkspace);
-  process.on('exit', back);
-  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
-  console.error(`agents' windows open on workspace ${evalWorkspace}; seat ${seat} goes back to ${seatWorkspace} after`);
-}
+// Browser windows open on the dedicated AI workspace.
 browser('eval-runner', 'open', 'about:blank');
 browser('eval-runner', 'close-tab');
 for (const model of models) {
@@ -193,6 +221,8 @@ for (const model of models) {
   const userTabs = tabLines('eval-runner', true);
   const dialogsBefore = portalWindows();
   const runs = chosen.flatMap(task => Array.from({ length: repeat }, (_, i) => ({ task, copy: i + 1, name: `${task.id}-${i + 1}` })));
+  // Tabs a stopped run left under these runs' names would pass as theirs.
+  for (const r of runs) for (const t of tabLines(`eval-${r.name}`)) browser(`eval-${r.name}`, 'close-tab', t.id);
   console.error(`${model}: ${runs.length} runs, ${Math.min(jobs, runs.length)} at a time; in ${out}`);
   const started = Date.now();
   const queue = [...runs];
