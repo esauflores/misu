@@ -7,4 +7,5 @@ pub mod decorations;
 pub mod handlers;
 pub mod layers;
 pub mod lock;
+pub mod screencopy;
 pub mod xwayland;

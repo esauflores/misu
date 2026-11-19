@@ -594,7 +594,7 @@ impl Hardware {
                 let output = state.screens[&surface.screen].output.clone();
                 let refresh = output.current_mode().map_or(60_000, |mode| mode.refresh).max(1);
                 surface.next_frame = now + Duration::from_secs_f64(1000.0 / refresh as f64);
-                let elements = state.screen_elements(&mut gpu.renderer, surface.screen, now);
+                let elements = state.screen_elements(&mut gpu.renderer, surface.screen, false, now);
                 let frame = match surface.compositor.render_frame(&mut gpu.renderer, &elements, BACKGROUND, FrameFlags::empty()) {
                     Ok(frame) => frame,
                     Err(err) => {

@@ -46,7 +46,7 @@ pub fn init(event_loop: &mut EventLoop<State>, state: &mut State) -> Result<(), 
             state.update_space(now);
             {
                 let (renderer, mut framebuffer) = backend.bind().unwrap();
-                let elements = state.screen_elements(renderer, screen, now);
+                let elements = state.screen_elements(renderer, screen, false, now);
                 if let Err(err) = damage_tracker.render_output(renderer, &mut framebuffer, 0, &elements, BACKGROUND) {
                     tracing::warn!("render failed: {err:?}");
                 }

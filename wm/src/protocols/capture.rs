@@ -230,7 +230,7 @@ impl State {
     fn target_elements(&mut self, renderer: &mut GlesRenderer, target: &Target, pointers: bool, now: Instant) -> Vec<ShotElement> {
         match target {
             Target::Screen(id) => {
-                let elements = self.screen_elements(renderer, *id, now);
+                let elements = self.screen_elements(renderer, *id, true, now);
                 elements.into_iter().filter(|e| pointers || e.kind() != Kind::Cursor).collect()
             }
             Target::Window(_) if self.is_locked() => Vec::new(),

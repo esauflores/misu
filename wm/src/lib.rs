@@ -83,6 +83,9 @@ pub struct Config {
     pub locked_bindings: std::collections::HashSet<(bindings::Mods, u32)>,
     /// Each monitor's mode, the screens' order and which are off.
     pub screens: Vec<screens::ScreenConfig>,
+    /// Layer surfaces, by namespace, shown on screen but left out of
+    /// screenshots, screen captures and shares (notification popups).
+    pub uncaptured_layers: Vec<String>,
     /// The file read, if any, and the flags: `reload` reads it again.
     pub path: Option<PathBuf>,
     pub flags: Flags,
@@ -111,7 +114,7 @@ The config file (JSON, default ~/.config/wm/config.json):
    \"bindings\": {\"Mod+Return\": \"spawn foot\", \"Mod+w\": null},
    \"input\": {\"keyboard\": {\"layout\": \"us\"}, \"touchpad\": {\"tap\": true}},
    \"screens\": [{\"match\": \"eDP-1\", \"mode\": \"1366x768@60\"}],
-   \"locked_bindings\": [\"XF86AudioMute\"],
+   \"locked_bindings\": [\"XF86AudioMute\"], \"uncaptured_layers\": [\"notifications\"],
    \"xwayland\": true, \"colors\": {\"seats\": [\"#c1c5dd\", \"#eb5c5c\"], \"inactive\": \"#121318\"}}
 Bindings go over wm's own (see config.json in its source); null unbinds.";
 
@@ -159,7 +162,7 @@ impl Config {
             }
             None => Map::new(),
         };
-        if let Some(key) = file.keys().find(|k| !["modifier", "seats", "ai_workspace", "startup", "devices", "bindings", "colors", "xwayland", "input", "screens", "locked_bindings"].contains(&k.as_str())) {
+        if let Some(key) = file.keys().find(|k| !["modifier", "seats", "ai_workspace", "startup", "devices", "bindings", "colors", "xwayland", "input", "screens", "locked_bindings", "uncaptured_layers"].contains(&k.as_str())) {
             return Err(format!("unknown config key {key:?}"));
         }
 
@@ -191,6 +194,14 @@ impl Config {
                 .map(|c| c.as_str().map(String::from).ok_or("startup must be a list of commands"))
                 .collect::<Result<_, _>>()?,
             Some(_) => return Err("startup must be a list of commands".into()),
+        };
+        let uncaptured_layers = match file.get("uncaptured_layers") {
+            None => Vec::new(),
+            Some(Value::Array(list)) => list
+                .iter()
+                .map(|n| n.as_str().map(String::from).ok_or("uncaptured_layers must be a list of layer namespaces"))
+                .collect::<Result<_, _>>()?,
+            Some(_) => return Err("uncaptured_layers must be a list of layer namespaces".into()),
         };
 
         let mut devices = BTreeMap::new();
@@ -261,7 +272,7 @@ impl Config {
             Some(value) => screens::parse(value)?,
         };
 
-        Ok(Config { backend, modifier, seats, ai_workspace, command: flags.command.clone(), startup, devices, bindings, colors, xwayland, input, locked_bindings, screens, path, flags })
+        Ok(Config { backend, modifier, seats, ai_workspace, command: flags.command.clone(), startup, devices, bindings, colors, xwayland, input, locked_bindings, screens, uncaptured_layers, path, flags })
     }
 
     pub fn from_args(args: impl IntoIterator<Item = String>) -> Result<Command, String> {

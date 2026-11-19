@@ -19,7 +19,7 @@ use smithay::{
             damage::OutputDamageTracker,
             element::{
                 AsRenderElements, memory::MemoryRenderBufferRenderElement, surface::WaylandSurfaceRenderElement,
-                utils::RescaleRenderElement,
+                utils::{CropRenderElement, RescaleRenderElement},
             },
             gles::{GlesRenderer, GlesTexture},
         },
@@ -44,7 +44,7 @@ smithay::backend::renderer::element::render_elements! {
     pub ShotElement<=GlesRenderer>;
     Surface=WaylandSurfaceRenderElement<GlesRenderer>,
     Cursor=MemoryRenderBufferRenderElement<GlesRenderer>,
-    Window=RescaleRenderElement<WindowElement>,
+    Window=CropRenderElement<RescaleRenderElement<WindowElement>>,
 }
 
 /// A screenshot asked for, and who waits for it.
@@ -68,6 +68,7 @@ impl State {
             let _ = reply(&shot.stream, result);
         }
         self.take_captures(renderer);
+        self.take_screencopies(renderer);
         self.lock_frame_done();
     }
 
@@ -77,6 +78,7 @@ impl State {
             let _ = reply(&shot.stream, Err(error.into()));
         }
         self.fail_captures();
+        self.fail_screencopies();
     }
 
     /// `seat`'s view, written to `path` as a PNG; its size in the reply.
@@ -86,7 +88,7 @@ impl State {
         let screen = self.screen_of(ws);
         let size = screen.map_or_else(|| self.workspaces[&ws].size(), |id| self.screen_size(id));
         let size: Size<i32, Physical> = (size.w.max(1), size.h.max(1)).into();
-        let elements = self.view_elements(renderer, ws, seat, screen, None, now);
+        let elements = self.view_elements(renderer, ws, seat, screen, None, true, now);
         let pixels = render_rgba(renderer, size, &elements)?;
         write_png(path, size.w as u32, size.h as u32, &pixels)?;
         Ok(json!({ "path": path, "width": size.w, "height": size.h }))
@@ -94,20 +96,24 @@ impl State {
 
     /// What screen `id` shows: its viewer's view, or (unplugged, `wm msg
     /// screen-remove`) nothing but the background.
-    pub fn screen_elements(&mut self, renderer: &mut GlesRenderer, id: ScreenId, now: Instant) -> Vec<ShotElement> {
+    /// `capture`: for a screenshot or screen capture, so without the
+    /// config's `uncaptured_layers`.
+    pub fn screen_elements(&mut self, renderer: &mut GlesRenderer, id: ScreenId, capture: bool, now: Instant) -> Vec<ShotElement> {
         let Some((ws, viewer)) = self.shown_on(id) else { return Vec::new() };
         if self.is_locked() {
             return self.lock_elements(renderer, id);
         }
         let viewer = viewer.unwrap_or(NOBODY);
         let slide = self.slide(id, ws, viewer, now);
-        self.view_elements(renderer, ws, viewer, Some(id), slide, now)
+        self.view_elements(renderer, ws, viewer, Some(id), slide, capture, now)
     }
 
     /// Workspace `ws` as seat `viewer` sees it, with `screen`'s layer
     /// surfaces, front to back: pointers, layers above the windows, the
     /// windows, layers below. Mid-`slide` (the workspace it leaves, and how
     /// far down `ws` still is), both workspaces' windows, a screen apart.
+    /// `capture` leaves out the config's `uncaptured_layers`.
+    #[allow(clippy::too_many_arguments)]
     pub fn view_elements(
         &mut self,
         renderer: &mut GlesRenderer,
@@ -115,6 +121,7 @@ impl State {
         viewer: usize,
         screen: Option<ScreenId>,
         slide: Option<(WorkspaceId, f64)>,
+        capture: bool,
         now: Instant,
     ) -> Vec<ShotElement> {
         let mut elements = self.pointers_of(renderer, ws, viewer, now);
@@ -127,6 +134,7 @@ impl State {
                 .rev()
                 .filter(|l| matches!(l.layer(), Layer::Overlay | Layer::Top) == upper)
                 .filter(|l| !(covered && l.layer() == Layer::Top))
+                .filter(|l| !capture || !self.config.uncaptured_layers.iter().any(|n| n == l.namespace()))
                 .filter_map(|l| map.layer_geometry(l).map(|geo| (geo.loc, l)))
                 .flat_map(|(loc, l)| l.render_elements::<WaylandSurfaceRenderElement<_>>(renderer, loc.to_physical(1), Scale::from(1.0), 1.0))
                 .map(ShotElement::Surface)
@@ -160,6 +168,12 @@ impl State {
             .collect();
         // Only for someone looking (`State::animates`).
         let animate = viewer < self.seats.list.len() && self.animates(viewer);
+        // Windows are cut to the area: the strip of columns runs on past
+        // it, and the next one's edge would show under a bar (or where a
+        // hidden or uncaptured bar was). Full-screen ones fill the screen.
+        let area = self.workspaces[&ws].area();
+        let area = Rectangle::new(area.loc.to_physical(1), area.size.to_physical(1));
+        let everywhere = Rectangle::new((-(1 << 20), -(1 << 20)).into(), (1 << 21, 1 << 21).into());
         for (window, slot) in placed.into_iter().rev() {
             let loc = slot.loc;
             let fullscreen = self.workspaces[&ws].is_fullscreen(&window);
@@ -170,17 +184,21 @@ impl State {
             let opened = if animate { opening(&window, now) } else { 1.0 };
             let alpha = opened as f32;
             let origin = (geo.loc + Point::from((geo.size.w / 2, geo.size.h / 2))).to_physical(1);
-            let grow = |e| ShotElement::Window(RescaleRenderElement::from_element(e, origin, OPEN_SCALE + (1.0 - OPEN_SCALE) * opened));
+            let room = if fullscreen { everywhere } else { area };
+            let grow = |e| {
+                let grown = RescaleRenderElement::from_element(e, origin, OPEN_SCALE + (1.0 - OPEN_SCALE) * opened);
+                CropRenderElement::from_element(grown, 1.0, room).map(ShotElement::Window)
+            };
             // Its menus, its border, then it: a window over it (a
             // full-screen one, a dialog) covers all of them.
             let (popups, own) = window_surfaces(renderer, &window, geo, alpha, fullscreen);
-            elements.extend(popups.into_iter().map(grow));
+            elements.extend(popups.into_iter().filter_map(grow));
             // Only for a window in the area: a neighbour's border would lie
             // in the gap at its edge.
             if !fullscreen && geo.overlaps(self.workspaces[&ws].area()) {
-                elements.extend(self.border_of(renderer, &window, geo, alpha).map(|b| grow(WindowElement::Border(b))));
+                elements.extend(self.border_of(renderer, &window, geo, alpha).and_then(|b| grow(WindowElement::Border(b))));
             }
-            elements.extend(own.into_iter().map(grow));
+            elements.extend(own.into_iter().filter_map(grow));
         }
         elements
     }

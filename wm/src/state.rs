@@ -112,6 +112,7 @@ pub struct State {
     spawned: HashMap<u32, usize>,
     /// Capture by other programs (grim, screen sharing): see `capture.rs`.
     pub capture: crate::protocols::capture::Capture,
+    pub screencopy: crate::protocols::screencopy::Screencopy,
     /// Kept alive for its global: clients scale and crop their buffers
     /// (xwayland-satellite needs it).
     pub _viewporter: smithay::wayland::viewporter::ViewporterState,
@@ -186,6 +187,7 @@ impl State {
             shots: Vec::new(),
             spawned: HashMap::new(),
             capture: crate::protocols::capture::Capture::new(&dh),
+            screencopy: crate::protocols::screencopy::Screencopy::new(&dh),
             decorations: smithay::wayland::shell::xdg::decoration::XdgDecorationState::new::<State>(&dh),
             xwayland: None,
             cursors: crate::input::cursor::Cursors::default(),

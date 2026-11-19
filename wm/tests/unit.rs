@@ -743,6 +743,23 @@ mod options {
     }
 
     #[test]
+    fn uncaptured_layers_are_namespaces() {
+        assert!(Config::default().uncaptured_layers.is_empty());
+        let config = load(r#"{"uncaptured_layers":["misu-notifications"]}"#, Flags::default()).unwrap();
+        assert_eq!(config.uncaptured_layers, ["misu-notifications"]);
+        assert!(load(r#"{"uncaptured_layers":"misu-notifications"}"#, Flags::default()).is_err());
+        assert!(load(r#"{"uncaptured_layers":[1]}"#, Flags::default()).is_err());
+    }
+
+    #[test]
+    fn dedicated_ai_workspace_needs_seat_one() {
+        assert!(!Config::default().ai_workspace);
+        assert!(load(r#"{"ai_workspace":true}"#, Flags::default()).unwrap().ai_workspace);
+        assert!(load(r#"{"ai_workspace":true,"seats":1}"#, Flags::default()).is_err());
+        assert!(load(r#"{"ai_workspace":"true"}"#, Flags::default()).is_err());
+    }
+
+    #[test]
     fn colours_come_from_wm_then_the_file() {
         let colors = Config::default().colors;
         assert_eq!(colors.seat(0), [242.0 / 255.0, 242.0 / 255.0, 242.0 / 255.0, 1.0]);
