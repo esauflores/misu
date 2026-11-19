@@ -34,11 +34,11 @@ use smithay::{
         },
     },
     utils::{Clock, Monotonic, Physical, Rectangle, Transform},
-    wayland::{Dispatch2, GlobalDispatch2, shm},
+    wayland::{Dispatch2, GlobalDispatch2},
 };
 
 use crate::{
-    backend::shot::render_rgba,
+    backend::shot::copy_to_shm,
     state::{ScreenId, State},
 };
 
@@ -201,7 +201,7 @@ impl State {
                 self.screencopy.pending.push(p);
                 continue;
             }
-            match copy_part(renderer, &p.buffer, size, region, &elements) {
+            match copy_to_shm(renderer, &p.buffer, size, region, &elements) {
                 Ok(()) => {
                     p.frame.flags(zwlr_screencopy_frame_v1::Flags::empty());
                     if p.with_damage {
@@ -231,46 +231,4 @@ impl State {
             }
         }
     }
-}
-
-/// Draw `elements` (a screen of `size`) and copy its `region` into the
-/// client's shm `buffer`, which must be the region's size.
-fn copy_part(
-    renderer: &mut GlesRenderer,
-    buffer: &WlBuffer,
-    size: smithay::utils::Size<i32, Physical>,
-    region: Rectangle<i32, Physical>,
-    elements: &[crate::backend::shot::ShotElement],
-) -> Result<(), String> {
-    let fits = shm::with_buffer_contents(buffer, |_, _, data| {
-        data.width == region.size.w
-            && data.height == region.size.h
-            && data.stride >= region.size.w * 4
-            && matches!(data.format, wl_shm::Format::Xrgb8888 | wl_shm::Format::Argb8888)
-    });
-    if !matches!(fits, Ok(true)) {
-        return Err("the buffer isn't the frame's size or format".into());
-    }
-    let rgba = render_rgba(renderer, size, elements)?;
-    let full_row = size.w as usize * 4;
-    let row = region.size.w as usize * 4;
-    let x0 = region.loc.x as usize * 4;
-    shm::with_buffer_contents_mut(buffer, |ptr, len, data| {
-        let (offset, stride) = (data.offset as usize, data.stride as usize);
-        if offset + stride * (region.size.h as usize - 1) + row > len {
-            return Err("the buffer is too small".to_string());
-        }
-        // SAFETY: the range was checked against the pool's length above.
-        let pool = unsafe { std::slice::from_raw_parts_mut(ptr, len) };
-        for y in 0..region.size.h as usize {
-            let src = &rgba[(region.loc.y as usize + y) * full_row + x0..][..row];
-            let dst = &mut pool[offset + y * stride..][..row];
-            // RGBA bytes to the little-endian ARGB words shm wants: BGRA.
-            for (d, s) in dst.as_chunks_mut::<4>().0.iter_mut().zip(src.as_chunks::<4>().0) {
-                *d = [s[2], s[1], s[0], s[3]];
-            }
-        }
-        Ok(())
-    })
-    .map_err(|err| format!("buffer access: {err:?}"))?
 }

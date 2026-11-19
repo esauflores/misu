@@ -25,7 +25,7 @@ use smithay::{
     },
     desktop::Window,
     output::{Output, WeakOutput},
-    reexports::wayland_server::protocol::{wl_buffer::WlBuffer, wl_shm},
+    reexports::wayland_server::protocol::wl_shm,
     utils::{Buffer as BufferCoords, Clock, Monotonic, Physical, Point, Rectangle, Scale, Size, Transform},
     wayland::{
         foreign_toplevel_list::{
@@ -39,12 +39,11 @@ use smithay::{
             BufferConstraints, CaptureFailureReason, Frame, FrameRef, ImageCopyCaptureHandler, ImageCopyCaptureState,
             Session, SessionRef,
         },
-        shm,
     },
 };
 
 use crate::{
-    backend::shot::{ShotElement, render_rgba},
+    backend::shot::{CopyError, ShotElement, copy_to_shm},
     state::{ScreenId, State, window_id, window_info},
 };
 
@@ -204,7 +203,7 @@ impl State {
             let damage = if s.fresh { vec![Rectangle::from_size(size)] } else { damage };
             s.fresh = false;
             let presented = self.capture.clock.now();
-            match copy_to(renderer, &frame.buffer(), size, &elements) {
+            match copy_to_shm(renderer, &frame.buffer(), size, Rectangle::from_size(size), &elements) {
                 Ok(()) => {
                     let damage: Vec<Rectangle<i32, BufferCoords>> = damage
                         .into_iter()
@@ -212,7 +211,11 @@ impl State {
                         .collect();
                     frame.success(Transform::Normal, damage, presented);
                 }
-                Err(reason) => frame.fail(reason),
+                Err(CopyError::Render(err)) => {
+                    tracing::warn!("capture: {err}");
+                    frame.fail(CaptureFailureReason::Unknown);
+                }
+                Err(CopyError::Buffer(_)) => frame.fail(CaptureFailureReason::BufferConstraints),
             }
             i += 1;
         }
@@ -252,46 +255,6 @@ fn constraints(size: Size<i32, Physical>) -> BufferConstraints {
         shm: vec![wl_shm::Format::Xrgb8888, wl_shm::Format::Argb8888],
         dma: None,
     }
-}
-
-/// Draw `elements` into the client's shm `buffer`, which must be `size`.
-fn copy_to(
-    renderer: &mut GlesRenderer,
-    buffer: &WlBuffer,
-    size: Size<i32, Physical>,
-    elements: &[ShotElement],
-) -> Result<(), CaptureFailureReason> {
-    let fits = shm::with_buffer_contents(buffer, |_, _, data| {
-        data.width == size.w
-            && data.height == size.h
-            && data.stride >= size.w * 4
-            && matches!(data.format, wl_shm::Format::Xrgb8888 | wl_shm::Format::Argb8888)
-    });
-    if !matches!(fits, Ok(true)) {
-        return Err(CaptureFailureReason::BufferConstraints);
-    }
-    let rgba = render_rgba(renderer, size, elements).map_err(|err| {
-        tracing::warn!("capture: {err}");
-        CaptureFailureReason::Unknown
-    })?;
-    let row = size.w as usize * 4;
-    shm::with_buffer_contents_mut(buffer, |ptr, len, data| {
-        let (offset, stride) = (data.offset as usize, data.stride as usize);
-        if offset + stride * (size.h as usize - 1) + row > len {
-            return Err(CaptureFailureReason::BufferConstraints);
-        }
-        // SAFETY: the range was checked against the pool's length above.
-        let pool = unsafe { std::slice::from_raw_parts_mut(ptr, len) };
-        for (y, src) in rgba.chunks_exact(row).enumerate() {
-            let dst = &mut pool[offset + y * stride..][..row];
-            // RGBA bytes to the little-endian ARGB words shm wants: BGRA.
-            for (d, s) in dst.as_chunks_mut::<4>().0.iter_mut().zip(src.as_chunks::<4>().0) {
-                *d = [s[2], s[1], s[0], s[3]];
-            }
-        }
-        Ok(())
-    })
-    .map_err(|_| CaptureFailureReason::BufferConstraints)?
 }
 
 impl ForeignToplevelListHandler for State {

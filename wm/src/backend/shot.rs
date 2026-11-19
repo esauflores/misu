@@ -25,8 +25,9 @@ use smithay::{
         },
     },
     desktop::{Window, layer_map_for_output},
+    reexports::wayland_server::protocol::{wl_buffer::WlBuffer, wl_shm},
     utils::{Physical, Point, Rectangle, Scale, Size, Transform},
-    wayland::shell::wlr_layer::Layer,
+    wayland::{shell::wlr_layer::Layer, shm},
 };
 
 use crate::{
@@ -228,6 +229,63 @@ pub fn render_rgba(renderer: &mut GlesRenderer, size: Size<i32, Physical>, eleme
         .copy_framebuffer(&target, Rectangle::from_size(buffer_size), Fourcc::Abgr8888)
         .map_err(error("copy"))?;
     Ok(renderer.map_texture(&mapping).map_err(error("map"))?.to_vec())
+}
+
+/// Why drawing into a client's shm buffer failed.
+pub enum CopyError {
+    /// The buffer isn't the frame's size or format, or can't be reached.
+    Buffer(String),
+    /// Drawing the frame failed.
+    Render(String),
+}
+
+impl std::fmt::Display for CopyError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Self::Buffer(err) | Self::Render(err)) = self;
+        f.write_str(err)
+    }
+}
+
+/// Draw `elements` (a screen of `size`) and copy its `region` into the
+/// client's shm `buffer`, which must be the region's size.
+pub fn copy_to_shm(
+    renderer: &mut GlesRenderer,
+    buffer: &WlBuffer,
+    size: Size<i32, Physical>,
+    region: Rectangle<i32, Physical>,
+    elements: &[ShotElement],
+) -> Result<(), CopyError> {
+    let fits = shm::with_buffer_contents(buffer, |_, _, data| {
+        data.width == region.size.w
+            && data.height == region.size.h
+            && data.stride >= region.size.w * 4
+            && matches!(data.format, wl_shm::Format::Xrgb8888 | wl_shm::Format::Argb8888)
+    });
+    if !matches!(fits, Ok(true)) {
+        return Err(CopyError::Buffer("the buffer isn't the frame's size or format".into()));
+    }
+    let rgba = render_rgba(renderer, size, elements).map_err(CopyError::Render)?;
+    let full_row = size.w as usize * 4;
+    let row = region.size.w as usize * 4;
+    let x0 = region.loc.x as usize * 4;
+    shm::with_buffer_contents_mut(buffer, |ptr, len, data| {
+        let (offset, stride) = (data.offset as usize, data.stride as usize);
+        if offset + stride * (region.size.h as usize - 1) + row > len {
+            return Err(CopyError::Buffer("the buffer is too small".into()));
+        }
+        // SAFETY: the range was checked against the pool's length above.
+        let pool = unsafe { std::slice::from_raw_parts_mut(ptr, len) };
+        for y in 0..region.size.h as usize {
+            let src = &rgba[(region.loc.y as usize + y) * full_row + x0..][..row];
+            let dst = &mut pool[offset + y * stride..][..row];
+            // RGBA bytes to the little-endian ARGB words shm wants: BGRA.
+            for (d, s) in dst.as_chunks_mut::<4>().0.iter_mut().zip(src.as_chunks::<4>().0) {
+                *d = [s[2], s[1], s[0], s[3]];
+            }
+        }
+        Ok(())
+    })
+    .map_err(|err| CopyError::Buffer(format!("buffer access: {err:?}")))?
 }
 
 /// RGBA rows, top first.
