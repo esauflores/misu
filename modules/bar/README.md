@@ -32,8 +32,6 @@ plugins/osd/           passive Ito-style volume, brightness and microphone displ
 Plugins: `audio`, `battery`, `bluetooth`, `calendar` (clock),
 `aiusage` (Claude and Codex usage via the `ai-usagebar` CLI, a tab each),
 `mpris`, `network`, `notifications`,
-`dictate` (live subtitles over the optional `dictate` module's `misu-dictate`, Super+Shift+Z: a card to pick the computer's audio,
-the microphone or both, and the subtitles overlay; its rail button stays hidden while the module isn't installed),
 `launcher` (app search over the desktop entries; no rail button, Super+Space opens it),
 `clipboard` (cliphist history with image thumbnails; no rail button, Super+Shift+V opens it),
 `wallpaper` (a grid of `~/Pictures/Wallpapers` over `wm`'s `misu-wall`; no rail button, Super+Shift+Q opens it),
@@ -61,7 +59,7 @@ its own names inline through `MaterialIcon { name: ...; size: ... }`.
 
 ```sh
 qs -c misu ipc call menu toggle audio       # any card: audio network bluetooth
-                                            #   battery calendar notifications mpris aiusage dictate
+                                            #   battery calendar notifications mpris aiusage
                                             #   launcher clipboard wallpaper session
 qs -c misu ipc call bar toggle              # hide/reveal the rail
 qs -c misu ipc call osd brightness          # refresh brightness OSD after brightnessctl
@@ -76,7 +74,7 @@ Optional `~/.config/misu/config.json` (live-reloaded). Every key has a default:
 | `rail.size` | `48` | rail width (px) |
 | `rail.reveal` | `true` | `false` hides the rail until hover |
 | `rail.top` | `["quick-settings","workspaces"]` | widget ids per zone |
-| `rail.center` | `["clock","ai-usage","mpris","dictate"]` | |
+| `rail.center` | `["clock","ai-usage","mpris"]` | |
 | `rail.bottom` | `["tray","notifications","audio-output","bluetooth","network","battery"]` | |
 | `fontScale` | `1.0` | clamped 0.7–1.6; multiplied by Theme.cardScale (1.0) |
 | `fontFamily` | `"Space Grotesk"` | |
@@ -99,7 +97,7 @@ Rewriting the file recolors Misu live.
 ## Runtime dependencies
 
 Binaries: `wm` (`services/Wm.qml` follows `wm msg subscribe`), `nmcli`, `pactl`, `bluetoothctl`, `powerprofilesctl`,
-`brightnessctl`, `sh`, `jq`, `xdg-open`, `misu-dictate` (from `dictate`, optional), and `ai-usagebar` (AUR `ai-usagebar-bin`; the AI usage
+`brightnessctl`, `sh`, `jq`, `xdg-open`, and `ai-usagebar` (AUR `ai-usagebar-bin`; the AI usage
 card runs `ai-usagebar usage --json` every five minutes and when opened. Claude
 and Codex work from their CLIs' logins; other providers go in
 `~/.config/ai-usagebar/config.toml`).

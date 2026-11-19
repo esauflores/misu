@@ -18,7 +18,7 @@ Singleton {
         size: 48,
         reveal: true,
         top: ["quick-settings", "workspaces"],
-        center: ["clock", "ai-usage", "mpris", "dictate"],
+        center: ["clock", "ai-usage", "mpris"],
         bottom: ["tray", "notifications", "audio-output", "bluetooth", "network", "battery"]
     })
 

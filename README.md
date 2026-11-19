@@ -35,9 +35,7 @@ it: `ln -s /opt/misu ~/Projects/misu`.
 - `modules/`: `base` (network, audio, fonts), `intel` (drivers, firmware),
   `boot` (Limine, straight to the login screen; Snapper snapshots),
   `greeter` (login screen), `wm` (built from `wm/`, config and the `misu-*` commands), `bar`
-  (Quickshell), `theme` (palette, GTK/Qt), `shell`, `apps`, and `dictate`
-  (live subtitles; optional, installed only with `sudo ./install.sh
-  dictate`); each has its `packages.txt`, `install.sh` and `uninstall.sh`
+  (Quickshell), `theme` (palette, GTK/Qt), `shell` and `apps`; each has its `packages.txt`, `install.sh` and `uninstall.sh`
 - `test/vm.sh`: Arch test VM under KVM
 
 Testing in the KVM VM is optional; changes can be tried on the laptop directly

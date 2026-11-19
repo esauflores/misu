@@ -310,8 +310,7 @@ by Misu's install.sh):
   arriving with the release in one batch, GTK ignores. `scroll` sends
   wheel notches (15 px, v120). `focus-window` = `activate`. The e2e run
   drives a GTK app as seat 1 through each.
-- Phase 1 is done (no config includes; Misu guards its dictate binding by
-  command availability). Later: gamma
+- Phase 1 is done (no config includes). Later: gamma
   (`wlr-gamma-control`, for wlsunset; not needed yet).
 XWayland: through xwayland-satellite (Arch `extra`), not Smithay's X11
 WM: each X11 window arrives as an xdg toplevel of satellite's own

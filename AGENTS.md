@@ -16,7 +16,7 @@ top-level `install.sh`, which holds the helpers (`run`, `as_user`, `link`,
 the modules in order; a module script run directly delegates to it.
 
 ```sh
-sudo ./install.sh                        # every module but the optional ones (dictate)
+sudo ./install.sh                        # every module
 sudo ./install.sh bar theme              # just these
 sudo modules/bar/install.sh              # same as ./install.sh bar
 sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their packages
@@ -65,24 +65,13 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   No virtual-output workspace, uinput device or separate pointer overlay.
 - `bar`: the Quickshell bar (config name `misu`). `services/Wm.qml` follows
   `wm msg subscribe`; workspace actions target seat 0. `plugins/aiusage`
-  polls the `ai-usagebar` CLI for Claude and Codex usage; `plugins/dictate`
-  drives `misu-dictate` and shows its subtitles; `plugins/share` asks what
+  polls the `ai-usagebar` CLI for Claude and Codex usage; `plugins/share` asks what
   to share for `wm`'s `misu-share-pick`, the portal's chooser (`wm/xdpw.conf`),
   with fuzzel as a fallback. The wm module uses the upstream
   `xdg-desktop-portal-wlr-git` package for the initial capture-frame fix missing
   from extra's 0.8.4 build.
 - `theme`: matugen config and templates, wallpapers, GTK/Qt/cursor settings
 - `shell`: zsh, foot, starship
-- `dictate` (optional: not installed unless named, `sudo ./install.sh
-  dictate`; a plain uninstall still includes it): `misu-dictate`
-  (Super+Shift+Z, guarded by command availability in wm/config.json) shows
-  live subtitles of speech (the mic, computer audio or both, and English or
-  Spanish, picked in the bar) and saves the text to `~/Documents/Dictations`,
-  with `misu-dictate-server` (started by the first dictation, which shows
-  "Loading…" meanwhile, then kept up; run through `uv` from `apps`' mise)
-  keeping Kroko's streaming models (via sherpa-onnx) loaded; the saved text is
-  what the subtitles showed. `bar`'s `plugins/dictate` shows its rail button
-  only while `misu-dictate` is on PATH.
 - `apps`: herdr, mimeapps, Brave Origin (0.9 scale, policies in
   `/etc/brave/policies/managed`: no password manager, forced extensions; the
   only browser), Zed (replaced VS Code; on Wayland, 0.9 font sizes, defaults merged into

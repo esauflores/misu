@@ -14,7 +14,6 @@ import "../plugins/bluetooth" as PluginBluetooth
 import "../plugins/calendar" as PluginCalendar
 import "../plugins/aiusage" as PluginAiUsage
 import "../plugins/mpris" as PluginMpris
-import "../plugins/dictate" as PluginDictate
 import "../plugins/network" as PluginNetwork
 import "../plugins/notifications" as PluginNotifications
 import "../plugins/launcher" as PluginLauncher

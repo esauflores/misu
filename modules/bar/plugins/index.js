@@ -19,8 +19,6 @@ const plugins = {
     "notifications": { rail: ["notifications"], popout: { minWidth: 300 } },
     "mpris": { rail: ["mpris"], popout: { minWidth: 340 } },
     "aiusage": { rail: ["ai-usage"], popout: { minWidth: 280 } },
-    // Live subtitles (misu-dictate): computer audio, mic or both; Super+Shift+Z.
-    "dictate": { rail: ["dictate"], popout: { minWidth: 260 } },
     // No rail button: Super+Space opens it over IPC.
     "launcher": { rail: [], popout: { minWidth: 360, keyboard: "exclusive" } },
     // Clipboard history (cliphist); no rail button, Super+Shift+V opens it.

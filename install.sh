@@ -13,10 +13,7 @@ set -euo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 M=$ROOT/modules
-MODULES=(base intel boot greeter wm bar theme shell apps dictate)
-# Kept for later but not installed unless named (sudo ./install.sh dictate);
-# uninstalling everything still includes them.
-OPTIONAL=(dictate)
+MODULES=(base intel boot greeter wm bar theme shell apps)
 
 DRY_RUN=0 UNINSTALL=0 PURGE=0 selected=()
 for arg; do
@@ -28,11 +25,7 @@ for arg; do
     *) [[ -d $M/$arg ]] || { echo "unknown module: $arg" >&2; exit 1; }; selected+=("$arg") ;;
   esac
 done
-if (( ! ${#selected[@]} )); then
-  for m in "${MODULES[@]}"; do
-    if (( UNINSTALL )) || [[ " ${OPTIONAL[*]} " != *" $m "* ]]; then selected+=("$m"); fi
-  done
-fi
+if (( ! ${#selected[@]} )); then selected=("${MODULES[@]}"); fi
 
 if (( ! DRY_RUN && EUID != 0 )); then echo "Run via sudo: sudo $0 $*" >&2; exit 1; fi
 

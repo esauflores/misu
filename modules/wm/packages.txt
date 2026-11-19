@@ -9,7 +9,6 @@ swaybg
 swaylock
 swayidle
 cliphist
-hyprpicker
 grim
 slurp
 wl-clipboard

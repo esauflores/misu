@@ -9,7 +9,6 @@ import "frame"
 import "lock"
 import "plugins/notifications" as Notifications
 import "plugins/osd" as Osd
-import "plugins/dictate" as Dictate
 import "plugins/share" as Share
 
 // Misu: an ink rail on the right edge of every output, for wm. Run with
@@ -40,12 +39,6 @@ ShellRoot {
     Variants {
         model: shell.screens
         Osd.Popups {}
-    }
-
-    // Dictation subtitles (misu-dictate, Super+Shift+Z).
-    Variants {
-        model: shell.screens
-        Dictate.Subtitles {}
     }
 
     // The lock screen (IPC target "lock"; misu-lock calls it).
