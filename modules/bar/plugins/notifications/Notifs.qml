@@ -17,6 +17,10 @@ Singleton {
     property real newestArrivalMs: 0
     property real seenMs: 0
     property var popups: []
+    // notification id -> ms when its popup leaves (absent: it stays, critical)
+    property var deadlines: ({})
+    // ids of popups under the pointer, which don't expire
+    property var held: ({})
 
     readonly property var history: {
         const vals = server.trackedNotifications ? server.trackedNotifications.values : [];
@@ -36,6 +40,35 @@ Singleton {
         root.popups = [];
     }
     function dropPopup(n) { root.popups = root.popups.filter(p => p !== n); }
+
+    // The pointer over a popup holds it; leaving gives it a fresh 3 s at least.
+    function hold(n, on) {
+        if (!n) return;
+        const h = Object.assign({}, root.held);
+        if (on) h[n.id] = true;
+        else {
+            delete h[n.id];
+            if (root.deadlines[n.id] !== undefined && root.popups.indexOf(n) >= 0)
+                root.deadlines[n.id] = Math.max(root.deadlines[n.id], Date.now() + 3000);
+        }
+        root.held = h;
+    }
+
+    // Each popup leaves at its own deadline, set when it arrived, so the
+    // stack changing (and its cards being rebuilt) doesn't restart anyone's.
+    Timer {
+        interval: 250
+        repeat: true
+        running: root.popups.length > 0
+        onTriggered: {
+            const now = Date.now();
+            const keep = root.popups.filter(p => {
+                const d = root.deadlines[p.id];
+                return d === undefined || root.held[p.id] || d > now;
+            });
+            if (keep.length !== root.popups.length) root.popups = keep;
+        }
+    }
 
     function timeLabel(n) {
         const t = n ? root.arrivals[n.id] : 0;
@@ -67,14 +100,24 @@ Singleton {
 
         onNotification: n => {
             n.tracked = true;
+            const id = n.id;
+            n.closed.connect(() => {
+                root.dropPopup(n);
+                delete root.deadlines[id];
+            });
+            // carried over a bar reload: already seen, history only (no
+            // popup, no "now", no unread dot)
+            if (n.lastGeneration) return;
             const now = Date.now();
             const a = Object.assign({}, root.arrivals);
-            a[n.id] = now;
+            a[id] = now;
             root.arrivals = a;
             root.newestArrivalMs = now;
+            const t = root.popupTimeout(n);
+            if (t > 0) root.deadlines[id] = now + t;
+            else delete root.deadlines[id];
             if (!root.dnd)
-                root.popups = [n].concat(root.popups.filter(p => p.id !== n.id)).slice(0, 5);
-            n.closed.connect(() => root.dropPopup(n));
+                root.popups = [n].concat(root.popups.filter(p => p.id !== id)).slice(0, 5);
         }
     }
 }

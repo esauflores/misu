@@ -59,12 +59,13 @@ PanelWindow {
                 border.width: Theme.borderWidth
                 border.color: card.critical ? Theme.error : (hover.hovered ? Theme.primary : Theme.outlineVariant)
 
-                Timer {
-                    interval: Notifs.popupTimeout(card.n)
-                    running: interval > 0 && !hover.hovered
-                    onTriggered: Notifs.dropPopup(card.n)
+                // Notifs expires it at its own deadline; hovering holds it.
+                HoverHandler {
+                    id: hover
+                    cursorShape: Qt.PointingHandCursor
+                    onHoveredChanged: Notifs.hold(card.n, hovered)
                 }
-                HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+                Component.onDestruction: if (hover.hovered) Notifs.hold(card.n, false)
                 TapHandler {
                     onTapped: {
                         const a = root.defaultAction(card.n);
