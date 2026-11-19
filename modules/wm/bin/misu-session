@@ -19,12 +19,37 @@ export XDG_CURRENT_DESKTOP=wm XDG_SESSION_DESKTOP=wm XDG_SESSION_TYPE=wayland
 printf '\033c\033[?25l'
 exec > >(exec systemd-cat -t misu-session) 2>&1
 
-# `wm msg restart` (Super+Ctrl+Shift+Q) exits 75: start wm again (a new
-# build, the config regenerated) without going back to the greeter. Apps
-# close either way; startup brings the bar and the rest back.
+# `wm msg restart` (Super+Ctrl+Shift+Q) exits 75, and a crash anything
+# but a clean quit (0) or being told to stop (SIGHUP, SIGINT, SIGTERM at log
+# out and power off): start wm again (a new build, the config regenerated)
+# without going back to the greeter. Apps close with it; wm keeps the ones
+# with windows in the session file and, restarted, opens them again in
+# their places (see wm/src/session.rs); startup brings the bar back. Three
+# crashes within a minute go back to the greeter instead.
+session=${XDG_STATE_HOME:-$HOME/.local/state}/rice/wm-session.json
+mkdir -p "${session%/*}"
+restore=()
+crashes=()
 while :; do
   config=$(misu-wm-config) || exit 1
-  wm --backend drm --config "$config"
+  keep=(--session "$session")
+  # A wm installed before sessions (the checkout ahead of the build) goes without.
+  wm --help 2>&1 | grep -q -- --session || keep=() restore=()
+  wm --backend drm --config "$config" "${keep[@]}" "${restore[@]}"
   status=$?
-  [[ $status == 75 ]] || exit "$status"
+  case $status in
+    0 | 129 | 130 | 143) exit "$status" ;;
+    75) ;;
+    *)
+      now=$(date +%s)
+      crashes=("${crashes[@]}" "$now")
+      (( ${#crashes[@]} > 3 )) && crashes=("${crashes[@]: -3}")
+      echo "misu-session: wm crashed (status $status); starting it again"
+      if (( ${#crashes[@]} == 3 && now - crashes[0] < 60 )); then
+        echo "misu-session: three crashes within a minute; back to the greeter"
+        exit "$status"
+      fi
+      ;;
+  esac
+  (( ${#keep[@]} )) && restore=(--restore)
 done

@@ -45,7 +45,10 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   into `~/.local/state/rice/wm-config.json`; the session reads that file.
   Super+Ctrl+Shift+R regenerates it and reloads wm; Super+Ctrl+Shift+Q
   (`wm msg restart`, exit 75) has `misu-session` start wm again, a new build
-  included, without the greeter (apps close). The portal is the upstream
+  included, without the greeter; so does a crash (three in a minute go back to
+  the greeter). Apps close with wm, and wm (`--session`) keeps the ones with
+  windows in `~/.local/state/rice/wm-session.json`, reopening them in their
+  places on the restart (`--restore`). The portal is the upstream
   `xdg-desktop-portal-wlr-git` package, for the initial capture-frame fix
   missing from extra's 0.8.4 build.
   fuzzel, the session entry and `misu-*` commands live here too.
