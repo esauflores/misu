@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Effects
 import Quickshell
@@ -319,6 +321,7 @@ ShellRoot {
                         color: go.ready || root.busy ? root.primary : Qt.rgba(1, 1, 1, 0.06)
                         Behavior on color { ColorAnimation { duration: 150 } }
                         Icon {
+                            id: goIcon
                             anchors.centerIn: parent
                             text: root.busy ? "progress_activity" : "arrow_forward"
                             color: go.ready || root.busy ? root.primaryInk : root.inkHint
@@ -326,7 +329,7 @@ ShellRoot {
                             RotationAnimation on rotation {
                                 running: root.busy
                                 from: 0; to: 360; duration: 900; loops: Animation.Infinite
-                                onRunningChanged: if (!running) parent.rotation = 0
+                                onRunningChanged: if (!running) goIcon.rotation = 0
                             }
                         }
                         MouseArea {
