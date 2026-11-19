@@ -1,5 +1,7 @@
 nautilus
 zed
+# Zed's bash language server reports shellcheck's warnings
+shellcheck
 brave-origin-bin
 herdr-bin
 # System monitor (Super+Shift+T)

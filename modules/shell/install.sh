@@ -1,5 +1,8 @@
+#!/usr/bin/env bash
 # shell: zsh as login shell, foot, starship.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" "${d##*/}" "$@"; }
+
+: "${home:?}" "${target_user:?}"  # set by install.sh
 
 install_packages shell
 

@@ -1,5 +1,8 @@
+#!/usr/bin/env bash
 # shell: removes the links and switches the login shell back to bash.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" --uninstall "${d##*/}" "$@"; }
+
+: "${home:?}" "${target_user:?}"  # set by install.sh
 
 unlink_ours "$home/.zshrc"
 unlink_ours "$home/.config/foot/foot.ini"

@@ -1,5 +1,8 @@
+#!/usr/bin/env bash
 # apps: removes the links and Brave Origin's policies.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" --uninstall "${d##*/}" "$@"; }
+
+: "${home:?}"  # set by install.sh
 
 # Archify's skill copies (Claude Code and Codex), while mise's npx is still there.
 as_user env HOME="$home" bash -c 'cd && mise exec -- npx -y skills@latest remove archify --global --yes' || true

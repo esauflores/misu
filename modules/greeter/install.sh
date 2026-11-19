@@ -1,7 +1,10 @@
+#!/usr/bin/env bash
 # greeter: Misu's own Quickshell login screen (shell.qml) under Cage on greetd.
 # The package's config.toml is kept as config.toml.pre-misu for uninstall. The
 # login also unlocks gnome-keyring.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" "${d##*/}" "$@"; }
+
+: "${target_user:?}"  # set by install.sh
 
 install_packages greeter
 for p in greetd-regreet greetd-tuigreet; do if installed "$p"; then as_user yay -Rns --noconfirm "$p"; fi; done

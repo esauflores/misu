@@ -1,6 +1,9 @@
+#!/usr/bin/env bash
 # base: build tools, network, Bluetooth, power, audio, fonts, XDG user folders.
 # Sourced by ../../install.sh, which defines the helpers; run alone, it delegates there.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" "${d##*/}" "$@"; }
+
+: "${home:?}"  # set by install.sh
 
 install_packages base
 

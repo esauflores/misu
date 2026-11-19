@@ -45,7 +45,7 @@ if [[ ${1:-} == --iso ]]; then
     if [[ $(sha256sum "$iso.part" | cut -d' ' -f1) == "$sum" ]]; then mv "$iso.part" "$iso"
     else echo 'ISO checksum mismatch; downloading again' >&2; rm -f "$iso.part"; fi
   done
-  cdrom=(-drive "if=none,id=cd,media=cdrom,readonly=on,file=$iso" -device ide-cd,drive=cd,bootindex=0)
+  cdrom=(-drive "if=none,id=cd,media=cdrom,readonly=on,file=$iso" -device "ide-cd,drive=cd,bootindex=0")
 fi
 
 SDL_VIDEODRIVER=wayland SDL_VIDEO_DRIVER=wayland SDL_VIDEO_WAYLAND_WMCLASS=rice-vm SDL_APP_ID=rice-vm \

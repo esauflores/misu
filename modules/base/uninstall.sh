@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # base: does nothing. Its packages and services carry the network and
 # audio, so they stay even with --packages, as does NetworkManager's iwd backend
 # (/etc/NetworkManager/conf.d/misu-iwd.conf) and BlueZ's AlwaysPairable

@@ -1,6 +1,9 @@
+#!/usr/bin/env bash
 # wm: the compositor, fuzzel, the misu-* commands and their agent skills, and the
 # wayland-sessions entry.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" "${d##*/}" "$@"; }
+
+: "${home:?}"  # set by install.sh
 
 # The repo's 0.8.4 portal starts two ext-capture frames at once. Upstream
 # fixes the startup sequence; transition to its AUR package until extra catches up.

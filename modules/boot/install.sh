@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # boot: Limine as the boot loader, booting straight in (menu on a key press),
 # with entries for every kernel and btrfs snapshot, and Snapper taking those
 # snapshots around every package transaction. The previous boot loader stays on

@@ -1,6 +1,9 @@
+#!/usr/bin/env bash
 # apps: herdr, Zed (defaults merged into its settings), default applications, Brave Origin's flags and policies,
 # AI CLIs (from mise) and the Archify skill.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" "${d##*/}" "$@"; }
+
+: "${home:?}"  # set by install.sh
 
 # bw and the AI CLIs moved to mise (below); drop the packages that used to
 # provide them.
@@ -43,7 +46,7 @@ unlink_ours "$home/.local/share/applications/dev.zed.Zed.desktop"
 if (( DRY_RUN )); then
   echo "+ merge $M/apps/zed/settings.json into $home/.config/zed/settings.json"
 else
-  as_user env HOME="$home" bash -c 'cd && mise exec -- node "$1" "$2" "$3"' _ \
+  as_user env -C "$home" HOME="$home" mise exec -- node \
     "$M/apps/zed/merge-settings.js" "$M/apps/zed/settings.json" "$home/.config/zed/settings.json"
 fi
 link "$home/.local/state/rice/zed-theme.json" "$home/.config/zed/themes/misu.json"

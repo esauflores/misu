@@ -1,6 +1,9 @@
+#!/usr/bin/env bash
 # theme: removes the config links and system wallpaper and resets the GTK
 # settings. Wallpapers in ~/Pictures/Wallpapers stay.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" --uninstall "${d##*/}" "$@"; }
+
+: "${home:?}"  # set by install.sh
 
 unlink_ours "$home/.config/matugen"
 unlink_ours "$home/.config/gtk-3.0/settings.ini"

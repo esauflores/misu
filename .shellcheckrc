@@ -1,0 +1,3 @@
+# install.sh sources each module's script by a variable path
+# (modules/<name>/install.sh), which shellcheck can't follow.
+disable=SC1090

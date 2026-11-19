@@ -1,6 +1,9 @@
+#!/usr/bin/env bash
 # theme: matugen palette, GTK/Qt/cursor settings, default wallpaper (also used by
 # the greeter and misu-lock).
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" "${d##*/}" "$@"; }
+
+: "${home:?}"  # set by install.sh
 
 install_packages theme
 

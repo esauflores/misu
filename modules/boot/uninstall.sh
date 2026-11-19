@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # boot: puts back the limine.conf from before Misu, if there was one, and stops
 # the snapshot entries. Limine stays installed and in the boot order (removing a
 # boot loader is for the firmware menu or efibootmgr, by hand), and the Snapper

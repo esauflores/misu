@@ -1,6 +1,9 @@
+#!/usr/bin/env bash
 # wm: removes the session entry, the compositor config and fuzzel links, the misu-* commands
 # and their agent skills.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" --uninstall "${d##*/}" "$@"; }
+
+: "${home:?}"  # set by install.sh
 
 run rm -f /usr/share/wayland-sessions/misu.desktop /usr/local/bin/wm
 unlink_ours "$home/.config/wm/config.json"

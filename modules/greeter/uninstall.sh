@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # greeter: disables greetd, restores its original config and drops the
 # gnome-keyring lines from its PAM file.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" --uninstall "${d##*/}" "$@"; }
