@@ -259,6 +259,20 @@ impl State {
         if state == ButtonState::Pressed {
             let to = self.seats[seat].pointer_under.as_ref().and_then(|(s, _)| s.client()).map(|c| c.id());
             self.seats.list[seat].pressed = Some((std::time::Instant::now(), to));
+            // A hand on a layer surface (a bar): its process may pause a seat.
+            // A press through the socket takes any back, so it can't borrow
+            // the user's click.
+            self.seats.list[seat].hand = None;
+            if !self.remote_input {
+                let layer = self.seats[seat].pointer_under.as_ref().and_then(|(s, _)| {
+                    let mut root = s.clone();
+                    while let Some(parent) = smithay::wayland::compositor::get_parent(&root) {
+                        root = parent;
+                    }
+                    self.layer_of(&root).and_then(|_| root.client())
+                });
+                self.seats.list[seat].hand = layer.map(|c| (std::time::Instant::now(), c.id()));
+            }
             self.refresh_pointer(seat, time);
         }
         let pointer = self.seats[seat].seat.get_pointer().unwrap();

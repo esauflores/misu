@@ -83,6 +83,9 @@ pub struct State {
     pub loop_signal: LoopSignal,
     /// Quitting to be started again (`restart`, `RESTART_EXIT`).
     pub restart: bool,
+    /// While the socket presses a button (`click`, `drag`), so it isn't
+    /// taken for a hand.
+    pub remote_input: bool,
     /// Frame pacing for `wm msg stats` (DRM only).
     pub frame_stats: crate::backend::FrameStats,
     /// When the first commit since the last frame drawn came.
@@ -110,6 +113,8 @@ pub struct State {
     pub shots: Vec<crate::backend::shot::Shot>,
     /// The processes seats spawned, by pid (see `launcher_of`).
     spawned: HashMap<u32, usize>,
+    /// The session file and the apps restored from it (see `session.rs`).
+    pub session: crate::session::Session,
     /// Capture by other programs (grim, screen sharing): see `capture.rs`.
     pub capture: crate::protocols::capture::Capture,
     pub screencopy: crate::protocols::screencopy::Screencopy,
@@ -170,6 +175,7 @@ impl State {
             socket_name: Self::listen(display, event_loop),
             loop_signal: event_loop.get_signal(),
             restart: false,
+            remote_input: false,
             frame_stats: Default::default(),
             committed_at: None,
             redraw: None,
@@ -186,6 +192,7 @@ impl State {
             events: Events::default(),
             shots: Vec::new(),
             spawned: HashMap::new(),
+            session: Default::default(),
             capture: crate::protocols::capture::Capture::new(&dh),
             screencopy: crate::protocols::screencopy::Screencopy::new(&dh),
             decorations: smithay::wayland::shell::xdg::decoration::XdgDecorationState::new::<State>(&dh),
@@ -238,7 +245,11 @@ impl State {
                     Ok(client) => {
                         let pid = client.get_credentials(&state.display_handle).ok().map(|c| c.pid as u32);
                         let seat = pid.and_then(|pid| state.launcher_of_pid(pid));
-                        let _ = client.get_data::<ClientState>().unwrap().seat.set(seat);
+                        let data = client.get_data::<ClientState>().unwrap();
+                        let _ = data.seat.set(seat);
+                        // For the session file, and the place of an app wm restored.
+                        let _ = data.app.set(pid.and_then(crate::session::App::of_pid));
+                        *data.place.lock().unwrap() = pid.and_then(|pid| state.take_place(pid));
                     }
                     Err(err) => tracing::warn!("client rejected: {err}"),
                 }
@@ -420,10 +431,16 @@ impl State {
     /// The `index`th workspace (from 0) of `seat`'s screen, made if missing.
     pub fn nth_workspace(&mut self, seat: usize, index: usize) -> Option<WorkspaceId> {
         let screen = self.screen_for(seat)?;
+        Some(self.nth_on(screen, index))
+    }
+
+    /// Workspace `index` (from 0) of `screen`, made (with the ones before it)
+    /// if it has fewer.
+    pub(crate) fn nth_on(&mut self, screen: ScreenId, index: usize) -> WorkspaceId {
         let mut count = 0;
         for ws in self.numbered_workspaces(screen) {
             if count == index {
-                return Some(ws);
+                return ws;
             }
             count += 1;
         }
@@ -433,7 +450,7 @@ impl State {
             self.screens.get_mut(&screen).unwrap().workspaces.push(ws);
             target = Some(ws);
         }
-        target
+        target.expect("a workspace made")
     }
 
     pub(crate) fn numbered_workspaces(&self, screen: ScreenId) -> impl Iterator<Item = WorkspaceId> + '_ {
@@ -668,6 +685,21 @@ impl State {
             self.ws(ws).add_float(window.clone(), parent.as_ref());
             self.size_dialog(&window);
             if self.seats[seat].workspace == ws {
+                self.focus(seat, Some(window), true);
+            } else {
+                self.update_activation();
+            }
+            return;
+        }
+        // An app wm restored: its window goes back where it was, and takes
+        // focus only from a seat there with none.
+        if let Some((ws, index, fullscreen)) = parent.is_none().then(|| self.restored_place(&window)).flatten() {
+            let animate = self.animates_workspace(ws);
+            self.ws(ws).insert(window.clone(), index, now, animate);
+            if fullscreen {
+                self.set_fullscreen(&window, Some(true), None);
+            }
+            if self.seats[seat].workspace == ws && self.seats[seat].focus.is_none() {
                 self.focus(seat, Some(window), true);
             } else {
                 self.update_activation();
@@ -1104,6 +1136,10 @@ pub struct ClientState {
     /// The seat that launched it (see `State::launcher_of`), set as it
     /// connects; `None` inside: no seat did (systemd, wm itself).
     pub seat: std::sync::OnceLock<Option<usize>>,
+    /// Its process's command line and directory, for the session file.
+    pub app: std::sync::OnceLock<Option<crate::session::App>>,
+    /// Where its first window goes, when wm restored it (see `session.rs`).
+    pub place: std::sync::Mutex<Option<crate::session::Place>>,
 }
 
 impl ClientData for ClientState {}
@@ -1140,6 +1176,13 @@ pub struct SeatData {
     /// When it last pressed a key or button, and the client the press went
     /// to (see `activation.rs`).
     pub pressed: Option<(Instant, Option<smithay::reexports::wayland_server::backend::ClientId>)>,
+    /// Switched off by another seat (`pause`): commands for it are refused.
+    pub paused: bool,
+    /// Commands the control socket ran for it, so a bar can show it busy.
+    pub commands: u64,
+    /// When its pointer device (not the socket) last pressed a button over
+    /// a layer surface, and that surface's client (see `pause_allowed`).
+    pub hand: Option<(Instant, smithay::reexports::wayland_server::backend::ClientId)>,
 }
 
 #[derive(Default)]
@@ -1175,6 +1218,9 @@ impl Seats {
             pointer_used: false,
             pointer_under: None,
             pressed: None,
+            paused: false,
+            commands: 0,
+            hand: None,
         });
         index
     }
@@ -1232,7 +1278,7 @@ fn lone_dialog(window: &Window) -> bool {
 
 /// `pid`'s parent, from `/proc/PID/stat` (after the parenthesised name,
 /// which may hold spaces: state, then the parent).
-fn parent_pid(pid: u32) -> Option<u32> {
+pub(crate) fn parent_pid(pid: u32) -> Option<u32> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
 }

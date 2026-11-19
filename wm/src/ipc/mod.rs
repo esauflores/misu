@@ -87,6 +87,9 @@ pub const HELP: &str = "[seat N] COMMAND, where COMMAND is one of:
   type TEXT                 type the rest of the line in the seat's layout
   focus-window ID           go to a window (an id from tree) and focus it
   next-seat                 drive the next seat with the host's input
+  busy                      nothing, but counts as the seat's work (for
+                            what drives an app around wm: a browser over
+                            DevTools); refused while it is paused
   reload                    read the config file again
   screenshot FILE           the seat's view as a PNG, on screen or not
   take-workspace ID         bring a workspace (a floating one, say) to the
@@ -124,6 +127,10 @@ pub enum Command {
     /// Unplug and plug back, as if the monitor were.
     ScreenRemove(u32),
     ScreenAdd(u32),
+    /// Nothing, but the seat's work all the same (see `serve`).
+    Busy,
+    /// Switch a seat off (`Some(true)`), on, or the other way.
+    Pause(usize, Option<bool>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -223,6 +230,11 @@ pub fn parse(line: &str) -> Result<Request, String> {
             _ => return Err("focus-window takes a window id".into()),
         },
         "next-seat" => Command::Action(Action::NextSeat),
+        "busy" if args.is_empty() => Command::Busy,
+        "pause" => match args.split_first() {
+            Some((n, rest)) => Command::Pause(n.parse().map_err(|_| format!("bad seat {n}"))?, on_off(name, rest)?),
+            None => return Err("pause takes a seat number".into()),
+        },
         "reload" if args.is_empty() => Command::Action(Action::Reload),
         "take-workspace" => match args {
             [id] => Command::TakeWorkspace(id.parse().map_err(|_| format!("bad workspace id {id}"))?),
@@ -256,6 +268,9 @@ fn on_off(name: &str, args: &[&str]) -> Result<Option<bool>, String> {
         _ => Err(format!("{name} takes on, off or toggle")),
     }
 }
+
+/// How long after the click on the bar its `pause` may come.
+pub const PAUSE_CLICK: Duration = Duration::from_secs(3);
 
 /// How long a client has to send its command, and to take the reply.
 pub const TIMEOUT: Duration = Duration::from_millis(500);
@@ -297,6 +312,13 @@ fn serve(state: &mut State, stream: UnixStream) -> std::io::Result<()> {
         Ok(request) => request,
         Err(error) => return reply(&stream, Err(error)),
     };
+    // What only looks, for a paused seat too; the rest counts as its work.
+    if !matches!(command, Command::Tree | Command::Stats | Command::Help | Command::Subscribe) {
+        if state.seats[seat].paused {
+            return reply(&stream, Err(format!("seat {seat} is paused: another seat switched it off; wait until it is switched on again")));
+        }
+        state.seats[seat].commands += 1;
+    }
     match command {
         Command::Subscribe => {
             reply(&stream, Ok(Value::Null))?;
@@ -307,6 +329,9 @@ fn serve(state: &mut State, stream: UnixStream) -> std::io::Result<()> {
         // The reply comes when the drag is done.
         Command::Drag(from, to) if !state.is_locked() => {
             state.send_drag(seat, from, to, move |result| drop(reply(&stream, result.map(|()| Value::Null))));
+        }
+        Command::Pause(..) if !state.pause_allowed(seat, &stream) => {
+            reply(&stream, Err("seats are switched off and on only by a click on the bar".into()))?;
         }
         command => reply(&stream, state.handle_request(seat, command))?,
     }
@@ -401,6 +426,37 @@ impl State {
         Ok(seat)
     }
 
+    /// Whether `stream` may switch a seat off or on for `seat`: only the
+    /// process of the layer surface (the bar) that the seat's hand clicked
+    /// a moment ago, or one it started, and once per click. Not a command for
+    /// anyone at the socket (an agent): its clicks through the socket don't
+    /// count.
+    pub fn pause_allowed(&mut self, seat: usize, stream: &UnixStream) -> bool {
+        let refused = |why: &str| {
+            tracing::debug!("seat{seat}: pause refused: {why}");
+            false
+        };
+        let Some((when, client)) = self.seats.list[seat].hand.take() else { return refused("no click on a layer surface") };
+        if when.elapsed() > PAUSE_CLICK {
+            return refused("the click was too long ago");
+        }
+        let Ok(bar) = self.display_handle.backend_handle().get_client_credentials(client).map(|c| c.pid as u32) else {
+            return refused("the clicked client is gone");
+        };
+        let Ok(cred) = smithay::reexports::rustix::net::sockopt::socket_peercred(stream) else { return refused("no peer credentials") };
+        let mut pid = cred.pid.as_raw_nonzero().get() as u32;
+        for _ in 0..32 {
+            if pid == bar {
+                return true;
+            }
+            match crate::state::parent_pid(pid) {
+                Some(parent) if parent > 1 => pid = parent,
+                _ => break,
+            }
+        }
+        refused(&format!("not from the clicked client's process ({bar})"))
+    }
+
     /// A command that replies at once, for `seat`.
     fn handle_request(&mut self, seat: usize, command: Command) -> Result<Value, String> {
         let harmless = matches!(command, Command::Tree | Command::Stats | Command::Help | Command::Action(Action::Reload));
@@ -435,6 +491,14 @@ impl State {
             Command::Key(combo) => self.send_combo(seat, &combo)?,
             Command::Type(text) => self.send_text(seat, &text)?,
             Command::FocusWindow(id) => self.focus_window_id(seat, id)?,
+            Command::Busy => {}
+            Command::Pause(target, _) if target == seat => return Err("a seat can't pause itself, or switch itself on".into()),
+            Command::Pause(target, on) => {
+                let target = self.seat_index(Some(target))?;
+                let paused = &mut self.seats.list[target].paused;
+                *paused = on.unwrap_or(!*paused);
+                tracing::info!("seat{seat}: seat{target} {}", if *paused { "paused" } else { "switched on" });
+            }
         }
         Ok(Value::Null)
     }
@@ -455,6 +519,7 @@ impl State {
         json!({
             "id": index, "name": s.seat.name(), "active": index == self.seats.active,
             "shown": self.is_shown(index), "animate": s.animate,
+            "paused": s.paused, "commands": s.commands,
             "workspace": s.workspace.0, "screen": self.screen_of(s.workspace).map(|s| s.0),
             "number": self.number(s.workspace), "focus": s.focus.as_ref().map(window_id),
         })

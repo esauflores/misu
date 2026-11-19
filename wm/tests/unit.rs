@@ -614,6 +614,10 @@ mod ipc {
         assert_eq!(ok("screen-new").command, Command::ScreenNew);
         assert_eq!(ok("screen-remove 2").command, Command::ScreenRemove(2));
         assert_eq!(ok("screen-add 2").command, Command::ScreenAdd(2));
+        assert_eq!(ok("pause 1").command, Command::Pause(1, None));
+        assert_eq!(ok("seat 1 busy").command, Command::Busy);
+        assert_eq!(ok("seat 0 pause 1 off").command, Command::Pause(1, Some(false)));
+        assert_eq!(ok("pause 2 on").command, Command::Pause(2, Some(true)));
     }
 
     #[test]
@@ -631,7 +635,7 @@ mod ipc {
             "workspace x", "animations maybe", "pointer 1", "click 1", "spawn", "tree now",
             "take-workspace", "take-workspace x", "screen-new 1", "screen-remove", "screen-add x",
             "click up", "click left 1", "drag 1 2 3", "scroll 1", "scroll a b", "key", "key a b",
-            "focus-window", "focus-window x",
+            "focus-window", "focus-window x", "pause", "pause x", "pause 1 maybe", "busy now",
         ] {
             assert!(parse(line).is_err(), "{line:?} should fail");
         }
@@ -737,9 +741,14 @@ mod options {
         assert_eq!(c.command.as_deref(), Some("foot"));
         assert!(matches!(args("--backend drm"), Ok(Command::Run(c)) if c.backend == Backend::Drm));
         assert!(matches!(args("--backend winit"), Ok(Command::Run(c)) if c.backend == Backend::Winit));
-        for bad in ["--seats 0", "--seats", "--mod hyper", "--terminal foot", "--what", "--backend", "--backend tty", "--config"] {
+        for bad in ["--seats 0", "--seats", "--mod hyper", "--terminal foot", "--what", "--backend", "--backend tty", "--config", "--session", "--restore"] {
             assert!(args(bad).is_err(), "{bad}");
         }
+        let Ok(Command::Run(c)) = args("--session /tmp/s.json --restore") else { panic!() };
+        assert_eq!(c.flags.session.as_deref(), Some(std::path::Path::new("/tmp/s.json")));
+        assert!(c.flags.restore);
+        let Ok(Command::Run(c)) = args("--session /tmp/s.json") else { panic!() };
+        assert!(!c.flags.restore);
     }
 
     #[test]
@@ -1177,5 +1186,43 @@ mod draw_clock {
         assert_eq!(clock.budget(PERIOD), base + MS(2));
         clock.shown(false);
         assert_eq!(clock.budget(PERIOD), base + MS(1));
+    }
+}
+
+mod session {
+    use serde_json::json;
+    use wm::session::{App, Entry, Place, parse};
+
+    fn entry(command: &[&str], number: usize, column: usize) -> Entry {
+        Entry {
+            app: App { command: command.iter().map(|s| s.to_string()).collect(), cwd: "/home/me".into() },
+            seat: 1,
+            place: Place { screen: "BOE 0x0bca".into(), number, column, fullscreen: column == 1 },
+        }
+    }
+
+    #[test]
+    fn round_trip() {
+        let entries = vec![entry(&["foot"], 2, 0), entry(&["brave", "--user-data-dir=/x y"], 0, 1)];
+        let text = serde_json::Value::Array(entries.iter().map(Entry::to_json).collect()).to_string();
+        assert_eq!(parse(&text), entries);
+    }
+
+    #[test]
+    fn what_doesnt_read_is_left_out() {
+        assert!(parse("").is_empty());
+        assert!(parse("{}").is_empty());
+        assert!(parse("[1, 2").is_empty());
+        let good = entry(&["foot"], 1, 0).to_json();
+        let text = json!([good, {"command": []}, {"command": ["x"], "seat": 0}, {"command": [1], "seat": 0, "screen": "s", "number": 1, "column": 0}]);
+        assert_eq!(parse(&text.to_string()), vec![entry(&["foot"], 1, 0)]);
+    }
+
+    #[test]
+    fn a_process_command_line() {
+        let app = App::of_pid(std::process::id()).unwrap();
+        assert!(app.command[0].contains("unit"), "{:?}", app.command);
+        assert_eq!(app.cwd, std::env::current_dir().unwrap());
+        assert_eq!(App::of_pid(u32::MAX), None);
     }
 }

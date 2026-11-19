@@ -44,6 +44,7 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
     for command in startup {
         state.run(0, Action::Spawn(command));
     }
+    state.restore_session();
 
     // After each turn, tell subscribers what changed and send clients what
     // the turn queued for them. Waiting for the next drawn frame instead
@@ -51,6 +52,7 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
     // 0 ms apart and flings far when the fingers lift.
     event_loop.run(None, &mut state, |state| {
         state.publish();
+        state.save_session();
         let _ = state.display_handle.flush_clients();
     })?;
     let _ = std::fs::remove_file(&ipc_path);

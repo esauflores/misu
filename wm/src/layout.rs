@@ -227,6 +227,12 @@ impl<W: Tile> Workspace<W> {
     /// Add `window` as a new column after `after` (or at the end).
     pub fn add(&mut self, window: W, after: Option<&W>, now: Instant, animate: bool) {
         let index = after.and_then(|w| self.index_of(w)).map_or(self.columns.len(), |i| i + 1);
+        self.insert(window, index, now, animate);
+    }
+
+    /// Add `window` as column `index` (or the last, past the end).
+    pub fn insert(&mut self, window: W, index: usize, now: Instant, animate: bool) {
+        let index = index.min(self.columns.len());
         // It appears in its place; the columns after it slide over.
         let x = self.column_x(index);
         self.columns.insert(index, Column { window, width: DEFAULT_WIDTH, fullscreen: false, x: Anim::new(x) });

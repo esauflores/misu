@@ -582,6 +582,7 @@ fn nested_in_headless_scroll() {
     activation(&wm, &dir);
     focus_previous(&wm);
     remote_input(&wm, &dir);
+    pause_seat(&wm);
     seat_visibility(&wm, &dir);
     session_lock(&wm, &dir);
 
@@ -609,6 +610,93 @@ fn nested_in_headless_scroll() {
     let log = fs::read_to_string(dir.join("wm.log")).unwrap();
     assert!(log.contains("dmabuf import accepted"), "Chromium's dmabufs were imported");
     assert!(!log.contains("dmabuf import rejected"), "no dmabuf was rejected");
+
+    session_restore(&dir, &runtime, &host_display);
+}
+
+/// Start wm (two seats, no config file) with `args`, logging to `dir/<name>.log`.
+fn start_wm(dir: &Path, runtime: &Path, host_display: &str, name: &str, args: &[&str]) -> (Group, Wm) {
+    let config = dir.join("config.json");
+    let log = fs::File::create(dir.join(format!("{name}.log"))).unwrap();
+    let process = Command::new(env!("CARGO_BIN_EXE_wm"))
+        .args(["--backend", "winit", "--seats", "2", "--config"])
+        .arg(&config)
+        .args(args)
+        .env("XDG_RUNTIME_DIR", runtime)
+        .env("WAYLAND_DISPLAY", host_display)
+        .env_remove("WM_SOCK")
+        .stdout(log.try_clone().unwrap())
+        .stderr(log)
+        .process_group(0)
+        .spawn()
+        .expect("start wm");
+    let sock = wait_for("wm's control socket", || {
+        fs::read_dir(runtime).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).find(|p| {
+            let name = p.file_name().unwrap().to_string_lossy();
+            name.starts_with("wm.") && name.ends_with(".sock")
+        })
+    });
+    let wm = Wm { sock, runtime: runtime.to_path_buf() };
+    wait_for("wm to answer", || wm.try_msg("tree"));
+    (Group(process), wm)
+}
+
+/// No command switches a seat off, whoever sends it: only a hand's click on
+/// the bar does (not testable nested, where nothing clicks; the VM checks
+/// it). `busy` counts as the seat's work.
+fn pause_seat(wm: &Wm) {
+    let commands = |tree: &Value| seat(tree, 1)["commands"].as_u64().unwrap();
+    for line in ["seat 0 pause 1 on", "pause 1", "seat 1 pause 1 on", "seat 1 pause 0 on"] {
+        let reply = wm.try_msg(line).unwrap();
+        assert_eq!(reply["ok"], false, "{line}: {reply}");
+        assert!(reply["error"].as_str().unwrap().contains("click on the bar"), "{line}: {reply}");
+    }
+    let tree = wm.tree();
+    assert_eq!((seat(&tree, 0)["paused"].as_bool(), seat(&tree, 1)["paused"].as_bool()), (Some(false), Some(false)));
+    let before = commands(&tree);
+    wm.msg("seat 1 busy");
+    assert_eq!(commands(&wm.tree()), before + 1);
+}
+
+/// With `--session`, wm keeps the apps with windows in a file; restarted
+/// with `--restore`, it starts them again, each window back on its seat's
+/// workspace, in its column, full screen if it was, in its directory.
+fn session_restore(dir: &Path, runtime: &Path, host_display: &str) {
+    let file = dir.join("session.json");
+    let _ = fs::remove_file(&file);
+    let session = ["--session", file.to_str().unwrap()];
+    let (mut process, wm) = start_wm(dir, runtime, host_display, "wm-session", &session);
+    let home = dir.join("home");
+    fs::create_dir_all(&home).unwrap();
+    launch(&wm, 0, &format!("cd {}; exec {FOOT}", home.display()));
+    launch(&wm, 0, &format!("{FOOT} --title second"));
+    wm.msg("seat 0 workspace 3");
+    launch(&wm, 0, FOOT);
+    wm.msg("seat 0 fullscreen on");
+    launch(&wm, 1, FOOT);
+    let saved = wait_for("four apps in the session file", || {
+        let entries = wm::session::parse(&fs::read_to_string(&file).ok()?);
+        (entries.len() == 4).then_some(entries)
+    });
+    let places: Vec<_> = saved.iter().map(|e| (e.seat, e.place.number, e.place.column, e.place.fullscreen)).collect();
+    assert_eq!(places, [(0, 1, 0, false), (0, 1, 1, false), (1, 2, 0, false), (0, 3, 0, true)]);
+    assert_eq!(saved[0].app.cwd, home);
+    assert!(saved[1].app.command.contains(&"second".to_string()), "{:?}", saved[1].app.command);
+
+    wm.msg("restart");
+    let exited = wait_for("wm to restart", || process.0.try_wait().unwrap());
+    assert_eq!(exited.code(), Some(75));
+    drop(process);
+    let (_process, wm) = start_wm(dir, runtime, host_display, "wm-restore", &[&session[..], &["--restore"]].concat());
+    let tree = wait_for("the apps back", || {
+        let tree = wm.tree();
+        let counts = [1, 2, 3].map(|n| windows(&tree, n).len());
+        (counts == [2, 1, 1] && [1, 2, 3].iter().all(|&n| windows(&tree, n).iter().all(|w| w["configured"] == true))).then_some(tree)
+    });
+    assert_eq!(windows(&tree, 3)[0]["fullscreen"], true);
+    assert_eq!(number(&tree, 0), 1, "the user's seat is where it starts");
+    // Saved again as it was: the same apps, places and directories.
+    wait_for("the same session file", || (wm::session::parse(&fs::read_to_string(&file).ok()?) == saved).then_some(()));
 }
 
 /// Run `command` as seat `s`, its pid written to `dir/<name>.pid`.

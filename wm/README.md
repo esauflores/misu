@@ -61,7 +61,14 @@ Mod+Return a terminal, Mod+f full screen, Mod+Left/Right focus, Mod+Shift+Left/R
 Mod+1…9 workspaces, Mod+Shift+1…9 take the window there, Mod+Tab the next
 seat (nested), Mod+Ctrl+Shift+R reload. Nothing quits
 wm from the keyboard: `wm msg quit` does, and `wm msg restart` quits with
-status 75 for a session script to start wm again. `Mod` is
+status 75 for a session script to start wm again. With `--session FILE`
+wm keeps the apps that have windows listed in FILE (command line, directory,
+seat, screen, workspace number, column); started again with `--restore` too,
+it opens them again in their places (`src/session.rs`). A bar can switch a
+seat off: wm refuses its commands, all but `tree`, until it is switched on
+again. wm takes `pause N` only from the process of the layer surface a
+hand (a pointer device, not the socket) clicked in the last 3 seconds, once
+per click, so no command switches a seat. `Mod` is
 Alt nested (the host keeps Super) and Super on a VT; `--mod` or
 `"modifier"` changes it.
 

@@ -142,6 +142,14 @@ impl State {
         Ok(())
     }
 
+    /// A button pressed or released through the socket, not by a hand: it
+    /// doesn't count for `pause` (see `State::pause_allowed`).
+    fn remote_button(&mut self, seat: usize, button: u32, state: ButtonState) {
+        self.remote_input = true;
+        self.pointer_button(seat, button, state, InputTime::now());
+        self.remote_input = false;
+    }
+
     /// `click`/`double-click`: `count` clicks of `button`, after moving to
     /// `at` if given.
     pub fn send_click(&mut self, seat: usize, button: Button, at: Option<(f64, f64)>, count: u32) {
@@ -149,8 +157,8 @@ impl State {
             self.pointer_moved(seat, (x, y).into(), InputTime::now());
         }
         for _ in 0..count {
-            self.pointer_button(seat, button as u32, ButtonState::Pressed, InputTime::now());
-            self.pointer_button(seat, button as u32, ButtonState::Released, InputTime::now());
+            self.remote_button(seat, button as u32, ButtonState::Pressed);
+            self.remote_button(seat, button as u32, ButtonState::Released);
         }
     }
 
@@ -159,7 +167,7 @@ impl State {
     /// release; then `done` with the outcome. wm goes on meanwhile.
     pub fn send_drag(&mut self, seat: usize, from: (f64, f64), to: (f64, f64), done: impl FnOnce(Result<(), String>) + 'static) {
         self.pointer_moved(seat, from.into(), InputTime::now());
-        self.pointer_button(seat, BTN_LEFT, ButtonState::Pressed, InputTime::now());
+        self.remote_button(seat, BTN_LEFT, ButtonState::Pressed);
         let mut step = 0;
         let mut done = Some(done);
         let timer = Timer::from_duration(DRAG_STEP);
@@ -175,14 +183,14 @@ impl State {
             if step < DRAG_STEPS && !locked {
                 return TimeoutAction::ToDuration(DRAG_STEP);
             }
-            state.pointer_button(seat, BTN_LEFT, ButtonState::Released, InputTime::now());
+            state.remote_button(seat, BTN_LEFT, ButtonState::Released);
             if let Some(done) = done.take() {
                 done(if locked { Err("the session locked mid-drag".into()) } else { Ok(()) });
             }
             TimeoutAction::Drop
         });
         if let Err(err) = inserted {
-            self.pointer_button(seat, BTN_LEFT, ButtonState::Released, InputTime::now());
+            self.remote_button(seat, BTN_LEFT, ButtonState::Released);
             tracing::warn!("drag not done: {err}");
         }
     }

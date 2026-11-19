@@ -34,6 +34,7 @@ mise install                                   # Rust, pinned in mise.toml
   unplugging one (its workspace floats, its viewer moves), taking a
   floating workspace over, plugging it back, a new screen for an unseen
   seat, quitting, that a wm inside another leaves the outer socket alone,
+  no command pausing a seat (only a hand on the bar, checked in the VM), a restart that restores the session's apps,
   and what Status lists per feature. It is skipped without `scroll` and `foot`, leaves
   logs and a screenshot in `target/tmp/e2e/`, and doesn't exercise the DRM
   backend. Don't start wm any other way from an agent: nested, it
@@ -133,11 +134,12 @@ mise install                                   # Rust, pinned in mise.toml
 | `src/protocols/activation.rs` | xdg-activation: per-seat tokens, `State::activate` |
 | `src/protocols/lock.rs` | ext-session-lock: lock surfaces, input and drawing while locked |
 | `src/protocols/xwayland.rs` | xwayland-satellite: display, `DISPLAY`, restarts |
+| `src/session.rs` | `--session`/`--restore`: the apps with windows, kept in a file and started again |
 | `tests/unit.rs`, `tests/e2e.rs` | tests |
 
 ## Status
 
-Tests: 63 unit plus the e2e run; clippy clean.
+Tests: 66 unit plus the e2e run; clippy clean.
 
 wm replaced scroll in six steps, each tested in Misu's KVM VM
 (`/opt/misu/test/vm.sh`, see Misu's `AGENTS.md`) before the next: the

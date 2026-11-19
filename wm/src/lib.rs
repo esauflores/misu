@@ -9,6 +9,7 @@ pub mod ipc;
 pub mod layout;
 pub mod protocols;
 pub mod screens;
+pub mod session;
 pub mod state;
 
 use std::{collections::BTreeMap, path::PathBuf};
@@ -53,6 +54,11 @@ pub struct Flags {
     /// `--config`: must exist. Without it, `$XDG_CONFIG_HOME/wm/config.json`
     /// is read if it is there.
     pub config: Option<PathBuf>,
+    /// `--session FILE`: keep the apps with windows listed there (see
+    /// `session.rs`).
+    pub session: Option<PathBuf>,
+    /// `--restore`: start the apps the session file lists first.
+    pub restore: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -107,6 +113,7 @@ pub enum Command {
 }
 
 pub const USAGE: &str = "usage: wm [--backend winit|drm] [--config FILE] [--mod alt|super] [--seats N] [-c|--command CMD]
+          [--session FILE [--restore]]
        wm msg [seat N] COMMAND…   (see `wm msg help`)
 The config file (JSON, default ~/.config/wm/config.json):
   {\"modifier\": \"super\", \"seats\": 2, \"startup\": [\"waybar\"],
@@ -296,9 +303,14 @@ impl Config {
                     _ => return Err(format!("--seats takes a number from 1\n{USAGE}")),
                 },
                 "-c" | "--command" => flags.command = Some(value()?),
+                "--session" => flags.session = Some(PathBuf::from(value()?)),
+                "--restore" => flags.restore = true,
                 "-h" | "--help" => return Err(USAGE.into()),
                 other => return Err(format!("unknown option {other}\n{USAGE}")),
             }
+        }
+        if flags.restore && flags.session.is_none() {
+            return Err(format!("--restore needs --session FILE\n{USAGE}"));
         }
         Ok(Command::Run(Box::new(Config::load(flags)?)))
     }
