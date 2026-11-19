@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Merge Misu's config and the wallpaper palette without changing the checkout."""
+"""Merge Misu's config, the wallpaper palette and the capture modes
+(misu-bar-mode: an invisible bar, or invisible notifications and volume or
+brightness popups, are left out of screenshots, shares and recordings)
+without changing the checkout."""
 import json
 import os
 from pathlib import Path
@@ -11,6 +14,15 @@ config = json.loads(source.read_text())
 palette = state / 'wm-colors.json'
 if palette.exists():
     config['colors'] = json.loads(palette.read_text())
+def invisible(name):
+    mode = state / name
+    return (mode.read_text().strip() if mode.exists() else 'invisible') != 'visible'
+uncaptured = config.get('uncaptured_layers', [])
+if invisible('bar-mode'):
+    uncaptured += ['misu', 'misu-edge']
+if invisible('notifications-mode'):
+    uncaptured += ['misu-notifications', 'misu-osd']
+config['uncaptured_layers'] = uncaptured
 state.mkdir(parents=True, exist_ok=True)
 with tempfile.NamedTemporaryFile(mode='w', dir=state, delete=False) as output:
     json.dump(config, output, indent=2)

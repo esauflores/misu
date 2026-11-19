@@ -27,6 +27,8 @@ const plugins = {
     "wallpaper": { rail: [], popout: { minWidth: 400, keyboard: "exclusive" } },
     // The wm key bindings, searchable and runnable; Super+K opens it.
     "keys": { rail: [], popout: { minWidth: 380, keyboard: "exclusive" } },
+    // Settings card behind the cog at the rail's end: the capture modes.
+    "settings": { rail: ["settings"], popout: { minWidth: 260 } },
     // Lock, suspend, log out, restart, power off; Super+Esc.
     "session": { rail: [], popout: { minWidth: 260, keyboard: "exclusive" } },
     // What to share on a screen share; no rail button, the portal opens it.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# misu-shot region|output: screenshot with pointers to ~/Pictures/Screenshots and the clipboard.
+# misu-shot region|output: screenshot (output: the screen, without the bar while it is invisible) with pointers to ~/Pictures/Screenshots and the clipboard.
 
 set -euo pipefail
 
@@ -32,6 +32,17 @@ focused_output() {
   wm msg tree | jq -r '.result | . as $tree | .seats[] | select(.id == 0) | .screen as $id | $tree.screens[] | select(.id == $id) | .name'
 }
 
+# The part of the user's seat's screen that windows get (not the bar's), as
+# grim's "x,y wxh". Screens sit left to right in `position` order.
+focused_area() {
+  wm msg tree | jq -r '.result | . as $tree
+    | ($tree.seats[] | select(.id == 0) | .screen) as $id
+    | ($tree.screens | map(select(.connected)) | sort_by(.position)) as $on
+    | ($on[] | select(.id == $id)) as $s
+    | ([$on[] | select(.position < $s.position) | .width] | add // 0) as $left
+    | "\($left + $s.area.x),\($s.area.y) \($s.area.width)x\($s.area.height)"'
+}
+
 new_file
 case ${1:-region} in
   region)
@@ -39,7 +50,12 @@ case ${1:-region} in
     grim -c -g "$geom" "$file"
     ;;
   output)
-    grim -c -o "$(focused_output)" "$file"
+    # the bar invisible (misu-bar-mode): just the windows' part, else all of it
+    if [[ $(misu-bar-mode status) == invisible ]]; then
+      grim -c -g "$(focused_area)" "$file"
+    else
+      grim -c -o "$(focused_output)" "$file"
+    fi
     ;;
   *)
     usage

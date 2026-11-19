@@ -19,7 +19,7 @@ Singleton {
         reveal: true,
         top: ["quick-settings", "workspaces"],
         center: ["clock", "ai-usage", "mpris"],
-        bottom: ["tray", "notifications", "audio-output", "bluetooth", "network", "battery"]
+        bottom: ["tray", "notifications", "audio-output", "bluetooth", "network", "battery", "settings"]
     })
 
     property var user: ({})

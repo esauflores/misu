@@ -21,7 +21,18 @@ with tempfile.TemporaryDirectory() as directory:
         result = subprocess.run([BIN / 'misu-wm-config'], env=env, text=True,
                                 capture_output=True, check=True)
         return json.loads(Path(result.stdout.strip()).read_text())
-    assert generate() == json.loads(source)
+    # with no modes saved, the bar and the notification popups are invisible:
+    # left out of captures
+    hidden = ['misu', 'misu-edge', 'misu-notifications', 'misu-osd']
+    expected = json.loads(source) | {'uncaptured_layers': hidden}
+    assert generate() == expected
+    state.mkdir(parents=True, exist_ok=True)
+    for name in ('bar-mode', 'notifications-mode'):
+        (state / name).write_text('visible\n')
+    assert generate()['uncaptured_layers'] == json.loads(source).get('uncaptured_layers', [])
+    for name in ('bar-mode', 'notifications-mode'):
+        (state / name).unlink()
+    assert generate() == expected
     colors = {'seats': ['#ff0000', '#0000ff'], 'inactive': '#101010'}
     (state / 'wm-colors.json').write_text(json.dumps(colors))
     first = generate()
@@ -61,6 +72,8 @@ with tempfile.TemporaryDirectory() as directory:
         tool.write_text(script)
         tool.chmod(0o755)
     capture = temp / 'grim-args'
+    # bar visible: PrtSc takes the whole screen (invisible crops to the windows)
+    (state / 'bar-mode').write_text('visible\n')
     subprocess.run([BIN / 'misu-shot', 'output'], check=True,
                    env=env | {'HOME': str(temp), 'CAPTURE': str(capture)})
     assert capture.read_text().splitlines()[:3] == ['-c', '-o', 'Virtual-1']

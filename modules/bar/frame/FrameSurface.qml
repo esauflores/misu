@@ -20,6 +20,7 @@ import "../plugins/launcher" as PluginLauncher
 import "../plugins/clipboard" as PluginClipboard
 import "../plugins/wallpaper" as PluginWallpaper
 import "../plugins/keys" as PluginKeys
+import "../plugins/settings" as PluginSettings
 import "../plugins/session" as PluginSession
 import "../plugins/share" as PluginShare
 

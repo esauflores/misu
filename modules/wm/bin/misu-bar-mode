@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# misu-bar-mode [notifications] [visible|invisible|toggle|status]: whether the
+# bar, or with `notifications` the notification and volume/brightness popups,
+# show in screenshots, screen shares and recordings. Invisible (the default)
+# leaves them out, and with the bar invisible PrtSc and recordings take only
+# the windows' part of the screen; on screen they show either way. Kept in
+# $XDG_STATE_HOME/rice/bar-mode and notifications-mode; misu-wm-config turns
+# them into wm's uncaptured_layers. The settings card (the rail's cog) and
+# Super+Shift+H (the bar) call it.
+
+set -euo pipefail
+
+what=bar
+if [[ ${1:-} == notifications ]]; then what=notifications; shift; fi
+
+file=${XDG_STATE_HOME:-$HOME/.local/state}/rice/$what-mode
+current=$(cat "$file" 2>/dev/null || echo invisible)
+[[ $current == visible ]] || current=invisible
+
+case ${1:-status} in
+  status) echo "$current"; exit 0 ;;
+  toggle) [[ $current == visible ]] && mode=invisible || mode=visible ;;
+  visible | invisible) mode=$1 ;;
+  *) echo "usage: misu-bar-mode [notifications] [visible|invisible|toggle|status]" >&2; exit 2 ;;
+esac
+
+mkdir -p "${file%/*}"
+echo "$mode" >"$file.tmp" && mv "$file.tmp" "$file"
+"$(dirname -- "$(realpath -- "$0")")/misu-wm-config" >/dev/null
+[[ -z ${WM_SOCK:-} ]] || wm msg reload >/dev/null
+if [[ $what == notifications ]]; then
+  [[ $mode == invisible ]] && line="Left out of" || line="Shown in"
+  notify-send -a Bar "Notifications $mode" "$line screenshots, shares and recordings"
+elif [[ $mode == invisible ]]; then
+  notify-send -a Bar "Bar invisible" "Left out of screenshots, shares and recordings"
+else
+  notify-send -a Bar "Bar visible" "Shown in screenshots, shares and recordings"
+fi
