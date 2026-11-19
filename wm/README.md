@@ -92,6 +92,10 @@ monitors by connector (`eDP-1`) or identity, each with an optional `mode`
 (`"1366x768@60"`) and `off`; they go left to right in the list's order. A
 laptop's panel turns off while its lid is closed. See `src/screens.rs`.
 
+Set `"ai_workspace": true` with at least two seats to reserve workspace 0
+for seat 1. Run `wm msg workspace 0` or bind that command to show it. For a
+change to this setting, restart wm.
+
 A session locker (swaylock, hyprlock: `ext-session-lock`) locks every seat,
 an agent's too: screens show only the locker, every keyboard goes to it,
 `wm msg` refuses all but `tree`, `help`, `subscribe` and `reload`, and

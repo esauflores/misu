@@ -210,6 +210,9 @@ impl State {
             .find(|w| window_id(w) == id)
             .cloned()
             .ok_or(format!("no window {id}"))?;
+        if self.workspace_of(&window).is_some_and(|ws| !self.can_visit(seat, ws)) {
+            return Err("seat 1 is assigned to workspace 0".into());
+        }
         self.activate(seat, &window);
         Ok(())
     }

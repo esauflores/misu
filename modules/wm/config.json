@@ -43,6 +43,7 @@
     "Mod+7": "workspace 7",
     "Mod+8": "workspace 8",
     "Mod+9": "workspace 9",
+    "Mod+0": "workspace 0",
     "Mod+Shift+1": "move-to-workspace 1 follow",
     "Mod+Shift+2": "move-to-workspace 2 follow",
     "Mod+Shift+3": "move-to-workspace 3 follow",
@@ -80,6 +81,7 @@
   },
   "modifier": "super",
   "seats": 2,
+  "ai_workspace": true,
   "startup": [
     "dbus-update-activation-environment --systemd WM_SOCK WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE",
     "misu-wall restore",

@@ -28,24 +28,24 @@ with tempfile.TemporaryDirectory() as directory:
     assert first['colors'] == colors
     assert generate() == first
     assert config.read_text() == source
-    # IPC arguments and spaces must survive the wrappers intact. Seat 0 must
-    # be rejected, even if an agent accidentally selects it in the environment.
+    # IPC arguments and spaces must survive the wrappers intact. A stale
+    # seat override must leave the agent on seat 1.
     fake = temp / 'bin'
     fake.mkdir()
     wm = fake / 'wm'
     wm.write_text('#!/usr/bin/env python3\nimport json, sys\nprint(json.dumps(sys.argv[1:]))\n')
     wm.chmod(0o755)
-    env |= {'PATH': str(fake) + ':' + str(BIN) + ':' + env['PATH'], 'MISU_AGENT_SEAT': '1'}
+    env |= {'PATH': str(fake) + ':' + str(BIN) + ':' + env['PATH'], 'MISU_AGENT_SEAT': '0'}
     cases = [(['misu-ai-app', 'open', 'foot', '-e', 'btop'], ['spawn', 'foot', '-e', 'btop']),
              (['misu-ai-pointer', 'type', 'a $value with spaces'], ['type', 'a $value with spaces']),
              (['misu-ai-pointer', 'move', '10', '20'], ['pointer', '10', '20']),
              (['misu-ai-app', 'focus', '42'], ['focus-window', '42']),
              (['misu-ai-shot', '/tmp/test.png'], ['screenshot', '/tmp/test.png']),
-             (['misu-ai-workspace', '9'], ['workspace', '9'])]
+             (['misu-ai-workspace'], ['workspace', '0'])]
     for args, expected in cases:
         result = subprocess.run(args, env=env, text=True, capture_output=True, check=True)
         assert json.loads(result.stdout) == ['msg', 'seat', '1'] + expected
-    refused = subprocess.run(['misu-agent-seat', 'close'], env=env | {'MISU_AGENT_SEAT': '0'}, capture_output=True)
+    refused = subprocess.run(['misu-ai-workspace', '9'], env=env, capture_output=True)
     assert refused.returncode != 0
     # Screenshots must use the user's screen even while another seat is active.
     tree = {'ok': True, 'result': {'seats': [

@@ -45,6 +45,7 @@ impl State {
     /// `seat` goes to `window` (its workspace, scrolled to it) and focuses it.
     pub fn activate(&mut self, seat: usize, window: &Window) {
         let Some(ws) = self.workspace_of(window) else { return };
+        if !self.can_visit(seat, ws) { return; }
         if self.seats[seat].workspace != ws {
             let shown = self.screen_of(ws).is_some_and(|s| self.connected.contains(&s));
             if shown {

@@ -11,11 +11,14 @@ Singleton {
 
     function focusWorkspace(name) {
         const n = Number(name);
-        if (Number.isInteger(n) && n >= 1 && n <= 9)
+        if (Number.isInteger(n) && n >= 0 && n <= 9)
             root.wmMsg(["workspace", String(n)]);
     }
     function cycleWorkspace(dir) {
-        root.focusWorkspace((root.wmMe ? root.wmMe.number || 1 : 1) + (dir > 0 ? 1 : -1));
+        const current = root.wmMe?.number ?? 1;
+        // Workspace 0 has its own shortcut and dot.
+        const next = current === 0 ? 1 : current + (dir > 0 ? 1 : -1);
+        if (next >= 1) root.focusWorkspace(next);
     }
     // wm: what `wm msg subscribe` says, by id. Each event carries the whole
     // seat or screen; "gone" only its id.
@@ -45,20 +48,24 @@ Singleton {
         const screen = root.wmMe ? root.wmScreens[root.wmMe.screen] : null;
         return screen ? screen.name : "";
     }
-    // The connected screens' workspaces, numbered from 1 on each. wm keeps
-    // nine per screen; `occupied` says which hold windows.
+    // The connected screens' numbered workspaces and the dedicated AI workspace.
     readonly property var workspaces: {
         const busy = {};
         for (const w of Object.values(root.wmWindows)) busy[w.workspace] = true;
-        const screens = Object.values(root.wmScreens).filter(s => s.connected);
+        const screens = Object.values(root.wmScreens);
         screens.sort((a, b) => a.position - b.position);
         const me = root.wmMe;
+        const entry = (screen, id, number) => ({
+            name: String(number), number, occupied: busy[id] === true,
+            active: screen.connected && screen.active === id, focused: me !== null && me.workspace === id
+        });
         const out = [];
-        for (const screen of screens)
-            screen.workspaces.forEach((id, i) => out.push({
-                name: String(i + 1), number: i + 1, occupied: busy[id] === true,
-                active: screen.active === id, focused: me !== null && me.workspace === id
-            }));
+        for (const screen of screens) {
+            if (screen.connected)
+                screen.workspaces.forEach((id, i) => out.push(entry(screen, id, i + 1)));
+            if (screen.ai_workspace != null)
+                out.push(entry(screen, screen.ai_workspace, 0));
+        }
         return out;
     }
 

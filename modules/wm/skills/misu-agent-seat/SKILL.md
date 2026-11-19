@@ -5,22 +5,12 @@ description: Drive GUI apps on Misu through an independent wm seat, with its own
 
 # An independent seat
 
-You are seat 1 (`MISU_AGENT_SEAT=1`) unless the user or whoever started you
-says you have another seat; then set `MISU_AGENT_SEAT` to that number. Seats
-count from 0 and seat 0 belongs to the user (the user's "first seat" is seat 0,
-yours is seat 1). Check `wm msg tree` before acting. Coordinate seat allocation with other agents;
-use only your assigned seat. For more concurrent seats, increase `seats` in
-`~/.config/wm/config.json` and restart the session. Do not change the user's
-seat or run `next-seat`. No headless output, uinput, or pointer daemon is needed.
-
-Choose a workspace for your work before opening apps: if the user names one,
-use it and keep using it for the rest of the task, every app included.
-Otherwise pick the lowest-numbered workspace that `wm msg tree` shows empty and
-no other seat is on (close to the user's, not far away like 9), then stay on
-it. Apps open on your seat's current workspace:
+Use seat 1 and its dedicated AI workspace for every GUI app you open. The
+user can open this workspace with Super+0 or its dot in the bar. Check
+`wm msg tree` before acting and use the commands below for input and app
+launches.
 
 ```sh
-misu-ai-workspace 2
 misu-ai-app open foot
 misu-ai-app open nautilus
 misu-ai-app list

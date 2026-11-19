@@ -59,7 +59,7 @@ another agent's never. --as=NAME on every command keeps a set of tabs of your
 own when other agents may use this Brave at the same time. Numbers come from the latest snapshot (a page load's
 counts); take a new one when an action says controls changed.`;
 
-const seat = process.env.MISU_AGENT_SEAT ?? '1';
+const seat = '1';
 const profile = `${process.env.XDG_CACHE_HOME || process.env.HOME + '/.cache'}/misu-agent-brave-${seat}`;
 // --as=NAME (or MISU_BROWSER_STATE) names a separate set of tabs (own and
 // current), so agents working in the same Brave at once don't take each
@@ -1231,7 +1231,6 @@ function flag(args, name) {
 }
 
 async function main() {
-  if (!/^[1-9][0-9]*$/.test(seat)) fail('MISU_AGENT_SEAT must be a seat above 0', 2);
   const args = process.argv.slice(2);
   if (args[0] === '--guard') return guard();
   let tabId = option(args, 'tab');

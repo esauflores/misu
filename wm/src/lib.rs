@@ -63,6 +63,8 @@ pub struct Config {
     pub modifier: Modifier,
     /// How many seats to start with.
     pub seats: usize,
+    /// Reserve workspace 0 for the agent on seat 1.
+    pub ai_workspace: bool,
     /// Run at startup (`-c`).
     pub command: Option<String>,
     /// Run at startup, from the config file's `startup`.
@@ -157,7 +159,7 @@ impl Config {
             }
             None => Map::new(),
         };
-        if let Some(key) = file.keys().find(|k| !["modifier", "seats", "startup", "devices", "bindings", "colors", "xwayland", "input", "screens", "locked_bindings"].contains(&k.as_str())) {
+        if let Some(key) = file.keys().find(|k| !["modifier", "seats", "ai_workspace", "startup", "devices", "bindings", "colors", "xwayland", "input", "screens", "locked_bindings"].contains(&k.as_str())) {
             return Err(format!("unknown config key {key:?}"));
         }
 
@@ -174,6 +176,14 @@ impl Config {
             (None, Some(n)) => n.as_u64().filter(|&n| n >= 1).ok_or("seats must be a number from 1")? as usize,
             (None, None) => 2,
         };
+        let ai_workspace = match file.get("ai_workspace") {
+            None => false,
+            Some(Value::Bool(enabled)) => *enabled,
+            Some(_) => return Err("ai_workspace must be a boolean".into()),
+        };
+        if ai_workspace && seats < 2 {
+            return Err("ai_workspace needs at least two seats".into());
+        }
         let startup = match file.get("startup") {
             None => Vec::new(),
             Some(Value::Array(list)) => list
@@ -251,7 +261,7 @@ impl Config {
             Some(value) => screens::parse(value)?,
         };
 
-        Ok(Config { backend, modifier, seats, command: flags.command.clone(), startup, devices, bindings, colors, xwayland, input, locked_bindings, screens, path, flags })
+        Ok(Config { backend, modifier, seats, ai_workspace, command: flags.command.clone(), startup, devices, bindings, colors, xwayland, input, locked_bindings, screens, path, flags })
     }
 
     pub fn from_args(args: impl IntoIterator<Item = String>) -> Result<Command, String> {

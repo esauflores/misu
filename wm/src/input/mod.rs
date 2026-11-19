@@ -42,6 +42,7 @@ pub enum Action {
     FocusPrevious,
     Move(Direction),
     Workspace(usize),
+    AiWorkspace,
     /// And, with `true`, go there with it.
     MoveToWorkspace(usize, bool),
     /// On, off, or toggle (None), for the seat.
@@ -323,6 +324,11 @@ impl State {
             Action::FocusPrevious => self.focus_previous(seat),
             Action::Move(dir) => self.move_dir(seat, dir),
             Action::Workspace(index) => self.switch_workspace(seat, index),
+            Action::AiWorkspace => {
+                if let Err(err) = self.show_ai_workspace(seat) {
+                    tracing::warn!("could not show workspace 0: {err}");
+                }
+            }
             Action::MoveToWorkspace(index, follow) => self.move_to_workspace(seat, index, follow),
             Action::Animations(on) => self.set_animations(seat, on),
             Action::Fullscreen(on) => {

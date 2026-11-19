@@ -49,15 +49,15 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   until wm supports gamma control. Unsupported layout bindings are omitted.
   fuzzel, the session entry and `misu-*` commands live here too.
   Seats are independent users, with their own pointer, keyboard focus,
-  workspace, view and animations. Seat 0 is the user; agent commands default
-  to seat 1 (`MISU_AGENT_SEAT`). An app the user launched sees only seat 0's `wl_seat`;
+  workspace, view and animations. Seat 0 is the user; seat 1 stays on the
+  dedicated AI workspace, which the user can open with Super+0 or its bar dot. An app the user launched sees only seat 0's `wl_seat`;
   one an agent seat launched sees that seat's and seat 0's, so the user can
   work in an agent's apps (QGIS, any Qt or GTK 4 app) but agents never in the
   user's (apps no seat launched see all). One-seat apps an agent launched
   follow the user if they keep the first seat (Brave, Electron) and
   the agent if they keep the last (Zed). xdg-foreign puts a
   portal's dialog over the window that asked for it. `misu-ai-app open <command>`, `misu-ai-shot`,
-  `misu-ai-pointer` and `misu-ai-workspace <1-9>` wrap
+  `misu-ai-pointer` and `misu-ai-workspace` wrap
   `wm msg seat N`; `misu-ai-browser` runs a seat's own Brave profile, driven over
   DevTools.
   `skills/misu-agent-seat` teaches GUI agents to use them; it is linked into

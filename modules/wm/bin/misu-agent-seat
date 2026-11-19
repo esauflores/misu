@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# misu-agent-seat COMMAND…: drive a seat other than the user's seat 0.
+# misu-agent-seat COMMAND…: drive the agent's seat.
 set -euo pipefail
-seat=${MISU_AGENT_SEAT:-1}
-[[ $seat =~ ^[1-9][0-9]*$ ]] || { echo 'MISU_AGENT_SEAT must be a seat above 0' >&2; exit 2; }
-exec wm msg seat "$seat" "$@"
+exec wm msg seat 1 "$@"

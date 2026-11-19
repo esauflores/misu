@@ -98,6 +98,7 @@ pub struct State {
     /// Toplevels with no buffer yet (or unmapped by a null one): not in any
     /// workspace until they show something.
     pub unmapped: Vec<Window>,
+    pub ai_workspace: Option<WorkspaceId>,
     next_workspace: u64,
     next_screen: u32,
     /// The plugged-in screens, left to right. Screens not here float.
@@ -176,6 +177,7 @@ impl State {
             screens: HashMap::new(),
             workspaces: HashMap::new(),
             unmapped: Vec::new(),
+            ai_workspace: None,
             next_workspace: 1,
             next_screen: 1,
             connected: Vec::new(),
@@ -212,8 +214,11 @@ impl State {
         };
         // Each seat starts on a workspace of its own, which the first screen
         // to appear takes.
-        for _ in 0..state.config.seats.max(1) {
+        for seat in 0..state.config.seats.max(1) {
             let ws = state.new_workspace(None);
+            if seat == 1 && state.config.ai_workspace {
+                state.ai_workspace = Some(ws);
+            }
             state.seats.add(&dh, ws, &state.config.input.keyboard);
         }
         state
@@ -284,7 +289,8 @@ impl State {
         if workspaces.is_empty() {
             let shown: Vec<WorkspaceId> = self.shown().map(|(_, w, _)| w).collect();
             let unseen = self.seats.list.iter().map(|s| s.workspace).find(|w| {
-                !shown.contains(w) && self.screen_of(*w).is_some_and(|s| self.connected.contains(&s))
+                Some(*w) != self.ai_workspace && !shown.contains(w)
+                    && self.screen_of(*w).is_some_and(|s| self.connected.contains(&s))
             });
             let ws = match unseen {
                 Some(ws) => {
@@ -412,11 +418,28 @@ impl State {
     /// The `index`th workspace (from 0) of `seat`'s screen, made if missing.
     pub fn nth_workspace(&mut self, seat: usize, index: usize) -> Option<WorkspaceId> {
         let screen = self.screen_for(seat)?;
-        while self.screens[&screen].workspaces.len() <= index {
+        let mut count = 0;
+        for ws in self.numbered_workspaces(screen) {
+            if count == index {
+                return Some(ws);
+            }
+            count += 1;
+        }
+        let mut target = None;
+        for _ in count..=index {
             let ws = self.new_workspace(Some(screen));
             self.screens.get_mut(&screen).unwrap().workspaces.push(ws);
+            target = Some(ws);
         }
-        Some(self.screens[&screen].workspaces[index])
+        target
+    }
+
+    pub(crate) fn numbered_workspaces(&self, screen: ScreenId) -> impl Iterator<Item = WorkspaceId> + '_ {
+        self.screens[&screen].workspaces.iter().copied().filter(|&ws| Some(ws) != self.ai_workspace)
+    }
+
+    pub(crate) fn can_visit(&self, seat: usize, ws: WorkspaceId) -> bool {
+        seat != 1 || self.ai_workspace.is_none_or(|ai| ai == ws)
     }
 
     /// Take `ws` off its screen, leaving a fresh one there if it was the last.
@@ -460,7 +483,13 @@ impl State {
         let screen = self.screens.get_mut(&id)?;
         if screen.shown != Some(ws) {
             let from = screen.shown.replace(ws);
-            let index = |w: WorkspaceId| screen.workspaces.iter().position(|&x| x == w);
+            let index = |w: WorkspaceId| {
+                if Some(w) == self.ai_workspace {
+                    Some(screen.workspaces.len())
+                } else {
+                    screen.workspaces.iter().position(|&x| x == w)
+                }
+            };
             screen.slide = from.filter(|_| animate).and_then(|from| {
                 let down = index(ws)? > index(from)?;
                 let mut anim = Anim::new(if down { height } else { -height });
@@ -849,6 +878,9 @@ impl State {
 
     /// Send `seat` to the `index`th workspace (from 0) of its screen.
     pub fn switch_workspace(&mut self, seat: usize, index: usize) {
+        if seat == 1 && self.ai_workspace.is_some() {
+            return;
+        }
         if let Some(target) = self.nth_workspace(seat, index)
             && target != self.seats[seat].workspace
         {
@@ -856,9 +888,20 @@ impl State {
         }
     }
 
+    pub(crate) fn show_ai_workspace(&mut self, seat: usize) -> Result<(), String> {
+        let ws = self.ai_workspace.ok_or("workspace 0 is disabled")?;
+        if self.seats[seat].workspace == ws {
+            return Ok(());
+        }
+        self.take_workspace(seat, ws)
+    }
+
     /// Put `seat` on `target`. A screen it looks at shows it there; leaving
     /// for another screen, it looks at that one if nobody does.
     pub(crate) fn go_to(&mut self, seat: usize, target: WorkspaceId) {
+        if !self.can_visit(seat, target) {
+            return;
+        }
         if let Some(window) = self.seats[seat].focus.clone()
             && let Some(from) = self.workspace_of(&window)
         {
@@ -880,7 +923,15 @@ impl State {
         if !self.workspaces.contains_key(&ws) {
             return Err(format!("no workspace {}", ws.0));
         }
+        if !self.can_visit(seat, ws) {
+            return Err("seat 1 is assigned to workspace 0".into());
+        }
         let to = self.screen_for(seat).ok_or("no screen to take it to")?;
+        let to = if Some(ws) == self.ai_workspace && !self.connected.contains(&to) {
+            self.connected.first().copied().ok_or("no connected screen for workspace 0")?
+        } else {
+            to
+        };
         if self.screen_of(ws) != Some(to) {
             self.detach_workspace(ws);
             self.screens.get_mut(&to).unwrap().workspaces.push(ws);
@@ -894,6 +945,9 @@ impl State {
     /// Send `seat`'s focused window to the `index`th workspace of its
     /// screen; with `follow`, the seat goes too, still focused on it.
     pub fn move_to_workspace(&mut self, seat: usize, index: usize, follow: bool) {
+        if seat == 1 && self.ai_workspace.is_some() {
+            return;
+        }
         let Some(window) = self.seats[seat].focus.clone() else { return };
         let Some(from) = self.workspace_of(&window) else { return };
         let Some(target) = self.nth_workspace(seat, index) else { return };
@@ -917,7 +971,8 @@ impl State {
         match crate::Config::load(self.config.flags.clone()) {
             Ok(new) => {
                 let seats = self.config.seats;
-                self.config = crate::Config { seats, backend: self.config.backend, ..new };
+                let ai_workspace = self.config.ai_workspace;
+                self.config = crate::Config { seats, ai_workspace, backend: self.config.backend, ..new };
                 tracing::info!("config reloaded: {} bindings", self.config.bindings.len());
                 // Keyboards now; libinput devices with the backend's next turn.
                 let keyboard = self.config.input.keyboard.clone();
@@ -1220,11 +1275,6 @@ impl Screen {
         let mut space = Space::default();
         space.map_output(&output, (0, 0));
         Self { id, identity, output, workspaces, viewer: None, space, shown: None, slide: None }
-    }
-
-    /// The 1-based number of `ws` here.
-    pub fn number_of(&self, ws: WorkspaceId) -> Option<usize> {
-        self.workspaces.iter().position(|&w| w == ws).map(|i| i + 1)
     }
 
     /// The monitor came back as `output`: the screen shows on it from now on.

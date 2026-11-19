@@ -72,7 +72,7 @@ pub const HELP: &str = "[seat N] COMMAND, where COMMAND is one of:
   focus first|last          focus the first or last column
   focus previous            back to the window focused before (any workspace)
   move left|right           move the focused column
-  workspace N               go to workspace N (1-9)
+  workspace N               go to workspace N (1-9, or 0 for the AI workspace)
   move-to-workspace N [follow]
                             send the focused window there (and go with it)
   animations on|off|toggle  for the seat (they show while it's on screen)
@@ -178,6 +178,7 @@ pub fn parse(line: &str) -> Result<Request, String> {
             _ => Action::Focus(direction(args).map_err(|_| "focus takes left, right, first, last or previous".to_string())?),
         }),
         "move" => Command::Action(Action::Move(direction(args)?)),
+        "workspace" if args == ["0"] => Command::Action(Action::AiWorkspace),
         "workspace" => Command::Action(Action::Workspace(workspace(args)?)),
         "move-to-workspace" => Command::Action(match args {
             [n, "follow"] => Action::MoveToWorkspace(workspace(&[n])?, true),
@@ -413,6 +414,7 @@ impl State {
             Command::Subscribe | Command::Screenshot(_) | Command::Drag(..) => {
                 return Err("this command takes a connection of its own".into());
             }
+            Command::Action(Action::AiWorkspace) => self.show_ai_workspace(seat)?,
             Command::Action(action) => self.run(seat, action),
             Command::Pointer(x, y) => self.pointer_moved(seat, (x, y).into(), InputTime::now()),
             Command::TakeWorkspace(id) => self.take_workspace(seat, WorkspaceId(id))?,
@@ -437,9 +439,12 @@ impl State {
         Ok(Value::Null)
     }
 
-    /// A workspace's number on its screen, from 1.
+    /// A workspace's number on its screen, with 0 reserved for the agent.
     fn number(&self, ws: WorkspaceId) -> Option<usize> {
-        self.screen_of(ws).and_then(|s| self.screens[&s].number_of(ws))
+        if Some(ws) == self.ai_workspace {
+            return Some(0);
+        }
+        self.screen_of(ws).and_then(|s| self.numbered_workspaces(s).position(|w| w == ws)).map(|i| i + 1)
     }
 
     // What subscribers hear of a seat, a screen and a window: nothing that
@@ -461,7 +466,8 @@ impl State {
             "id": s.id.0, "name": s.output.name(), "identity": s.identity,
             "connected": position.is_some(), "position": position,
             "seat": s.viewer, "active": self.shows(s.id).0,
-            "workspaces": s.workspaces.iter().map(|w| w.0).collect::<Vec<_>>(),
+            "workspaces": self.numbered_workspaces(s.id).map(|w| w.0).collect::<Vec<_>>(),
+            "ai_workspace": self.ai_workspace.filter(|w| s.workspaces.contains(w)).map(|w| w.0),
         })
     }
 

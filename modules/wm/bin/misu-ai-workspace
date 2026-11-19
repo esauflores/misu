@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
-# misu-ai-workspace [N]: select a workspace for the agent seat.
+# misu-ai-workspace [0]: select the dedicated AI workspace.
 set -euo pipefail
-exec misu-agent-seat workspace "${1:-1}"
+if (( $# > 1 )) || [[ ${1:-0} != 0 ]]; then
+    echo 'usage: misu-ai-workspace [0]' >&2
+    exit 2
+fi
+exec misu-agent-seat workspace 0

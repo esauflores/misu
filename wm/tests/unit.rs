@@ -584,6 +584,7 @@ mod ipc {
         assert_eq!(ok("focus left").command, Command::Action(Action::Focus(Direction::Left)));
         assert_eq!(ok("move right").command, Command::Action(Action::Move(Direction::Right)));
         assert_eq!(ok("workspace 1").command, Command::Action(Action::Workspace(0)));
+        assert_eq!(ok("workspace 0").command, Command::Action(Action::AiWorkspace));
         assert_eq!(ok("move-to-workspace 9").command, Command::Action(Action::MoveToWorkspace(8, false)));
         assert_eq!(ok("move-to-workspace 2 follow").command, Command::Action(Action::MoveToWorkspace(1, true)));
         assert_eq!(ok("focus first").command, Command::Action(Action::FocusEnd(false)));
@@ -626,7 +627,7 @@ mod ipc {
     #[test]
     fn errors() {
         for line in [
-            "", "seat", "seat x tree", "seat 1", "fly", "focus up", "focus", "workspace 0", "workspace 10",
+            "", "seat", "seat x tree", "seat 1", "fly", "focus up", "focus", "move-to-workspace 0", "workspace 10",
             "workspace x", "animations maybe", "pointer 1", "click 1", "spawn", "tree now",
             "take-workspace", "take-workspace x", "screen-new 1", "screen-remove", "screen-add x",
             "click up", "click left 1", "drag 1 2 3", "scroll 1", "scroll a b", "key", "key a b",
@@ -990,6 +991,40 @@ mod input {
         state.config.screens.swap(0, 1);
         state.order_screens();
         assert_eq!(state.connected, vec![panel, tv, other]);
+    }
+
+    #[test]
+    fn dedicated_ai_workspace_is_shared_without_moving_the_agent() {
+        use smithay::reexports::{calloop::EventLoop, wayland_server::Display};
+        use wm::{Config, input::Action, state::{State, new_output}};
+        if !isolated("input::dedicated_ai_workspace_is_shared_without_moving_the_agent") {
+            return;
+        }
+        let mut event_loop = EventLoop::try_new().unwrap();
+        let config = Config { ai_workspace: true, ..Default::default() };
+        let mut state = State::new(&mut event_loop, Display::new().unwrap(), config);
+        let screen = state.add_screen(new_output("first", "virtual", "1", (800, 600).into()));
+        let first = state.seats[0].workspace;
+        let ai = state.seats[1].workspace;
+        let regular = state.nth_workspace(0, 8).unwrap();
+        assert_ne!(regular, ai);
+        assert_eq!(state.tree()["screens"][0]["workspaces"].as_array().unwrap().len(), 9);
+        assert_eq!(state.tree()["screens"][0]["ai_workspace"], ai.0);
+
+        state.run(1, Action::Workspace(8));
+        assert_eq!(state.seats[1].workspace, ai);
+        assert!(state.take_workspace(1, first).is_err());
+        state.run(0, Action::AiWorkspace);
+        assert_eq!(state.shows(screen), ai);
+        assert_eq!(state.screens[&screen].viewer, Some(0));
+
+        let other = state.add_screen(new_output("second", "virtual", "2", (800, 600).into()));
+        state.disconnect(screen);
+        state.run(0, Action::AiWorkspace);
+        assert_eq!(state.shows(other), ai);
+        state.run(0, Action::Workspace(0));
+        assert_ne!(state.shows(other), ai);
+        assert_eq!(state.seats[1].workspace, ai);
     }
 
     /// Run `test` again in a child with its own socket directory, so a
