@@ -21,15 +21,17 @@ Item {
         edge: root.edge
         scale: root.scale
         interactive: false
+        // Larger than the other rail icons, so the drawn mark's detail shows.
+        iconSize: 24
 
-        // Sized off the button's glyph box, so the mark tracks every other
-        // rail icon instead of shrinking with a thin bar on its own.
+        // Sized off the button's glyph box, so the mark tracks the rail's scale
+        // instead of shrinking with a thin bar on its own.
         Item {
             width: btn.glyphPx
             height: btn.glyphPx
             BrandMark {
                 anchors.centerIn: parent
-                size: btn.glyphPx * (15 / Theme.iconSm)
+                size: btn.glyphPx
                 color: Theme.surfaceText
             }
         }

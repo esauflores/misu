@@ -111,8 +111,9 @@ Singleton {
     readonly property real h5: 12     // row text, labels
     readonly property real h6: 10.5   // small, dim, meta
 
-    // The brand seal drawn by BrandMark: text, or an image path when set.
+    // The brand seal drawn by BrandMark: a black hole or Saturn ("blackhole", "saturn", "bold" or "line"),
+    // or text or an image path when set.
     readonly property string mark: Config.markText
     readonly property string markSource: Config.markImage
-    readonly property bool markTint: true
+    readonly property string markStyle: Config.markStyle
 }

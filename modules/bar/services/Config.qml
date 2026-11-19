@@ -54,8 +54,9 @@ Singleton {
     readonly property real frameThickness: root.pick("frameThickness", 2)
     readonly property real frameCorner: root.pick("frameCorner", 8)
     readonly property real frameOpacity: root.pick("frameOpacity", 1)
-    readonly property string markText: root.pick("markText", "力")
+    readonly property string markText: root.pick("markText", "")
     readonly property string markImage: root.pick("markImage", "")
+    readonly property string markStyle: root.pick("markStyle", "blackhole")
     readonly property bool clock24h: root.pick("clock24h", true)
     readonly property bool reduceMotion: root.pick("reduceMotion", false)
     // Tallest a rail card grows, as a fraction of the screen; past it the card scrolls.

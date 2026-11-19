@@ -12,7 +12,7 @@ qs -c misu          # or: quickshell -p path/to/misu
 ```
 shell.qml              entry: a Frame per screen, notification and OSD popups, IPC handlers
 MaterialIcon.qml       the only icon primitive (Material Symbols)
-BrandMark.qml          the 力 seal (config.json markText / markImage)
+BrandMark.qml          the black hole seal (config.json markStyle / markText / markImage)
 frame/                 one monitor's bar
   Frame.qml            exclusive zone (FrameEdge) + overlay (chrome, rail, cards)
   FrameEdge.qml        reserves the rail's width so tiled windows stay clear
@@ -79,7 +79,8 @@ Optional `~/.config/misu/config.json` (live-reloaded). Every key has a default:
 | `fontScale` | `1.0` | clamped 0.7–1.6; multiplied by Theme.cardScale (1.0) |
 | `fontFamily` | `"Space Grotesk"` | |
 | `frameThickness` / `frameCorner` / `frameOpacity` | `2` / `8` / `1` | |
-| `markText` / `markImage` | `"力"` / `""` | rail brand mark |
+| `markStyle` | `"blackhole"` | the brand mark: `"blackhole"` (an event horizon with a tilted ring in front), `"saturn"` (the planet and its ring), `"bold"` (a tall italic Z with Saturn on its diagonal) or `"line"` (a thin Z whose diagonal is Saturn) |
+| `markText` / `markImage` | `""` / `""` | a glyph or an image path in place of the drawn mark |
 | `clock24h` | `true` | |
 | `reduceMotion` | `false` | |
 | `cardMaxHeight` | `0.7` | tallest a card grows, as a fraction of the screen (0.3–0.95); taller content scrolls |

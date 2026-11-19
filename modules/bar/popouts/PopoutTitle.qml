@@ -4,7 +4,7 @@ import QtQuick
 import qs.services
 import ".."
 
-// A card's head label led by the 力 seal: the plugin cards' shared title,
+// A card's head label led by the brand seal: the plugin cards' shared title,
 // uppercase in the seal's bright accent, the same on every card.
 Row {
     id: title
@@ -17,7 +17,8 @@ Row {
 
     BrandMark {
         anchors.verticalCenter: parent.verticalCenter
-        size: 12.5 * title.s
+        size: 22 * title.s
+        lineWidth: 1.5                                // lighter than the rail's 2, beside the small caps
         color: Theme.vermLit
     }
     Text {
