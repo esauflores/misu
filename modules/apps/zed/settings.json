@@ -36,6 +36,7 @@
   "project_panel": { "dock": "right", "hide_gitignore": true, "default_width": 220 },
   "outline_panel": { "dock": "right", "default_width": 220 },
   "git_panel": { "dock": "right", "default_width": 220 },
+  "disable_ai": true,
   "agent": { "enabled": false, "button": false },
   "buffer_font_family": "JetBrainsMono Nerd Font",
   "buffer_font_fallbacks": ["monospace"],

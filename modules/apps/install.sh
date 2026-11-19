@@ -37,7 +37,8 @@ unlink_ours "$home/.local/share/applications/dev.zed.Zed.desktop"
 # win. They are: 0.9 of its font sizes; panels on the right, 220 px wide so
 # the guide at 120 columns fits beside one on a 1366 px screen; Markdown
 # wrapped at it; no fold arrows, minimap, toolbar icons, history arrows,
-# collaboration or debugger buttons; no AI (agents run in herdr); no
+# collaboration or debugger buttons; no AI (disable_ai: agents run in
+# herdr), so no edit predictions or model-provider checks either; no
 # telemetry; the launchpad on start rather than the last session's projects;
 # saving on focus change, never formatting on save; Python checked by Pyrefly
 # and formatted by Ruff (when asked); the extensions it installs (oxc for
