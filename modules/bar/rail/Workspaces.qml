@@ -15,14 +15,16 @@ Item {
     readonly property bool horizontal: edge === "top" || edge === "bottom"
     readonly property real cross: 48 * scale
 
-    // Five permanent dots, plus later workspaces while they hold windows or
-    // are shown, followed by the dedicated AI workspace.
+    // Dots 1 to the highest workspace that holds windows or is shown, at
+    // least five, with no gaps (on 7, 6 shows too), then the dedicated AI
+    // workspace.
     readonly property int fixedCount: 5
     readonly property string _namesKey: {
-        const extra = new Set(Wm.workspaces.filter(w => w.number > root.fixedCount
-            && (w.occupied || w.active || w.focused)).map(w => w.number));
-        const fixed = Array.from({ length: root.fixedCount }, (_, i) => i + 1);
-        const names = fixed.concat([...extra].sort((a, b) => a - b));
+        let count = root.fixedCount;
+        for (const w of Wm.workspaces)
+            if (w.number > count && (w.occupied || w.active || w.focused))
+                count = w.number;
+        const names = Array.from({ length: count }, (_, i) => i + 1);
         if (Wm.workspaces.some(w => w.number === 0))
             names.push(0);
         return names.join("\u0000");
