@@ -35,6 +35,7 @@ Plugins: `audio`, `battery`, `bluetooth`, `calendar` (clock),
 `launcher` (app search over the desktop entries; no rail button, Super+Space opens it),
 `clipboard` (cliphist history with image thumbnails; no rail button, Super+Shift+V opens it),
 `wallpaper` (a grid of `~/Pictures/Wallpapers` over `wm`'s `misu-wall`; no rail button, Super+Shift+Q opens it),
+`keys` (the wm key bindings, searchable, Enter runs one; no rail button, Super+K opens it),
 `session` (lock, suspend, log out, restart, power off; no rail button, Super+Esc opens it),
 `share` (what to share on a screen share, over `wm`'s `misu-share-pick`; no rail button, the portal opens it). Built-in rail widgets:
 `quick-settings` (decorative Misu mark), `workspaces` (5 fixed dots plus any
@@ -60,7 +61,7 @@ its own names inline through `MaterialIcon { name: ...; size: ... }`.
 ```sh
 qs -c misu ipc call menu toggle audio       # any card: audio network bluetooth
                                             #   battery calendar notifications mpris aiusage
-                                            #   launcher clipboard wallpaper session
+                                            #   launcher clipboard wallpaper keys session
 qs -c misu ipc call bar toggle              # hide/reveal the rail
 qs -c misu ipc call osd brightness          # refresh brightness OSD after brightnessctl
 ```

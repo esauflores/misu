@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import Quickshell.Widgets
@@ -148,6 +149,7 @@ Item {
             model: root.matches
             currentIndex: root.current
             boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: scroll
             highlightFollowsCurrentItem: false
             Behavior on height { NumberAnimation { duration: Motion.dur(120); easing.type: Easing.OutCubic } }
 
@@ -228,4 +230,6 @@ Item {
             keys: [["↵", "open"], ["↑↓", "move"], ["esc", "close"]]
         }
     }
+
+    PopoutScrollBar { id: scroll; s: root.s; view: list }
 }

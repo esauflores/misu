@@ -19,6 +19,7 @@ import "../plugins/notifications" as PluginNotifications
 import "../plugins/launcher" as PluginLauncher
 import "../plugins/clipboard" as PluginClipboard
 import "../plugins/wallpaper" as PluginWallpaper
+import "../plugins/keys" as PluginKeys
 import "../plugins/session" as PluginSession
 import "../plugins/share" as PluginShare
 
@@ -58,6 +59,9 @@ Popout {
     openH: Math.min(root.contentH, root.maxH)
     // Cards float off the frame lip.
     edgeGap: 10 * root.s
+    // The border is drawn on the card's visible (revealing, resizing) edge by
+    // Popout, not on the content, which is laid at the final size.
+    outlined: true
 
     // Held in a var property so the JS-owned component outlives the GC.
     readonly property var pluginBody: Plugins.hasPopout(root.kind)
@@ -82,8 +86,8 @@ Popout {
     ]
 
     // The card's own skin scrolls with its content; a plain clip (no texture, so
-    // text stays sharp) cuts it only when it overflows, and the outline below
-    // redraws the edges the clip cuts off.
+    // text stays sharp) cuts it only when it overflows, and Popout's border
+    // (outlined) redraws the edges the clip cuts off.
     //
     // The content (the card's skin with it) is placed where the card ends up:
     // a card resizing in place (a list expanding) is moved by its animated
@@ -117,32 +121,17 @@ Popout {
                     item.s = Qt.binding(() => root.s);
                     item.open = Qt.binding(() => root.effectiveOpen);
                     if ("requestClose" in item) item.requestClose.connect(root.requestClose);
+                    // a card with a list sizes it to fit (keys), so its own
+                    // header and footer stay in view instead of scrolling
+                    if ("maxHeight" in item) item.maxHeight = Qt.binding(() => root.maxH);
                 }
             }
 
-            ScrollBar.vertical: ScrollBar {
-                id: bar
+            ScrollBar.vertical: PopoutScrollBar {
+                s: root.s
                 policy: root.overflows ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
-                rightPadding: 3 * root.s
-                topPadding: 8 * root.s
-                bottomPadding: 8 * root.s
-                contentItem: Rectangle {
-                    implicitWidth: 4 * root.s
-                    radius: width / 2
-                    color: Theme.outline
-                    opacity: bar.active ? 0.9 : 0.45
-                    Behavior on opacity { NumberAnimation { duration: Motion.effects } }
-                }
             }
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            visible: root.overflows
-            radius: Theme.radiusWindow
-            color: "transparent"
-            border.width: Theme.borderWidth
-            border.color: Theme.outline
         }
     }
+
 }

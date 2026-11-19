@@ -25,6 +25,8 @@ const plugins = {
     "clipboard": { rail: [], popout: { minWidth: 360, keyboard: "exclusive" } },
     // Wallpaper grid (misu-wall); no rail button, Super+Shift+Q opens it.
     "wallpaper": { rail: [], popout: { minWidth: 400, keyboard: "exclusive" } },
+    // The wm key bindings, searchable and runnable; Super+K opens it.
+    "keys": { rail: [], popout: { minWidth: 380, keyboard: "exclusive" } },
     // Lock, suspend, log out, restart, power off; Super+Esc.
     "session": { rail: [], popout: { minWidth: 260, keyboard: "exclusive" } },
     // What to share on a screen share; no rail button, the portal opens it.

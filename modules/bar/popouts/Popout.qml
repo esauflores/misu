@@ -28,6 +28,10 @@ Item {
     // Perpendicular gap from the growing edge to the body, so a surface can
     // float slightly off the frame lip instead of abutting it. 0 = flush.
     property real edgeGap: 0
+    // A hairline border on the visible body (its live, revealing size), so the
+    // card's edge is outlined at every moment of the slide; content drawn at
+    // the final size would have its border clipped until the slide ends.
+    property bool outlined: false
     // Size melts only while settled open (content resize / detail expand). During
     // the open/close transition the size snaps so the reveal is purely the prog
     // curtain -- otherwise a low widget whose card is clamped to fit slides
@@ -239,6 +243,18 @@ Item {
             x: root.atRight ? (bodyClip.width - root.openW) : 0
             y: root.atBottom ? (bodyClip.height - root.openH) : 0
         }
+    }
+
+    Rectangle {
+        visible: root.outlined && root.prog > 0.004
+        x: root.bodyX
+        y: root.bodyY
+        width: root.bodyW
+        height: root.bodyH
+        radius: Math.min(root.radius, root.bodyW / 2, root.bodyH / 2)
+        color: "transparent"
+        border.width: Theme.borderWidth
+        border.color: Theme.outline
     }
 
     default property alias data: contentInner.data

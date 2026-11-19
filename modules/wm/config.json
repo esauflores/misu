@@ -62,7 +62,7 @@
     "Mod+Shift+n": "spawn gtk-launch dev.zed.Zed",
     "Mod+Shift+t": "spawn foot -e btop",
     "Mod+l": "spawn misu-lock",
-    "Mod+k": "spawn misu-keys",
+    "Mod+k": "spawn qs -c misu ipc call menu toggle keys",
     "Mod+Shift+s": "spawn misu-shot region",
     "Mod+Escape": "spawn qs -c misu ipc call menu toggle session",
     "Mod+Shift+v": "spawn qs -c misu ipc call menu toggle clipboard",
