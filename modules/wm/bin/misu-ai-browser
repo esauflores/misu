@@ -5,8 +5,7 @@
 // on the seat's current workspace. Input goes through DevTools as trusted
 // events, so it needs neither the seat's pointer nor focus, and screenshots
 // work off screen too. Run without arguments for usage.
-import { execFileSync } from 'node:child_process';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 
@@ -65,12 +64,7 @@ const profile = `${process.env.XDG_CACHE_HOME || process.env.HOME + '/.cache'}/m
 // current), so agents working in the same Brave at once don't take each
 // other's tabs. Subagents of one session share its environment and process,
 // so a name is the only thing telling them apart.
-const asName = (() => {
-  const at = process.argv.findIndex(a => a === '--as' || a.startsWith('--as='));
-  if (at < 2) return null;
-  const [arg] = process.argv.splice(at, 1);
-  return arg.includes('=') ? arg.slice(5) : process.argv.splice(at, 1)[0] ?? '';
-})();
+const asName = option(process.argv, 'as') ?? null;
 // MISU_BROWSER_STATE wins: the eval sets it, and an agent's own --as mustn't move it.
 const stateName = (process.env.MISU_BROWSER_STATE || asName || '').replace(/[^A-Za-z0-9_.-]/g, '');
 const stateFile = `${profile}/misu-tabs${stateName ? '-' + stateName : ''}.json`;
@@ -128,6 +122,16 @@ const pidIn = file => { try { return Number(readFileSync(file, 'utf8')) || 0; } 
 function saveState(state) {
   try { writeFileSync(stateFile, JSON.stringify(state)); } catch { /* profile not made yet */ }
 }
+// Every set's tab file in the profile, and the tabs one holds.
+const tabFiles = () => { try { return readdirSync(profile).filter(f => /^misu-tabs.*\.json$/.test(f)); } catch { return []; } };
+const ownIn = file => { try { return JSON.parse(readFileSync(`${profile}/${file}`, 'utf8')).own ?? []; } catch { return []; } };
+// A browser-wide DevTools session.
+const browserSession = async policy => connect((await json('/json/version')).webSocketDebuggerUrl, policy);
+const autoAttach = (cdp, sessionId, timeout) => cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, timeout, sessionId).catch(() => {});
+
+// Dialogs answered unasked: alerts and leave-page prompts accepted, others dismissed.
+const acceptedByDefault = type => ['alert', 'beforeunload'].includes(type);
+const aDialog = d => `${/^[aeiou]/.test(d.type) ? 'an' : 'a'} ${d.type} dialog "${d.message}"`;
 
 // One DevTools session on a page or the browser, and the sessions of the
 // page's frames on it (sessionId). A JavaScript dialog blocks its page until
@@ -143,16 +147,16 @@ async function connect(url, policy) {
   const waiting = new Map();
   const listeners = new Map();
   const session = { notes: [], closed: new Promise(r => ws.addEventListener('close', r)) };
-  const raw = (method, params, sessionId) => ws.send(JSON.stringify({ id: ++next, method, params, ...(sessionId && { sessionId }) }));
+  const raw = (method, params, sessionId) => { ws.send(JSON.stringify({ id: ++next, method, params, ...(sessionId && { sessionId }) })); return next; };
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.method === 'Page.javascriptDialogOpening' && typeof policy === 'function') policy(m.params, m.sessionId, raw);
     else if (m.method === 'Page.javascriptDialogOpening') {
       const d = m.params;
       const [choice, text] = (policy ?? '').split(/:(.*)/s);
-      const accept = choice ? choice === 'accept' : ['alert', 'beforeunload'].includes(d.type);
+      const accept = choice ? choice === 'accept' : acceptedByDefault(d.type);
       raw('Page.handleJavaScriptDialog', { accept, ...(text !== undefined && { promptText: text }) }, m.sessionId);
-      session.notes.push(`${/^[aeiou]/.test(d.type) ? 'an' : 'a'} ${d.type} dialog "${d.message}" opened and was ${accept ? 'accepted' + (text ? ` with "${text}"` : '') : 'dismissed'}`
+      session.notes.push(`${aDialog(d)} opened and was ${accept ? 'accepted' + (text ? ` with "${text}"` : '') : 'dismissed'}`
         + (accept || d.type === 'alert' ? '' : ' (repeat with --dialog=accept to accept it)'));
     }
     if (m.method) for (const f of listeners.get(m.method) ?? []) f(m.params, m.sessionId);
@@ -163,8 +167,7 @@ async function connect(url, policy) {
   };
   Object.assign(session, {
     send(method, params = {}, timeout = 20000, sessionId = undefined) {
-      const id = ++next;
-      ws.send(JSON.stringify({ id, method, params, ...(sessionId && { sessionId }) }));
+      const id = raw(method, params, sessionId);
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => { waiting.delete(id); reject(new Error(`${method} timed out`)); }, timeout);
         waiting.set(id, {
@@ -199,10 +202,11 @@ const commandRunning = tab => {
 function busy(on, tab = '') {
   try { on ? (mkdirSync(busyDir, { recursive: true }), writeFileSync(`${busyDir}/${process.pid}`, tab)) : rmSync(`${busyDir}/${process.pid}`, { force: true }); } catch { /* no profile */ }
 }
+function readDialogs() {
+  try { const all = JSON.parse(readFileSync(dialogFile, 'utf8')); return Array.isArray(all) ? all : []; } catch { return []; }
+}
 function noted(take) {
-  let all = [];
-  try { all = JSON.parse(readFileSync(dialogFile, 'utf8')); } catch { /* none */ }
-  if (!Array.isArray(all)) all = [];
+  const all = readDialogs();
   const mine = all.filter(take);
   if (mine.length) writeFileSync(dialogFile, JSON.stringify(all.filter(n => !take(n))));
   return mine;
@@ -215,19 +219,17 @@ async function guard() {
   if (alive(pidIn(guardFile))) return;
   writeFileSync(guardFile, String(process.pid));
   const tabOf = new Map(), attached = new Map();
-  const browser = await connect((await json('/json/version')).webSocketDebuggerUrl, (d, sessionId, raw) => {
+  const browser = await browserSession((d, sessionId, raw) => {
     if (commandRunning(tabOf.get(sessionId))) return;
-    const accept = ['alert', 'beforeunload'].includes(d.type);
+    const accept = acceptedByDefault(d.type);
     raw('Page.handleJavaScriptDialog', { accept }, sessionId);
-    let all = [];
-    try { all = JSON.parse(readFileSync(dialogFile, 'utf8')); } catch { /* none */ }
-    if (!Array.isArray(all)) all = [];
+    const all = readDialogs();
     all.push({ tab: tabOf.get(sessionId), type: d.type, message: d.message, accept });
     writeFileSync(dialogFile, JSON.stringify(all.slice(-50)));
   });
   const follow = async sessionId => {
     await browser.send('Page.enable', {}, 5000, sessionId).catch(() => {});
-    await browser.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, 5000, sessionId).catch(() => {});
+    await autoAttach(browser, sessionId, 5000);
   };
   browser.on('Target.attachedToTarget', (p, parent) => {
     if (!parent || p.targetInfo.type !== 'iframe') return;
@@ -240,9 +242,7 @@ async function guard() {
   });
   const sync = async () => {
     const own = new Set();
-    for (const f of (() => { try { return readdirSync(profile); } catch { return []; } })().filter(f => /^misu-tabs.*\.json$/.test(f))) {
-      try { for (const id of JSON.parse(readFileSync(`${profile}/${f}`, 'utf8')).own ?? []) own.add(id); } catch { /* being written */ }
-    }
+    for (const f of tabFiles()) for (const id of ownIn(f)) own.add(id);
     for (const p of await pages().catch(() => [])) {
       if (!own.has(p.id) || attached.has(p.id)) continue;
       attached.set(p.id, null);
@@ -266,7 +266,7 @@ async function guard() {
 async function attach(page, policy, navigating) {
   const cdp = await connect(page.webSocketDebuggerUrl, policy);
   for (const n of noted(n => n.tab === page.id)) {
-    cdp.notes.push(`between commands, ${/^[aeiou]/.test(n.type) ? 'an' : 'a'} ${n.type} dialog "${n.message}" opened and was ${n.accept ? 'accepted' : 'dismissed'}`);
+    cdp.notes.push(`between commands, ${aDialog(n)} opened and was ${n.accept ? 'accepted' : 'dismissed'}`);
   }
   try {
     await cdp.send('Page.enable', {}, 3000);
@@ -276,15 +276,17 @@ async function attach(page, policy, navigating) {
   return cdp;
 }
 
-async function evaluate(cdp, expression, timeout) {
-  const r = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, timeout);
+// Run an expression in a frame (as frames() lists them), or in the page.
+async function run(cdp, f, expression, timeout) {
+  const r = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, ...(f.contextId && { contextId: f.contextId }) }, timeout, f.sessionId);
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
   return r.result.value;
 }
+const evaluate = (cdp, expression, timeout) => run(cdp, {}, expression, timeout);
 
 // Downloads go to downloadDir instead of a save dialog, and are reported.
 async function downloads() {
-  const browser = await connect((await json('/json/version')).webSocketDebuggerUrl);
+  const browser = await browserSession();
   mkdirSync(downloadDir, { recursive: true });
   await browser.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadDir, eventsEnabled: true });
   const started = new Map(), done = new Map();
@@ -311,17 +313,16 @@ async function downloads() {
 async function frameSessions(cdp) {
   if (cdp.oopifs) return;
   cdp.oopifs = new Map();
-  const follow = sessionId => cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, 3000, sessionId).catch(() => {});
   cdp.on('Target.attachedToTarget', p => {
     if (p.targetInfo.type !== 'iframe') return;
     cdp.oopifs.set(p.targetInfo.targetId, p.sessionId);
     cdp.send('Page.enable', {}, 3000, p.sessionId).catch(() => {});
-    follow(p.sessionId);
+    autoAttach(cdp, p.sessionId, 3000);
   });
   cdp.on('Target.detachedFromTarget', p => {
     for (const [frame, s] of cdp.oopifs) if (s === p.sessionId) cdp.oopifs.delete(frame);
   });
-  await follow(undefined);
+  await autoAttach(cdp, undefined, 3000);
   await sleep(150);
 }
 
@@ -386,12 +387,6 @@ async function frames(cdp, boxes = true) {
   };
   for (const f of usable) await box(f);
   return usable.filter(f => f.box);
-}
-
-async function run(cdp, f, expression, timeout) {
-  const r = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, ...(f.contextId && { contextId: f.contextId }) }, timeout, f.sessionId);
-  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-  return r.result.value;
 }
 
 // Page-side helpers, in each frame: elements through open shadow roots; a
@@ -487,6 +482,13 @@ const misuFind = target => {
     return el;
   }
   try { return misuAll(document, target)[0]; } catch { throw new Error('not a control number, text:WORDS or CSS selector: ' + target); }
+};
+const misuOff = el => !!(el.disabled || el.readOnly || el.closest('fieldset:disabled') || el.getAttribute('aria-disabled') === 'true');
+// Set a field's value through its own setter, as the page's code sees typing.
+const misuSet = (el, proto, value) => {
+  Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
 };
 const misuDescribe = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '')
   + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).slice(0, 2).join('.') : '');
@@ -845,7 +847,7 @@ async function act(cdp, page, state, action) {
     }
   }
   // Tabs this tab opened (not ones another agent or the user opened meanwhile).
-  const browser = await connect((await json('/json/version')).webSocketDebuggerUrl);
+  const browser = await browserSession();
   const { targetInfos } = await browser.send('Target.getTargets', {}, 5000).catch(() => ({ targetInfos: [] }));
   browser.close();
   for (const t of targetInfos.filter(t => t.type === 'page' && !tabs.has(t.targetId) && t.openerId === page.id)) {
@@ -864,17 +866,18 @@ const pageText = cdp => evaluate(cdp, 'document.body?.innerText ?? ""', 2000).ca
 // count alone misses some swapped for as many others.
 const controlCount = cdp => evaluate(cdp, `[...document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, [contenteditable=true], [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option], [role=menuitem], [role=textbox], [role=combobox]')].map(e => e.tagName + ':' + (e.getAttribute('aria-label') || e.textContent || e.name || '').trim().slice(0, 40))`, 2000).catch(() => null);
 
+const textLines = t => t.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+// Under a title, at most max lines of text (each cut at 160 characters).
+const show = (title, ls, max) => ls.length ? [title, ...ls.slice(0, max).map(l => '  ' + (l.length > 160 ? l.slice(0, 159) + '…' : l)), ...(ls.length > max ? [`  (${ls.length - max} more lines: text)`] : [])] : [];
 // The page's text lines that appeared and went away (as many times as they
 // did: a second "Liked" counts).
 function changes(before, after) {
   if (before === null || after === null || before === after) return [];
-  const lines = t => t.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const left = new Map();
-  for (const l of lines(before)) left.set(l, (left.get(l) ?? 0) + 1);
+  for (const l of textLines(before)) left.set(l, (left.get(l) ?? 0) + 1);
   const added = [];
-  for (const l of lines(after)) left.get(l) ? left.set(l, left.get(l) - 1) : added.push(l);
+  for (const l of textLines(after)) left.get(l) ? left.set(l, left.get(l) - 1) : added.push(l);
   const gone = [...left].flatMap(([l, n]) => Array(n).fill(l));
-  const show = (title, ls, max) => ls.length ? [title, ...ls.slice(0, max).map(l => '  ' + (l.length > 160 ? l.slice(0, 159) + '…' : l)), ...(ls.length > max ? [`  (${ls.length - max} more lines: text)`] : [])] : [];
   return [...show('the page now shows:', added, 12), ...show('no longer shows:', gone, 6)];
 }
 
@@ -885,13 +888,8 @@ async function shortSnapshot(cdp) {
   const lines = (await snapshot(cdp)).split('\n');
   const out = lines.length <= 81 ? lines : [...lines.slice(0, 81), `(${lines.length - 81} more lines: snapshot, or snapshot --find=WORD)`];
   const listed = lines.join('\n').toLowerCase();
-  const text = ((await pageText(cdp)) ?? '').split('\n').map(l => l.replace(/\s+/g, ' ').trim())
-    .filter(l => l && !listed.includes(l.toLowerCase()));
-  if (text.length) {
-    out.push('text:', ...text.slice(0, 15).map(l => '  ' + (l.length > 160 ? l.slice(0, 159) + '…' : l)));
-    if (text.length > 15) out.push(`  (${text.length - 15} more lines: text)`);
-  }
-  return out.join('\n');
+  const text = textLines((await pageText(cdp)) ?? '').filter(l => !listed.includes(l.toLowerCase()));
+  return [...out, ...show('text:', text, 15)].join('\n');
 }
 
 async function mouse(cdp, type, { x, y }, extra = {}) {
@@ -924,8 +922,7 @@ async function click(cdp, target) {
   await mouse(cdp, 'mouseReleased', p, { button: 'left', clickCount: 1 });
   if (!p.frame) return null;
   // Gone (the page moved on) or null (no click event: a drag) are fine.
-  const landed = await run(cdp, p.frame, 'window.misuClicked ?? null', 1500).catch(() => null);
-  const matched = await run(cdp, p.frame, 'window.misuMatched ?? null', 1500).catch(() => null);
+  const [landed, matched] = await run(cdp, p.frame, '[window.misuClicked ?? null, window.misuMatched ?? null]', 1500).catch(() => [null, null]);
   if (matched) cdp.notes.push(`(${target} matched ${matched})`);
   if (landed && landed !== 'hit') fail(`the click at ${round(p.x)},${round(p.y)} landed on ${landed}, not on ${target}; take a snapshot and retry`);
   return link;
@@ -935,7 +932,6 @@ const KEYS = {
   enter: [13, 'Enter', '\r'], tab: [9, 'Tab'], escape: [27, 'Escape'], esc: [27, 'Escape'],
   backspace: [8, 'Backspace'], delete: [46, 'Delete'], space: [32, 'Space', ' '], insert: [45, 'Insert'],
   up: [38, 'ArrowUp'], down: [40, 'ArrowDown'], left: [37, 'ArrowLeft'], right: [39, 'ArrowRight'],
-  arrowup: [38, 'ArrowUp'], arrowdown: [40, 'ArrowDown'], arrowleft: [37, 'ArrowLeft'], arrowright: [39, 'ArrowRight'],
   home: [36, 'Home'], end: [35, 'End'], pageup: [33, 'PageUp'], pagedown: [34, 'PageDown'],
   ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i + 1}`, [112 + i, `F${i + 1}`]])),
 };
@@ -964,8 +960,7 @@ const BRAVE_KEYS = {
 function braveKey(combo) {
   const [mods, end] = splitCombo(combo.toLowerCase());
   const keys = mods.map(k => k === 'control' ? 'ctrl' : k);
-  const last = { arrowleft: 'left', arrowright: 'right' }[end] ?? end;
-  return BRAVE_KEYS[[...keys.sort(), last].join('+')];
+  return BRAVE_KEYS[[...keys.sort(), end.replace(/^arrow(?=(up|down|left|right)$)/, '')].join('+')];
 }
 
 async function key(cdp, combo) {
@@ -976,7 +971,8 @@ async function key(cdp, combo) {
     modifiers |= MODIFIERS[m.toLowerCase()];
   }
   let event;
-  const named = KEYS[last.toLowerCase()];
+  // ArrowUp is up, and so on.
+  const named = KEYS[last.toLowerCase().replace(/^arrow(?=(up|down|left|right)$)/, '')];
   if (named) {
     const [code, name, text] = named;
     event = { key: name === 'Space' ? ' ' : name, code: name, windowsVirtualKeyCode: code, text };
@@ -1010,7 +1006,7 @@ async function history(cdp, step) {
 // colors, ranges) get their value set; others are selected and typed over.
 async function fill(cdp, text, target) {
   const { value: kind } = await onTarget(cdp, target, `
-    if (el.disabled || el.readOnly || el.closest('fieldset:disabled') || el.getAttribute('aria-disabled') === 'true') return 'disabled';
+    if (misuOff(el)) return 'disabled';
     if (el.tagName === 'INPUT') return { file: 'file', checkbox: 'toggle', radio: 'toggle', submit: 'button', button: 'button', reset: 'button', image: 'button' }[el.type]
       ?? (['date', 'time', 'datetime-local', 'month', 'week', 'color', 'range'].includes(el.type) ? 'value' : 'text');
     if (el.tagName === 'TEXTAREA' || el.isContentEditable || ['textbox', 'searchbox', 'combobox'].includes(el.getAttribute('role'))) return 'text';
@@ -1024,9 +1020,7 @@ async function fill(cdp, text, target) {
   await click(cdp, target);
   if (kind === 'value' || text === '') {
     const { value: ok } = await onTarget(cdp, target, `
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(text)});
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
+      misuSet(el, HTMLInputElement.prototype, ${JSON.stringify(text)});
       return el.value === ${JSON.stringify(text)};`);
     if (!ok) fail(`${target} did not take "${text}" (wrong format for its type?)`);
     return;
@@ -1051,10 +1045,7 @@ async function setField(cdp, target, value) {
     if (el.type === 'checkbox' || el.type === 'radio') return el.checked ? 'on' : 'off';
     if (['checkbox', 'radio', 'switch'].includes(el.getAttribute('role'))) return el.getAttribute('aria-checked') === 'true' ? 'on' : 'off';
     return el.isContentEditable ? el.innerText : el.value;`)).value;
-  if (kind === 'select') {
-    const note = await choose(cdp, target, value);
-    return note;
-  }
+  if (kind === 'select') return choose(cdp, target, value);
   if (kind === 'text') {
     await fill(cdp, value, target);
     const now = await holds();
@@ -1079,9 +1070,7 @@ async function choose(cdp, target, option) {
     const o = exact ?? partial[0];
     if (!o) return { error: 'no option "' + ${JSON.stringify(option)} + '"; options: ' + JSON.stringify([...el.options].map(o => o.label)) };
     el.focus();
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, o.value);
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
+    misuSet(el, HTMLSelectElement.prototype, o.value);
     return { chose: o.label, exact: !!exact };`);
   if (r.error) fail(r.error);
   return r.exact ? null : `chose "${r.chose}" for "${option}"`;
@@ -1150,21 +1139,21 @@ async function open(url, state, fresh = false) {
   // your own tabs are reused.
   const list = await pages();
   const own = list.filter(p => state.own.includes(p.id));
-  let page = fresh ? null : url ? own.find(p => same(p.url, href(url))) : own.find(p => p.id === state.current) ?? own.at(-1);
+  const current = own.find(p => p.id === state.current) ?? own.at(-1);
+  let page = fresh ? null : url ? own.find(p => same(p.url, href(url))) : current;
   fresh = !page;
   if (fresh) {
     // Each agent gets one window, opened in the background, its further tabs
     // in it (from its current tab, as a link to a new tab would). Agents
     // share no window: a tab behind another's barely runs (frames don't
     // load, downloads ask where to save), even with the flags below.
-    const opener = own.find(p => p.id === state.current) ?? own.at(-1);
-    const browser = await connect((await json('/json/version')).webSocketDebuggerUrl);
+    const browser = await browserSession();
     try {
       let targetId = null;
-      if (opener) {
-        browser.on('Target.targetCreated', p => { if (p.targetInfo.type === 'page' && p.targetInfo.openerId === opener.id) targetId = p.targetInfo.targetId; });
+      if (current) {
+        browser.on('Target.targetCreated', p => { if (p.targetInfo.type === 'page' && p.targetInfo.openerId === current.id) targetId = p.targetInfo.targetId; });
         await browser.send('Target.setDiscoverTargets', { discover: true }, 3000).catch(() => {});
-        const from = await connect(opener.webSocketDebuggerUrl).catch(() => null);
+        const from = await connect(current.webSocketDebuggerUrl).catch(() => null);
         await from?.send('Runtime.evaluate', { expression: "window.open('about:blank', '_blank'); 0", userGesture: true }, 3000).catch(() => {});
         from?.close();
         for (let i = 0; i < 20 && !targetId; i++) await sleep(100);
@@ -1211,13 +1200,8 @@ function forgetTabs() {
 
 // The tab set (other than this one) that opened tab `id`, if any.
 function otherOwner(id) {
-  let files = [];
-  try { files = readdirSync(profile).filter(f => /^misu-tabs.*\.json$/.test(f)); } catch { /* none */ }
-  for (const f of files) {
-    if (`${profile}/${f}` === stateFile) continue;
-    try { if (JSON.parse(readFileSync(`${profile}/${f}`, 'utf8')).own?.includes(id)) return f.slice(10, -5) || 'default'; } catch { /* unreadable */ }
-  }
-  return null;
+  const f = tabFiles().find(f => `${profile}/${f}` !== stateFile && ownIn(f).includes?.(id));
+  return f ? f.slice(10, -5) || 'default' : null;
 }
 
 function option(args, name) {
@@ -1240,7 +1224,6 @@ async function main() {
   let hard = flag(args, 'hard');
   const resend = flag(args, 'resend');
   let [command, ...rest] = args;
-  const need = (n, what) => { if (rest.length < n) fail(`${command} needs ${what}`, 2); };
   if (!command || command === 'help' || command === '--help') return print(USAGE);
   const COMMANDS = ['open', 'tabs', 'close-tab', 'goto', 'back', 'forward', 'reload', 'snapshot', 'text', 'click', 'hover', 'type', 'fill', 'form', 'select', 'upload', 'key', 'scroll', 'wait', 'shot', 'eval', 'close'];
   if (!COMMANDS.includes(command)) fail(`no command ${command}; the commands: ${COMMANDS.join(', ')} (help: what each takes)`, 2);
@@ -1268,7 +1251,7 @@ async function main() {
   }
   if (command === 'close') {
     if (!(await up())) return;
-    const browser = await connect((await json('/json/version')).webSocketDebuggerUrl);
+    const browser = await browserSession();
     await browser.send('Browser.close', {}, 3000).catch(() => {});
     return;
   }
@@ -1322,13 +1305,28 @@ async function main() {
   const cdp = await attach(page, opts.dialog, ['goto', 'reload', 'back', 'forward'].includes(command));
   try {
     if (['click', 'hover', 'type', 'fill', 'select', 'upload', 'key', 'scroll', 'shot'].includes(command)) await toFront(cdp, tabId);
+    // The arguments each command needs.
+    const [needs, what] = {
+      goto: [1, 'a URL'], click: [1, 'a target'], hover: [1, 'a target'], type: [1, 'text'], fill: [2, 'text and a target'],
+      select: [2, 'a target and an option'], upload: [2, 'a target and files'], key: [1, 'a key'], scroll: [1, 'pixels'],
+      wait: [1, 'a condition'], shot: [1, 'a file'], eval: [1, 'JavaScript'],
+    }[command] ?? [0];
+    if (rest.length < needs) fail(`${command} needs ${what}`, 2);
+    // Input actions that need nothing checked first, each saying what it caused (act).
+    const actions = {
+      back: () => history(cdp, -1),
+      forward: () => history(cdp, 1),
+      click: () => click(cdp, rest[0]),
+      hover: async () => mouse(cdp, 'mouseMoved', await point(cdp, rest[0])),
+      select: async () => { const note = await choose(cdp, rest[0], rest[1]); if (note) cdp.notes.push(note); },
+      upload: () => upload(cdp, rest[0], rest.slice(1)),
+      key: () => key(cdp, rest[0]),
+    };
+    if (actions[command]) await act(cdp, page, state, actions[command]);
     switch (command) {
-      case 'goto': {
-        need(1, 'a URL');
-        const note = await navigate(cdp, rest[0]);
-        await print(note ?? await shortSnapshot(cdp));
+      case 'goto':
+        await print(await navigate(cdp, rest[0]) ?? await shortSnapshot(cdp));
         break;
-      }
       case 'reload': {
         // As Brave asks before sending a form again, so does this.
         const { currentIndex, entries } = await cdp.send('Page.getNavigationHistory');
@@ -1342,10 +1340,6 @@ async function main() {
         await print('reloaded:\n' + await shortSnapshot(cdp));
         break;
       }
-      case 'back':
-      case 'forward':
-        await act(cdp, page, state, () => history(cdp, command === 'back' ? -1 : 1));
-        break;
       case 'snapshot':
         await print(await snapshot(cdp, opts.find, opts.from));
         break;
@@ -1367,18 +1361,9 @@ async function main() {
         await print(text.slice(from, end) + (end < text.length ? `\n(${text.length - end} more characters: text --from=${end})` : ''));
         break;
       }
-      case 'click':
-        need(1, 'a target');
-        await act(cdp, page, state, () => click(cdp, rest[0]));
-        break;
-      case 'hover':
-        need(1, 'a target');
-        await act(cdp, page, state, async () => mouse(cdp, 'mouseMoved', await point(cdp, rest[0])));
-        break;
       case 'type':
-        need(1, 'text');
         if (rest[1]) {
-          const { value: off } = await onTarget(cdp, rest[1], `return !!(el.disabled || el.readOnly || el.closest('fieldset:disabled') || el.getAttribute('aria-disabled') === 'true');`);
+          const { value: off } = await onTarget(cdp, rest[1], 'return misuOff(el);');
           if (off) fail(`${rest[1]} is disabled or read-only: it takes no text now`);
         }
         await act(cdp, page, state, async () => {
@@ -1386,12 +1371,11 @@ async function main() {
           await cdp.send('Input.insertText', { text: rest[0] });
         });
         break;
-      case 'fill':
-        need(2, 'text and a target');
+      case 'fill': {
         // Both numbers (fill 2 1380): the other order when no control has the
         // number; when both are controls, ask (form N=VALUE says which is which).
-        if (/^\d+$/.test(rest[0]) && /^\d+$/.test(rest[1]) && await onTarget(cdp, rest[0], 'return true').then(() => true, () => false)
-          && await onTarget(cdp, rest[1], 'return true').then(() => true, () => false)) {
+        const isControl = t => onTarget(cdp, t, 'return true').then(() => true, () => false);
+        if (/^\d+$/.test(rest[0]) && /^\d+$/.test(rest[1]) && await isControl(rest[0]) && await isControl(rest[1])) {
           fail(`${rest[0]} and ${rest[1]} are both controls: which takes which? say it with form (form ${rest[1]}=${rest[0]} puts "${rest[0]}" in ${rest[1]})`);
         }
         await act(cdp, page, state, () => fill(cdp, rest[0], rest[1]).catch(e => {
@@ -1399,6 +1383,7 @@ async function main() {
           throw e;
         }));
         break;
+      }
       case 'form': {
         // Several fields in one go: N=VALUE each, then --submit=N clicks.
         const fields = rest.map(a => /^(\d+)=([\s\S]*)$/.exec(a) ?? fail(`"${a}" is not N=VALUE (N from snapshot)`));
@@ -1413,20 +1398,7 @@ async function main() {
         });
         break;
       }
-      case 'select':
-        need(2, 'a target and an option');
-        await act(cdp, page, state, async () => { const note = await choose(cdp, rest[0], rest[1]); if (note) cdp.notes.push(note); });
-        break;
-      case 'upload':
-        need(2, 'a target and files');
-        await act(cdp, page, state, () => upload(cdp, rest[0], rest.slice(1)));
-        break;
-      case 'key':
-        need(1, 'a key');
-        await act(cdp, page, state, () => key(cdp, rest[0]));
-        break;
       case 'scroll': {
-        need(1, 'pixels');
         const at = rest[1] ? await point(cdp, rest[1]) : await evaluate(cdp, '({ x: innerWidth / 2, y: innerHeight / 2 })');
         const before = await evaluate(cdp, 'document.documentElement.scrollHeight');
         await mouse(cdp, 'mouseWheel', at, { deltaX: 0, deltaY: Number(rest[0]) });
@@ -1437,7 +1409,6 @@ async function main() {
         break;
       }
       case 'wait': {
-        need(1, 'a condition');
         const cond = rest[0];
         const gone = cond.startsWith('gone:');
         const what = gone ? cond.slice(5) : cond;
@@ -1468,7 +1439,6 @@ async function main() {
         break;
       }
       case 'shot': {
-        need(1, 'a file');
         // One pixel per CSS pixel, so positions in it are click X,Y.
         const v = await evaluate(cdp, '({ x: scrollX, y: scrollY, width: innerWidth, height: innerHeight, dpr: devicePixelRatio })');
         const { data } = await cdp.send('Page.captureScreenshot', {
@@ -1479,7 +1449,6 @@ async function main() {
         break;
       }
       case 'eval': {
-        need(1, 'JavaScript');
         // As in the DevTools console: top-level await; elements described.
         const r = await cdp.send('Runtime.evaluate', { expression: rest[0], awaitPromise: true, replMode: true }, Number(opts.timeout) || 20000);
         if (r.exceptionDetails) fail(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
@@ -1492,8 +1461,6 @@ async function main() {
         await print(JSON.stringify(value ?? null, null, 1));
         break;
       }
-      default:
-        fail(`unknown command ${command}\n${USAGE}`, 2);
     }
     for (const note of cdp.notes) await print(note);
   } finally {
