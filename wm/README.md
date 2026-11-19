@@ -33,9 +33,9 @@ built around several seats on one screen:
   Each screen shows the workspace of the seat looking at it, always one of
   its own, drawn with that seat's view; a screen nobody looks at shows its
   first. A new screen goes to a seat no screen shows, whose workspace comes
-  over with it, and each screen draws only its own windows. Workspaces
-  have ids that never change, in one map; each screen holds the order of its
-  own, made on demand (Mod+5 on a screen with three makes the fourth and fifth).
+  over with it, and each screen draws only its own windows. A screen's
+  workspaces are made on demand (Mod+5 on a screen with three makes the
+  fourth and fifth).
 - **Windows open where they were launched**: on the workspace of the seat
   whose command started them, which wm marks in the environment
   (`WM_LAUNCH_SEAT`) its processes inherit, through any double fork, and
@@ -44,9 +44,8 @@ built around several seats on one screen:
   joins the layout when it first shows something, and leaves it when it
   unmaps.
 
-`references/` (git-ignored) has the sources it learns from: niri (scrolling
-layout and animations on smithay), smithay, cosmic-comp, scroll, sway,
-wlroots, Hyprland.
+[`AGENTS.md`](AGENTS.md) is how to work on it: building, tests, where
+things are in the source, and its status.
 
 ## Run (nested in the current compositor)
 
@@ -102,7 +101,7 @@ change to this setting, restart wm.
 
 A session locker (swaylock, hyprlock: `ext-session-lock`) locks every seat,
 an agent's too: screens show only the locker, every keyboard goes to it,
-`wm msg` refuses all but `tree`, `help`, `subscribe` and `reload`, and
+`wm msg` refuses all but `tree`, `stats`, `help`, `subscribe` and `reload`, and
 screenshots fail. Only the combos listed in `locked_bindings`
 (`["XF86AudioMute", "XF86AudioRaiseVolume"]`) run. A locker that crashes
 leaves the session locked; start another to unlock. See `src/protocols/lock.rs`.
@@ -135,8 +134,7 @@ focuses without scrolling. Seats start on workspaces of their own (seat0 on
 The direct backend uses libseat for device access, udev for GPU and monitor
 hotplug, libinput for devices, and a damage-tracked DRM compositor per output.
 Winit remains the default, so existing nested runs and headless tests keep
-using it. The direct backend has been validated in Misu's KVM guest with
-virtio-gpu.
+using it.
 
 Build dependencies on Arch include `libinput`, `seatd` (libseat), `libdisplay-info`,
 `libdrm`, `mesa`, `libglvnd`, `systemd-libs` and `pkgconf`. From an active VT
@@ -151,8 +149,7 @@ Devices use seat 0 unless their exact libinput name is in the config file's
 logged when devices connect; seat indices start at zero and must be below
 the number of seats. On DRM, Ctrl+Alt+F1 through F12 switch VTs.
 Session pause and device removal release held input, and returning to the VT
-restores scanout. Monitor unplug preserves its screen number and workspaces.
-Clients can hand over GPU buffers through linux-dmabuf (as Mesa's EGL does) as
+restores scanout. Clients can hand over GPU buffers through linux-dmabuf (as Mesa's EGL does) as
 well as `wl_shm`.
 
 Bars, launchers and backgrounds (Quickshell, fuzzel) use the layer shell.
@@ -161,15 +158,9 @@ tree` shows each screen's `area` and `layers`. A launcher that wants the
 keyboard gets the keyboard of the seat that started it (`layer_focus` in
 the tree), and gives it back to that seat's window when it closes.
 
-VM checks cover a terminal's scanout, keyboard and absolute/relative pointer input,
-device assignment to separate seats, two outputs, input/connector/GPU
-unplug and replug, all outputs disconnected, VT recovery, and clean shutdown.
-A regression test covers GPU card renumbering without changing screen IDs.
-Blank output submitted zero frames over a two-second idle check. With
-`RUST_LOG=wm=trace`, submissions appear as `DRM frame queued`. A live mode
-change keeps the screen number. wm is made for one GPU driving every screen;
-rendering across two GPUs isn't supported. The nested e2e test does not
-exercise the direct backend, but it does check Chromium's dmabufs are imported.
+With `RUST_LOG=wm=trace`, frame submissions are logged as `DRM frame
+queued`. A live mode change keeps the screen number. wm is made for one GPU
+driving every screen; rendering across two GPUs isn't supported.
 
 ## Control socket
 
@@ -198,68 +189,11 @@ Bindings, menus and focus following the mouse behave as for anyone.
 Other programs capture through `ext-image-copy-capture`: a screen as it
 shows (`grim -o NAME`), or a window alone, wherever it is and whether or
 not anyone sees it (`grim -T ID`, with its id from `wm msg tree`).
-hyprpicker and xdg-desktop-portal-wlr use it too.
+xdg-desktop-portal-wlr uses it too; recorders that don't speak it yet
+(wf-recorder) get `wlr-screencopy`.
 
-## Tests
+## In Misu
 
-```sh
-cargo test                       # everything
-cargo test --test unit           # the unit tests
-cargo test --test unit layout::  # one subject of them
-cargo test --test e2e
-```
-
-`tests/unit.rs` holds the unit tests, a module per subject: the layout
-(with fake windows), animations, screens, the socket's commands and events,
-and the options. `tests/e2e.rs` runs wm
-nested in a headless scroll (nothing on screen) with foot windows and checks
-it through the socket: focus and scrolling, a second seat launching on its own
-workspace off screen (through a forking launcher), two seats with their own
-views of one workspace, clicks after a scroll, a seat's animations on and off,
-grim capturing the screen and an unseen window, full screen over a bar,
-a dialog floating over its window, a menu's grab, an X11 app and its
-dialog, workspaces, closing, reaping, a second screen that draws only its own
-windows, unplugging one (its workspace floats, its viewer moves), taking a
-floating workspace over, plugging it back, a new screen for an unseen seat,
-quitting, and that a wm inside another leaves the outer socket alone. It is skipped without `scroll` and `foot`, and leaves
-logs and a screenshot in `target/tmp/e2e/`.
-
-## Layout
-
-- `src/main.rs`: starts it; the rest is a library for the tests
-- `src/state.rs`: compositor state: seats, screens (their ids, and
-  recognizing a monitor), workspaces, windows, focus
-- `src/layout.rs`: columns, each seat's view of them, and animated values
-  that retarget instead of restarting
-- `src/ipc/mod.rs`: the control socket, `wm msg`, and what `subscribe` hears
-- `src/lib.rs` and `config.json`: options, the config file, default bindings
-- `src/input/bindings.rs`: key combos and the commands they run
-- `src/input/mod.rs`: input routing, and the actions bindings and `wm msg` run
-- `src/backend/shot.rs`: screenshots of a seat's own view, drawn off screen
-- `src/protocols/capture.rs`: capture for other programs (grim, screen sharing)
-- `src/protocols/decorations.rs`: no title bars from apps; borders, and the colors
-- `src/input/cursor.rs`: each seat's cursor, from the theme or the app
-- `src/input/settings.rs`: input settings: keyboard layout and repeat, touchpad
-  and mouse options, focus following the mouse
-- `src/protocols/xwayland.rs`: X11 apps, through xwayland-satellite
-- `src/backend/winit.rs`: the nested backend and rendering
-- `src/backend/udev.rs`: the direct DRM backend, session lifecycle, hotplug and devices
-- `src/protocols/layers.rs`: the layer shell: bars and launchers, their room and focus
-- `src/protocols/handlers.rs`: Wayland protocol handlers, the clipboards and idle notify
-- `tests/unit.rs`, `tests/e2e.rs`: see Tests
-
-## Next
-
-- dma-buf capture and a sway-compatible IPC
-- Shadows (Misu's look under scroll; corners are rounded)
-
-Misu's session is installed from `modules/wm/` in the parent checkout. It builds
-this compositor with cargo, starts the DRM backend and supplies Misu's bindings
-and startup commands. foot is the terminal; agent tools use an independent seat.
-Nightlight and unsupported layout actions are left out. See the root AGENTS.md
-for the VM workflow and `modules/wm/config.json` for the desktop configuration.
-
-Screen sharing is VM-checked through the bar picker and the fullscreen fuzzel
-fallback, including delivery of a real PipeWire frame. Misu uses the upstream
-portal package for the initial-frame fix in 0.9 (`test/portal-check.py` in the
-parent checkout).
+Misu installs it from `modules/wm/` in the parent checkout, which supplies
+the session, Misu's bindings and startup commands (`modules/wm/config.json`);
+see the parent `AGENTS.md`.

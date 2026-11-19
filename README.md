@@ -32,10 +32,10 @@ it: `ln -s /opt/misu ~/Projects/misu`.
 
 ## Layout
 
-- `modules/`: `base` (network, audio, fonts), `intel` (drivers, firmware),
-  `boot` (Limine, straight to the login screen; Snapper snapshots),
-  `greeter` (login screen), `wm` (built from `wm/`, config and the `misu-*` commands), `bar`
-  (Quickshell), `theme` (palette, GTK/Qt), `shell` and `apps`; each has its `packages.txt`, `install.sh` and `uninstall.sh`
+- `modules/`: `base`, `intel`, `boot`, `greeter`, `wm`, `bar`, `theme`,
+  `shell` and `apps`, each with its `packages.txt`, `install.sh` and
+  `uninstall.sh`; `AGENTS.md` says what each holds
+- `wm/`: the compositor (see `wm/README.md`)
 - `test/vm.sh`: Arch test VM under KVM
 
 Testing in the KVM VM is optional; changes can be tried on the laptop directly
@@ -52,5 +52,4 @@ Misu starts `wm --backend drm`, with foot as the terminal. Keyboard and
 startup settings are in `modules/wm/config.json`; Super+Ctrl+Shift+R regenerates
 the runtime config and reloads it, and Super+Ctrl+Shift+Q restarts wm (a new
 build) without logging out; open apps close, the bar comes back. Matugen supplies wm and foot colors.
-Nightlight and compositor actions wm does not support are omitted.
 Agents use an independent wm seat; see `modules/wm/skills/misu-agent-seat`.
