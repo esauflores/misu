@@ -2,9 +2,9 @@
 """Check config generation and seat isolation without a running compositor."""
 import json
 import os
-from pathlib import Path
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / 'modules/wm/bin'
@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as directory:
     for args, expected in cases:
         result = subprocess.run(args, env=env, text=True, capture_output=True, check=True)
         assert json.loads(result.stdout) == ['msg', 'seat', '1'] + expected
-    refused = subprocess.run(['misu-ai-workspace', '9'], env=env, capture_output=True)
+    refused = subprocess.run(['misu-ai-workspace', '9'], env=env, capture_output=True, check=False)
     assert refused.returncode != 0
     # Screenshots must use the user's screen even while another seat is active.
     tree = {'ok': True, 'result': {'seats': [

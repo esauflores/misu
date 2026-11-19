@@ -10,12 +10,14 @@ Arch packages), consumes an actual frame and rejects empty or uniform buffers.
 Set MISU_PORTAL_FRAMES=3 with a changing test window to check successive frames.
 """
 import os
-from pathlib import Path
-import subprocess
-import time
-import tempfile
 import shlex
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
 from gi.repository import Gio, GLib
+
 bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 responses = {}
 def response(conn, sender, path, interface, signal, params):

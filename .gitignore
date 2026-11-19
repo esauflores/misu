@@ -2,6 +2,7 @@ result
 result-*
 *.qcow2
 __pycache__/
+.ruff_cache/
 # filled by Quickshell with this machine's paths, for qmlls (Zed)
 .qmlls.ini
 .qmlls-build/
