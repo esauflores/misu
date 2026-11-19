@@ -27,7 +27,11 @@ misu-agent-seat animations off
 Inspect screenshots before choosing coordinates; they show this seat's view,
 including windows off the user's screen. Focus windows by their IDs from tree.
 `open` takes an executable command (not an app search or a desktop entry name).
-IPC replies are JSON: check `error` and the command's exit status. Spawn replies
+IPC replies are JSON: check `error` and the command's exit status.
+The user can switch your seat off at any time (the robot in the bar): then
+every command fails with "seat 1 is paused", and so does `misu-ai-browser`.
+Stop, tell the user, and wait: only the user's click on the bar switches it
+back on. Spawn replies
 confirm process launch, not that an app opened a window; inspect tree afterward.
 
 The user's apps never see your seat: you can see their windows in screenshots

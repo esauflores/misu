@@ -1227,6 +1227,14 @@ async function main() {
   if (!command || command === 'help' || command === '--help') return print(USAGE);
   const COMMANDS = ['open', 'tabs', 'close-tab', 'goto', 'back', 'forward', 'reload', 'snapshot', 'text', 'click', 'hover', 'type', 'fill', 'form', 'select', 'upload', 'key', 'scroll', 'wait', 'shot', 'eval', 'close'];
   if (!COMMANDS.includes(command)) fail(`no command ${command}; the commands: ${COMMANDS.join(', ')} (help: what each takes)`, 2);
+  // The seat's work, for the bar's agent button; refused while the user
+  // has it switched off, and so is everything here.
+  try {
+    execFileSync('wm', ['msg', 'seat', seat, 'busy'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch (err) {
+    const reply = (() => { try { return JSON.parse(err.stdout); } catch { return null; } })();
+    if (reply?.error?.includes('paused')) fail(`${reply.error}: stop, and tell the user`);
+  }
   // fill and type take the text first, select the target first: a number
   // first and words after is a target and its text, either way.
   if (['fill', 'type'].includes(command) && rest.length === 2 && /^\d+$/.test(rest[0]) && !/^\d+$/.test(rest[1])) rest.reverse();

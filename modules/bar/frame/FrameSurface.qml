@@ -20,6 +20,7 @@ import "../plugins/clipboard" as PluginClipboard
 import "../plugins/wallpaper" as PluginWallpaper
 import "../plugins/keys" as PluginKeys
 import "../plugins/record" as PluginRecord
+import "../plugins/agent" as PluginAgent
 import "../plugins/session" as PluginSession
 import "../plugins/settings" as PluginSettings
 import "../plugins/share" as PluginShare
@@ -68,7 +69,7 @@ Popout {
     readonly property var bodies: ({
         aiusage: aiusageBody, audio: audioBody, battery: batteryBody, bluetooth: bluetoothBody,
         calendar: calendarBody, clipboard: clipboardBody, keys: keysBody, launcher: launcherBody,
-        mpris: mprisBody, network: networkBody, notifications: notificationsBody, record: recordBody,
+        mpris: mprisBody, network: networkBody, notifications: notificationsBody, record: recordBody, agent: agentBody,
         session: sessionBody, settings: settingsBody, share: shareBody, wallpaper: wallpaperBody
     })
     readonly property Component pluginBody: Plugins.hasPopout(root.kind) ? root.bodies[root.kind] ?? null : null
@@ -87,6 +88,7 @@ Popout {
     Component { id: networkBody; PluginNetwork.Popout {} }
     Component { id: notificationsBody; PluginNotifications.Popout {} }
     Component { id: recordBody; PluginRecord.Popout {} }
+    Component { id: agentBody; PluginAgent.Popout {} }
     Component { id: sessionBody; PluginSession.Popout {} }
     Component { id: settingsBody; PluginSettings.Popout {} }
     Component { id: shareBody; PluginShare.Popout {} }

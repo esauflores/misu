@@ -18,6 +18,9 @@ const plugins = {
     "notifications": { rail: ["notifications"], popout: { minWidth: 300 } },
     "mpris": { rail: ["mpris"], popout: { minWidth: 340 } },
     "aiusage": { rail: ["ai-usage"], popout: { minWidth: 280 } },
+    // The agent's seat: a robot that pulses while it works and opens its
+    // card, with the on/off switch (mouse only: wm takes it only from a click).
+    "agent": { rail: ["agent"], popout: { minWidth: 260 } },
     // No rail button: Super+Space opens it over IPC.
     "launcher": { rail: [], popout: { minWidth: 360, keyboard: "exclusive" } },
     // Clipboard history (cliphist); no rail button, Super+Shift+V opens it.
@@ -30,7 +33,7 @@ const plugins = {
     // The wm key bindings, searchable and runnable; Super+K opens it.
     "keys": { rail: [], popout: { minWidth: 380, keyboard: "exclusive" } },
     // Settings card behind the cog at the rail's end: the capture modes.
-    "settings": { rail: ["settings"], popout: { minWidth: 260 } },
+    "settings": { rail: ["settings"], popout: { minWidth: 280 } },
     // Lock, suspend, log out, restart, power off; Super+Esc.
     "session": { rail: [], popout: { minWidth: 260, keyboard: "exclusive" } },
     // What to share on a screen share; no rail button, the portal opens it.
