@@ -1,4 +1,3 @@
-.pragma library
 
 // Reads `ai-usagebar usage --json`: { schema_version, entries: [{ id,
 // display_name, plan, account, status, error, stale, sections: [...] }] }.

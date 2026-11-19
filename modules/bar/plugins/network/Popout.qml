@@ -4,6 +4,7 @@ import QtQuick
 import "../../popouts"
 import "../.."
 import qs.services
+import qs.plugins.network
 
 // Network popout: a frame-edge card (shared PopoutCard, so it opens and melts
 // like the music card) leading with the current link (wired or the joined
@@ -14,11 +15,8 @@ import qs.services
 // singleton; the surface takes the keyboard only while a password or hidden-
 // network field is open (`wantsKeyboard`; any other click leaves the window's
 // focus alone), and dismisses on an outside click.
-Item {
+PopoutBody {
     id: root
-
-    property real s: 1
-    property bool open: false
 
     // a hidden network has no scanned AP, so it joins through the daemon intent
     // with 802-11-wireless.hidden set; these drive the inline join card.
@@ -32,7 +30,7 @@ Item {
     // password rows expanded; with the hidden-network card, what makes the
     // surface take the keyboard (CardManager reads wantsKeyboard).
     property int pwRowsOpen: 0
-    readonly property bool wantsKeyboard: root.open && (root.hiddenOpen || root.pwRowsOpen > 0)
+    wantsKeyboard: root.open && (root.hiddenOpen || root.pwRowsOpen > 0)
 
     function openHidden() {
         root.hiddenOpen = true;
@@ -72,15 +70,11 @@ Item {
     }
 
     readonly property real pad: 11 * root.s
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
 
     readonly property bool wifiOn: Network.wifiRadio
     readonly property bool wiredUp: Network.kind === "ethernet"
     readonly property bool wifiUp: Network.kind === "wifi"
     readonly property string activeSsid: Network.activeSsid
-    readonly property bool anyLink: root.wifiOn || root.wiredUp
     property bool scanning: false
 
     // available networks: one row per SSID+band, the strongest AP kept and the
@@ -246,8 +240,8 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 radius: 3 * root.s
-                color: apTap.pressed ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.16)
-                    : (apHover.hovered ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08) : "transparent")
+                color: apTap.pressed ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.16)
+                    : (apHover.hovered ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.08) : "transparent")
                 Behavior on color { ColorAnimation { duration: Motion.fast } }
             }
             MaterialIcon {
@@ -257,7 +251,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 size: 14 * root.s
                 name: root.bars(apr.ap.strength)
-                color: root.inkDim
+                color: Theme.cardInkDim
             }
             Text {
                 anchors.left: apIcon.right
@@ -266,7 +260,7 @@ Item {
                 anchors.rightMargin: 6 * root.s
                 anchors.verticalCenter: parent.verticalCenter
                 text: apr.ap.ssid
-                color: root.ink
+                color: Theme.cardInk
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h5 * root.s
                 elide: Text.ElideRight
@@ -281,7 +275,7 @@ Item {
                     visible: (apr.ap.band || "") !== "" && !!root.multiBandSsids[apr.ap.ssid]
                     anchors.verticalCenter: parent.verticalCenter
                     text: apr.ap.band || ""
-                    color: root.inkDim
+                    color: Theme.cardInkDim
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h6 * root.s
                 }
@@ -290,13 +284,13 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     size: 11 * root.s
                     name: "lock"
-                    color: root.inkDim
+                    color: Theme.cardInkDim
                 }
                 Text {
                     visible: apr.connecting
                     anchors.verticalCenter: parent.verticalCenter
                     text: "…"
-                    color: root.inkDim
+                    color: Theme.cardInkDim
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h6 * root.s
                 }
@@ -329,7 +323,7 @@ Item {
                 radius: 3 * root.s
                 color: "transparent"
                 border.width: Theme.borderWidth
-                border.color: root.line
+                border.color: Theme.cardLine
                 TextInput {
                     id: pwField
                     anchors.left: parent.left
@@ -337,7 +331,7 @@ Item {
                     anchors.leftMargin: 8 * root.s
                     anchors.rightMargin: 4 * root.s
                     anchors.verticalCenter: parent.verticalCenter
-                    color: root.ink
+                    color: Theme.cardInk
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h5 * root.s
                     echoMode: eye.show ? TextInput.Normal : TextInput.Password
@@ -347,7 +341,7 @@ Item {
                         anchors.fill: parent
                         verticalAlignment: Text.AlignVCenter
                         text: "Password"
-                        color: root.inkDim
+                        color: Theme.cardInkDim
                         font: pwField.font
                         visible: pwField.text.length === 0 && !pwField.activeFocus
                     }
@@ -360,7 +354,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     size: 13 * root.s
                     name: eye.show ? "visibility_off" : "visibility"
-                    color: root.inkDim
+                    color: Theme.cardInkDim
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: eye.show = !eye.show }
                 }
@@ -434,14 +428,14 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 size: 27 * root.s
                 name: "wifi"
-                color: root.inkDim
+                color: Theme.cardInkDim
                 opacity: 0.5
             }
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: "Wi-Fi is off"
-                color: root.ink
+                color: Theme.cardInk
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h5 * root.s
                 font.weight: Font.DemiBold
@@ -466,8 +460,8 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 radius: 3 * root.s
-                color: curTap.pressed ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.16)
-                    : (curHover.hovered ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08) : "transparent")
+                color: curTap.pressed ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.16)
+                    : (curHover.hovered ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.08) : "transparent")
                 Behavior on color { ColorAnimation { duration: Motion.fast } }
             }
             MaterialIcon {
@@ -486,7 +480,7 @@ Item {
                 anchors.rightMargin: 6 * root.s
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.wiredUp ? "Wired" : root.wifiUp ? root.activeSsid : "Joining…"
-                color: root.ink
+                color: Theme.cardInk
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h5 * root.s
                 font.weight: Font.DemiBold
@@ -501,7 +495,7 @@ Item {
                     : current.connecting ? ""
                     : Network.vpnActive ? "VPN · " + Network.vpnName
                     : "Connected"
-                color: root.wifiUp && curHover.hovered ? Theme.error : root.inkDim
+                color: root.wifiUp && curHover.hovered ? Theme.error : Theme.cardInkDim
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h6 * root.s
             }
@@ -516,7 +510,7 @@ Item {
         Rectangle {
             width: parent.width
             height: 1
-            color: root.line
+            color: Theme.cardLine
             visible: current.visible && root.wifiOn
         }
 
@@ -539,7 +533,7 @@ Item {
             leftPadding: 7 * root.s
             text: root.showAll ? "Fewer"
                 : "%1 more".arg(root.availableNets.length - root.shortList)
-            color: moreHover.hovered ? root.ink : root.inkDim
+            color: moreHover.hovered ? Theme.cardInk : Theme.cardInkDim
             font.family: Theme.fontPrimary
             font.pixelSize: Theme.h6 * root.s
             Behavior on color { ColorAnimation { duration: 120 } }
@@ -551,7 +545,7 @@ Item {
             visible: root.wifiOn && root.availableNets.length === 0
             horizontalAlignment: Text.AlignHCenter
             text: root.scanning ? "Scanning…" : "No networks found"
-            color: root.inkDim
+            color: Theme.cardInkDim
             font.family: Theme.fontPrimary
             font.pixelSize: Theme.h6 * root.s
             topPadding: 2 * root.s
@@ -559,7 +553,7 @@ Item {
         Rectangle {
             width: parent.width
             height: 1
-            color: root.line
+            color: Theme.cardLine
             visible: root.wifiOn
         }
         Text {
@@ -567,7 +561,7 @@ Item {
             visible: root.wifiOn && !root.hiddenOpen
             leftPadding: 7 * root.s
             text: "Hidden network…"
-            color: hiddenLinkHover.hovered ? root.ink : root.inkDim
+            color: hiddenLinkHover.hovered ? Theme.cardInk : Theme.cardInkDim
             font.family: Theme.fontPrimary
             font.pixelSize: Theme.h6 * root.s
             Behavior on color { ColorAnimation { duration: 120 } }
@@ -585,7 +579,7 @@ Item {
                 radius: 3 * root.s
                 color: "transparent"
                 border.width: Theme.borderWidth
-                border.color: root.line
+                border.color: Theme.cardLine
                 TextInput {
                     id: hiddenSsidField
                     KeyNavigation.tab: hiddenPwField
@@ -594,7 +588,7 @@ Item {
                     anchors.leftMargin: 8 * root.s
                     anchors.rightMargin: 8 * root.s
                     verticalAlignment: TextInput.AlignVCenter
-                    color: root.ink
+                    color: Theme.cardInk
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h5 * root.s
                     clip: true
@@ -606,7 +600,7 @@ Item {
                         anchors.fill: parent
                         verticalAlignment: Text.AlignVCenter
                         text: "Network name (SSID)"
-                        color: root.inkDim
+                        color: Theme.cardInkDim
                         font: hiddenSsidField.font
                         visible: hiddenSsidField.text.length === 0 && !hiddenSsidField.activeFocus
                     }
@@ -618,7 +612,7 @@ Item {
                 radius: 3 * root.s
                 color: "transparent"
                 border.width: Theme.borderWidth
-                border.color: root.line
+                border.color: Theme.cardLine
                 TextInput {
                     id: hiddenPwField
                     KeyNavigation.tab: hiddenSsidField
@@ -630,7 +624,7 @@ Item {
                     anchors.leftMargin: 8 * root.s
                     anchors.rightMargin: 4 * root.s
                     verticalAlignment: TextInput.AlignVCenter
-                    color: root.ink
+                    color: Theme.cardInk
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h5 * root.s
                     echoMode: hiddenEye.show ? TextInput.Normal : TextInput.Password
@@ -643,7 +637,7 @@ Item {
                         anchors.fill: parent
                         verticalAlignment: Text.AlignVCenter
                         text: "Password (leave empty if open)"
-                        color: root.inkDim
+                        color: Theme.cardInkDim
                         font: parent.font
                         visible: parent.text.length === 0 && !parent.activeFocus
                     }
@@ -656,7 +650,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     size: 13 * root.s
                     name: hiddenEye.show ? "visibility_off" : "visibility"
-                    color: root.inkDim
+                    color: Theme.cardInkDim
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: hiddenEye.show = !hiddenEye.show }
                 }

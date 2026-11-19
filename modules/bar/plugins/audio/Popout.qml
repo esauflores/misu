@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.services
 import "../../popouts"
-import "../.."
+import qs.plugins.audio
 
 // Audio popout: the mixer card grown off the speaker/mic rail widget (shared
 // PopoutCard, so it opens and melts like the music card). Output and input each
@@ -13,16 +13,10 @@ import "../.."
 // give every playback stream its own fader on one line, and the recording
 // section does the same for apps capturing the mic. All live off Pipewire via
 // Audio.
-Item {
+PopoutBody {
     id: root
 
-    property real s: 1
-    property bool open: false
-
     readonly property real pad: 11 * root.s
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
 
     readonly property var sink: Audio.sink
     readonly property var source: Audio.source
@@ -48,7 +42,7 @@ Item {
 
     component SectionLabel: Text {
         leftPadding: root.indent
-        color: root.inkDim
+        color: Theme.cardInkDim
         font.family: Theme.fontPrimary
         font.pixelSize: Theme.h6 * root.s
     }
@@ -88,7 +82,7 @@ Item {
                     anchors.rightMargin: 8 * root.s
                     anchors.verticalCenter: parent.verticalCenter
                     text: Audio.profileLabel() + "  ⇄"
-                    color: profHover.hovered ? root.ink : root.inkDim
+                    color: profHover.hovered ? Theme.cardInk : Theme.cardInkDim
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h6 * root.s
                     HoverHandler { id: profHover; cursorShape: Qt.PointingHandCursor }
@@ -155,7 +149,7 @@ Item {
         Rectangle {
             width: parent.width
             height: 1
-            color: root.line
+            color: Theme.cardLine
         }
 
         // ── per-app playback ──────────────────────────────────────────────────
@@ -181,7 +175,7 @@ Item {
                 width: parent.width
                 leftPadding: root.indent
                 text: "Nothing playing"
-                color: root.inkDim
+                color: Theme.cardInkDim
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h5 * root.s
             }

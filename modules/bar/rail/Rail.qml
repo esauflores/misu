@@ -32,7 +32,7 @@ Item {
         id: slot
         RailWidget {
             edge: "right"
-            scale: root.widgetScale
+            s: root.widgetScale
             onMenuRequested: (id, ownerRect) => root.menuRequested(id, ownerRect)
         }
     }
@@ -44,13 +44,13 @@ Item {
         width: root.width
         height: root.height - root.endMargin * 2 - 3
 
-        RailZone { id: top; anchors.fill: parent; ids: root.rail.top; align: "start"; spacing: root.gap; delegate: slot }
+        RailZone { id: topZone; anchors.fill: parent; ids: root.rail.top; align: "start"; spacing: root.gap; delegate: slot }
         RailZone {
             anchors.fill: parent; ids: root.rail.center; align: "center"; spacing: root.gap; delegate: slot
-            leadExtent: top.implicitHeight
-            tailExtent: bottom.implicitHeight
+            leadExtent: topZone.implicitHeight
+            tailExtent: bottomZone.implicitHeight
             z: 1
         }
-        RailZone { id: bottom; anchors.fill: parent; ids: root.rail.bottom; align: "end"; spacing: root.gap; delegate: slot }
+        RailZone { id: bottomZone; anchors.fill: parent; ids: root.rail.bottom; align: "end"; spacing: root.gap; delegate: slot }
     }
 }

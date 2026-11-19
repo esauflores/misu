@@ -7,26 +7,19 @@ import "../../popouts"
 import "../.."
 import qs.services
 
-// Session card (Super+Esc): the 力 SESSION title with the uptime, then Lock,
+// Session card (Super+Esc): the SESSION title with the uptime, then Lock,
 // Suspend, Log out, Restart and Power off. Up/Down (Tab, J/K) to move, Enter
 // or a click to run, or the action's letter. Log out, Restart and Power off
 // arm on the first press and run on the second, so a stray key ends nothing.
 // Takes the keyboard while open (keyboard: "exclusive" in index.js).
-Item {
+PopoutBody {
     id: root
-
-    property real s: 1
-    property bool open: false
-    signal requestClose()
 
     readonly property real pad: 12 * root.s
     readonly property real rowH: 42 * root.s
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
     // selection in plain ink, as in the launcher; armed rows go red
-    readonly property color selBg: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08)
-    readonly property color hoverBg: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.04)
+    readonly property color selBg: Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.08)
+    readonly property color hoverBg: Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.04)
 
     readonly property var actions: [
         { key: "L", label: "Lock", icon: "lock", confirm: false, cmd: ["misu-lock"] },
@@ -114,24 +107,10 @@ Item {
         anchors.margins: root.pad
         spacing: 10 * root.s
 
-        Item {
-            width: parent.width
-            height: 20 * root.s
-            PopoutTitle {
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                text: "SESSION"
-                s: root.s
-            }
-            Text {
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.uptime
-                color: root.inkDim
-                font.family: Theme.fontPrimary
-                font.pixelSize: Theme.h6 * root.s
-                font.letterSpacing: 0.6
-            }
+        PopoutHead {
+            title: "SESSION"
+            note: root.uptime
+            s: root.s
         }
 
         Column {
@@ -145,7 +124,7 @@ Item {
                     readonly property bool selected: row.index === root.current
                     readonly property bool isArmed: row.index === root.armed
                     // the armed row reads in the warning red
-                    readonly property color tone: row.isArmed ? Theme.error : root.ink
+                    readonly property color tone: row.isArmed ? Theme.error : Theme.cardInk
 
                     width: parent.width
                     height: root.rowH
@@ -171,7 +150,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         name: row.modelData.icon
                         size: 18 * root.s
-                        color: row.selected || row.isArmed ? row.tone : root.inkDim
+                        color: row.selected || row.isArmed ? row.tone : Theme.cardInkDim
                     }
                     Text {
                         anchors.left: glyph.right
@@ -180,7 +159,7 @@ Item {
                         anchors.rightMargin: 8 * root.s
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.isArmed ? row.modelData.label + "? Press again" : row.modelData.label
-                        color: row.isArmed ? Theme.error : row.selected ? root.ink : Theme.surfaceText
+                        color: row.isArmed ? Theme.error : row.selected ? Theme.cardInk : Theme.surfaceText
                         font.family: Theme.fontPrimary
                         font.pixelSize: Theme.h4 * root.s
                         font.weight: row.selected || row.isArmed ? Font.Medium : Font.Normal
@@ -196,11 +175,11 @@ Item {
                         height: 18 * root.s
                         color: "transparent"
                         border.width: 1
-                        border.color: row.selected || row.isArmed ? row.tone : root.line
+                        border.color: row.selected || row.isArmed ? row.tone : Theme.cardLine
                         Text {
                             anchors.centerIn: parent
                             text: row.modelData.key
-                            color: row.selected || row.isArmed ? row.tone : root.inkDim
+                            color: row.selected || row.isArmed ? row.tone : Theme.cardInkDim
                             font.family: Theme.fontPrimary
                             font.pixelSize: Theme.h6 * root.s
                             font.weight: Font.Medium
@@ -212,7 +191,7 @@ Item {
             }
         }
 
-        Rectangle { width: parent.width; height: 1; color: root.line }
+        Rectangle { width: parent.width; height: 1; color: Theme.cardLine }
         Item {
             width: parent.width
             height: hints.implicitHeight

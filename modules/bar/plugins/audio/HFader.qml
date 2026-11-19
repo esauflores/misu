@@ -1,7 +1,6 @@
 import QtQuick
 import qs.services
 import "../.."
-import "fader.js" as Fader
 
 // horizontal ink fader for the mixer: a matte thread track with a vermilion
 // fill and a flat tick; the leading glyph doubles as a mute toggle; a faint VU
@@ -28,9 +27,12 @@ Item {
 
     property real wheelAcc: 0
 
+    function clamp01(v) {
+        return Math.max(0, Math.min(1, v));
+    }
     // nudge by signed percent, clamped, firing both signals so hardware tracks.
     function step(deltaPct) {
-        var v = Fader.stepped(root.value, deltaPct);
+        var v = root.clamp01(root.value + deltaPct / 100);
         root.moved(v);
         root.committed(v);
     }
@@ -65,7 +67,7 @@ Item {
         width: 34 * root.s
         horizontalAlignment: Text.AlignRight
         text: root.valueLabel
-        color: (root.muted || !root.lit) ? Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0) : Theme.inkOn(Theme.effectiveSurface, Theme.surfaceText)
+        color: (root.muted || !root.lit) ? Theme.cardInkDim : Theme.inkOn(Theme.effectiveSurface, Theme.surfaceText)
         opacity: (root.lit || root.muted) ? 1 : 0.7
         font.family: Theme.fontPrimary
         font.pixelSize: Theme.h6 * root.s
@@ -96,7 +98,7 @@ Item {
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
-                width: parent.width * Fader.clamp01(root.value)
+                width: parent.width * root.clamp01(root.value)
                 radius: parent.radius
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
@@ -115,7 +117,7 @@ Item {
             color: Theme.outline
             anchors.verticalCenter: thread.verticalCenter
             x: Math.max(0, Math.min(parent.width - width,
-                Fader.clamp01(root.value) * parent.width - width / 2))
+                root.clamp01(root.value) * parent.width - width / 2))
             opacity: root.lit ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: Motion.fast } }
             Behavior on x { enabled: !drag.pressed; NumberAnimation { duration: Motion.fast } }
@@ -129,7 +131,7 @@ Item {
             preventStealing: true
             cursorShape: Qt.PointingHandCursor
             function setFromX(mx) {
-                root.moved(Fader.clamp01(mx / width));
+                root.moved(root.clamp01(mx / width));
             }
             onPressed: (e) => setFromX(e.x)
             onPositionChanged: (e) => { if (pressed) setFromX(e.x); }

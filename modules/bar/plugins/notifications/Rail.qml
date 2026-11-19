@@ -3,17 +3,15 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.services
 import "../../rail"
+import qs.plugins.notifications
 
 // Notifications rail button: a bell (struck through under Do Not Disturb) that
 // opens the notifications card, with a small red dot near its top-right corner
 // while there are notifications the card has not shown yet.
-Item {
+RailSlot {
     id: root
 
-    property string edge: "right"
-    property real scale: 1
-    property string widgetId: "notifications"
-    signal menuRequested(string id, rect ownerRect)
+    widgetId: "notifications"
 
     implicitWidth: btn.implicitWidth
     implicitHeight: btn.implicitHeight
@@ -22,7 +20,7 @@ Item {
         id: btn
         anchors.centerIn: parent
         edge: root.edge
-        scale: root.scale
+        s: root.s
         // seen notifications leave the plain bell; only unread ones get the dot.
         icon: Notifs.dnd ? "notifications_off" : "notifications"
         onClicked: root.menuRequested("notifications", Qt.rect(btn.x, btn.y, btn.width, btn.height))

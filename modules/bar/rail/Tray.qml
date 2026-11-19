@@ -17,11 +17,11 @@ Item {
     id: root
 
     required property string edge
-    required property real scale
+    required property real s
 
     readonly property var items: SystemTray.items ? SystemTray.items.values.filter(item => !!item) : []
     readonly property bool horizontal: edge === "top" || edge === "bottom"
-    readonly property real cross: 48 * scale
+    readonly property real cross: 48 * root.s
     property bool revealed: false
 
     readonly property bool selfShown: items.length > 0
@@ -42,7 +42,7 @@ Item {
         anchor.gravity: anchor.edges
         function openFor(it, cell) {
             if (!it.hasMenu) return;
-            const p = cell.mapToItem(root.QsWindow.window.contentItem, 0, 0);
+            const p = cell.mapToItem(null, 0, 0);  // window coordinates
             trayMenu.menu = it.menu;
             trayMenu.anchor.rect = Qt.rect(p.x, p.y, cell.width, cell.height);
             trayMenu.open();
@@ -61,7 +61,7 @@ Item {
             spacing: 0
             RailButton {
                 edge: root.edge
-                scale: root.scale
+                s: root.s
                 icon: "widgets"
                 onClicked: root.revealed = !root.revealed
             }
@@ -79,7 +79,7 @@ Item {
                 }
                 Rectangle {
                     anchors.fill: strip
-                    anchors.margins: -2 * root.scale
+                    anchors.margins: -2 * root.s
                     radius: 0  // misu: square, not rounded
                     color: "transparent"
                     border.width: root.revealed ? 1 : 0
@@ -88,7 +88,7 @@ Item {
                 Row {
                     id: strip
                     anchors.centerIn: parent
-                    spacing: 4 * root.scale
+                    spacing: 4 * root.s
                     Repeater { model: root.items; delegate: itemComp }
                 }
             }
@@ -100,7 +100,7 @@ Item {
             spacing: 0
             RailButton {
                 edge: root.edge
-                scale: root.scale
+                s: root.s
                 icon: "widgets"
                 onClicked: root.revealed = !root.revealed
             }
@@ -117,7 +117,7 @@ Item {
                 }
                 Rectangle {
                     anchors.fill: strip
-                    anchors.margins: -2 * root.scale
+                    anchors.margins: -2 * root.s
                     radius: 0  // misu: square, not rounded
                     color: "transparent"
                     border.width: root.revealed ? 1 : 0
@@ -126,7 +126,7 @@ Item {
                 Column {
                     id: strip
                     anchors.centerIn: parent
-                    spacing: 4 * root.scale
+                    spacing: 4 * root.s
                     Repeater { model: root.items; delegate: itemComp }
                 }
             }
@@ -141,15 +141,15 @@ Item {
 
             // Along-bar slot: minimum 36px; icon (iconSm=16) + 20px pad = 36px exact.
             // Using iconSm keeps tray icons compact relative to dock/status icons.
-            readonly property real iconPx: Theme.iconSm * root.scale
-            readonly property real along: 36 * root.scale
+            readonly property real iconPx: Theme.iconSm * root.s
+            readonly property real along: 36 * root.s
             width: root.horizontal ? along : root.cross
             height: root.horizontal ? root.cross : along
 
             // Smooth hover wash
             Rectangle {
                 anchors.fill: parent
-                anchors.margins: 2 * root.scale
+                anchors.margins: 2 * root.s
                 radius: 0  // misu: square, not rounded
                 color: area.containsMouse
                     ? Qt.rgba(Theme.surfaceText.r, Theme.surfaceText.g, Theme.surfaceText.b,

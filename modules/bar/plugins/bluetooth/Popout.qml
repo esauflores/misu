@@ -6,6 +6,7 @@ import Quickshell.Io
 import "../../popouts"
 import "../.."
 import qs.services
+import qs.plugins.bluetooth
 
 // Bluetooth popout: a frame-edge card (the shared PopoutCard skin, so it opens,
 // melts and dismisses exactly like the music card) leading with the hero for the
@@ -15,16 +16,10 @@ import qs.services
 // Quickshell.Bluetooth and the Audio graph; connecting a bonded device is
 // instant, pairing a fresh one shells the reliable bluetoothctl pair/trust/
 // connect chain. Material clarity, TUI density; never grabs the keyboard.
-Item {
+PopoutBody {
     id: root
 
-    property real s: 1
-    property bool open: false
-
     readonly property real pad: 11 * root.s
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
 
     readonly property var adapter: Bluetooth.defaultAdapter
     readonly property bool hasAdapter: root.adapter !== null
@@ -168,6 +163,44 @@ Item {
     // the shared card skin: same frame + click-swallow the music card uses.
     PopoutCard { anchors.fill: parent }
 
+    // a centered plate when there is no device to show: the glyph, a line
+    // and the action that fixes it.
+    component NoDevicePlate: Column {
+        id: plate
+        property string text: ""
+        property string actionLabel: ""
+        property bool actionEnabled: true
+        signal acted()
+
+        width: parent.width
+        spacing: 7 * root.s
+        topPadding: 6 * root.s
+        bottomPadding: 4 * root.s
+        MaterialIcon {
+            anchors.horizontalCenter: parent.horizontalCenter
+            size: 27 * root.s
+            name: "bluetooth"
+            color: Theme.cardInkDim
+            opacity: 0.55
+        }
+        Text {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: plate.text
+            color: Theme.cardInk
+            font.family: Theme.fontPrimary
+            font.pixelSize: Theme.h5 * root.s
+            font.weight: Font.DemiBold
+        }
+        PopoutAction {
+            anchors.horizontalCenter: parent.horizontalCenter
+            s: root.s
+            enabled: plate.actionEnabled
+            label: plate.actionLabel
+            onClicked: plate.acted()
+        }
+    }
+
     // a device row, flat like the network card's: class glyph, name, and on
     // the right its state (connecting, battery, connected; "Pair" on hover for
     // a new one). Tap focuses it in the hero and connects or pairs.
@@ -184,8 +217,8 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: 3 * root.s
-            color: rTap.pressed ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.16)
-                : (rHover.hovered ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08) : "transparent")
+            color: rTap.pressed ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.16)
+                : (rHover.hovered ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.08) : "transparent")
             Behavior on color { ColorAnimation { duration: Motion.fast } }
         }
         MaterialIcon {
@@ -195,7 +228,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             size: 14 * root.s
             name: BtLink.glyphFor(row.dev)
-            color: row.conn ? Theme.primary : root.inkDim
+            color: row.conn ? Theme.primary : Theme.cardInkDim
         }
         Text {
             anchors.left: rIcon.right
@@ -204,7 +237,7 @@ Item {
             anchors.rightMargin: 6 * root.s
             anchors.verticalCenter: parent.verticalCenter
             text: BtLink.label(row.dev)
-            color: root.ink
+            color: Theme.cardInk
             font.family: Theme.fontPrimary
             font.pixelSize: Theme.h5 * root.s
             font.weight: row.conn ? Font.DemiBold : Font.Normal
@@ -219,7 +252,7 @@ Item {
                 : row.conn ? (row.battery >= 0 ? row.battery + "%" : "Connected")
                 : row.fresh && rHover.hovered ? "Pair"
                 : ""
-            color: root.inkDim
+            color: Theme.cardInkDim
             font.family: Theme.fontPrimary
             font.pixelSize: Theme.h6 * root.s
         }
@@ -268,34 +301,11 @@ Item {
         }
 
         // OFF / BLOCKED plate.
-        Column {
-            width: parent.width
-            spacing: 7 * root.s
+        NoDevicePlate {
             visible: !root.adapterOn
-            topPadding: 6 * root.s
-            bottomPadding: 4 * root.s
-            MaterialIcon {
-                anchors.horizontalCenter: parent.horizontalCenter
-                size: 27 * root.s
-                name: "bluetooth"
-                color: root.inkDim
-                opacity: 0.55
-            }
-            Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: root.blocked ? "Bluetooth is blocked" : "Bluetooth is off"
-                color: root.ink
-                font.family: Theme.fontPrimary
-                font.pixelSize: Theme.h5 * root.s
-                font.weight: Font.DemiBold
-            }
-            PopoutAction {
-                anchors.horizontalCenter: parent.horizontalCenter
-                s: root.s
-                label: root.blocked ? "Unblock" : "Turn on"
-                onClicked: root.toggleAdapter()
-            }
+            text: root.blocked ? "Bluetooth is blocked" : "Bluetooth is off"
+            actionLabel: root.blocked ? "Unblock" : "Turn on"
+            onActed: root.toggleAdapter()
         }
 
         // HERO for the focused device.
@@ -330,7 +340,7 @@ Item {
         Rectangle {
             width: parent.width
             height: 1
-            color: root.line
+            color: Theme.cardLine
             visible: root.adapterOn && root.focusDev !== null && root.railKnown.length > 0
         }
         Column {
@@ -350,7 +360,7 @@ Item {
         Rectangle {
             width: parent.width
             height: 1
-            color: root.line
+            color: Theme.cardLine
             visible: root.adapterOn && root.railFound.length > 0
                 && (root.focusDev !== null || root.railKnown.length > 0)
         }
@@ -372,7 +382,7 @@ Item {
             leftPadding: 7 * root.s
             text: root.showAll ? "Fewer"
                 : "%1 more".arg(root.railFound.length - root.shortList)
-            color: moreHover.hovered ? root.ink : root.inkDim
+            color: moreHover.hovered ? Theme.cardInk : Theme.cardInkDim
             font.family: Theme.fontPrimary
             font.pixelSize: Theme.h6 * root.s
             Behavior on color { ColorAnimation { duration: 120 } }
@@ -381,35 +391,12 @@ Item {
         }
 
         // EMPTY plate.
-        Column {
-            width: parent.width
-            spacing: 7 * root.s
+        NoDevicePlate {
             visible: root.adapterOn && root.focusDev === null && root.railDevices.length === 0
-            topPadding: 6 * root.s
-            bottomPadding: 4 * root.s
-            MaterialIcon {
-                anchors.horizontalCenter: parent.horizontalCenter
-                size: 27 * root.s
-                name: "bluetooth"
-                color: root.inkDim
-                opacity: 0.55
-            }
-            Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: root.discovering ? "Scanning…" : "No devices yet"
-                color: root.ink
-                font.family: Theme.fontPrimary
-                font.pixelSize: Theme.h5 * root.s
-                font.weight: Font.DemiBold
-            }
-            PopoutAction {
-                anchors.horizontalCenter: parent.horizontalCenter
-                s: root.s
-                enabled: !root.discovering
-                label: root.discovering ? "Scanning…" : "Scan"
-                onClicked: root.toggleScan()
-            }
+            text: root.discovering ? "Scanning…" : "No devices yet"
+            actionLabel: root.discovering ? "Scanning…" : "Scan"
+            actionEnabled: !root.discovering
+            onActed: root.toggleScan()
         }
     }
 }

@@ -5,7 +5,8 @@ import Quickshell.Bluetooth
 import "../../popouts"
 import "../.."
 import qs.services
-import "../bluetooth"
+import qs.plugins.bluetooth
+import qs.plugins.battery
 
 // Battery popout, flat like the audio and network cards: the level with what
 // it's doing (charging, time to full or left) and a bar under them, the power
@@ -13,16 +14,10 @@ import "../bluetooth"
 // health, capacity and any connected Bluetooth device's own battery. All live
 // off the Battery + PowerProfiles services. Never grabs the keyboard;
 // dismisses on an outside click.
-Item {
+PopoutBody {
     id: root
 
-    property real s: 1
-    property bool open: false
-
     readonly property real pad: 11 * root.s
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
 
     readonly property real indent: 7 * root.s
 
@@ -71,7 +66,7 @@ Item {
             width: parent.width
             leftPadding: root.indent
             text: "No battery"
-            color: root.inkDim
+            color: Theme.cardInkDim
             font.family: Theme.fontPrimary
             font.pixelSize: Theme.h5 * root.s
         }
@@ -86,7 +81,7 @@ Item {
                 anchors.left: parent.left
                 anchors.leftMargin: root.indent
                 text: Battery.pct + "%"
-                color: Battery.low ? Theme.error : root.ink
+                color: Battery.low ? Theme.error : Theme.cardInk
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h1 * root.s
                 font.weight: Font.Medium
@@ -100,19 +95,19 @@ Item {
                 spacing: 3 * root.s
                 MaterialIcon {
                     visible: Battery.charging
-                    anchors.verticalCenter: state.verticalCenter
+                    anchors.verticalCenter: stateText.verticalCenter
                     size: 13 * root.s
                     name: "bolt"
                     fill: 1
-                    color: root.ink
+                    color: Theme.cardInk
                 }
                 Text {
-                    id: state
+                    id: stateText
                     width: parent.width - (Battery.charging ? 16 * root.s : 0)
                     text: !Battery.hasTime ? Battery.stateLabel
                         : Battery.charging ? "%1 · %2 to full".arg(Battery.stateLabel).arg(Battery.timeStr)
                         : "%1 · %2 left".arg(Battery.stateLabel).arg(Battery.timeStr)
-                    color: root.inkDim
+                    color: Theme.cardInkDim
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h5 * root.s
                     elide: Text.ElideRight
@@ -130,7 +125,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 height: 5 * root.s
                 radius: height / 2
-                color: root.line
+                color: Theme.cardLine
                 Rectangle {
                     width: parent.width * Math.max(0, Math.min(1, Battery.frac))
                     height: parent.height
@@ -155,7 +150,7 @@ Item {
             visible: Battery.present
             width: parent.width
             height: 1
-            color: root.line
+            color: Theme.cardLine
         }
 
         // details, few enough to always show.

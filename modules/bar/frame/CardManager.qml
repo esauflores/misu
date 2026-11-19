@@ -14,7 +14,7 @@ Item {
     anchors.fill: parent
 
     required property string monitorName
-    required property real scale
+    required property real s
     required property var group
     // Distance from the screen edge to the inside of the rail.
     required property real railClearance
@@ -30,7 +30,7 @@ Item {
     readonly property bool anyVisible: {
         if (root.anyOpen) return true;
         for (let i = 0; i < cards.count; ++i) {
-            const c = cards.itemAt(i);
+            const c = cards.itemAt(i) as FrameSurface;
             if (c && (c.heldOpen || c.prog > 0.004)) return true;
         }
         return false;
@@ -43,7 +43,7 @@ Item {
         for (const r of root.records)
             if (r.id === root.openId && r.keyboard) return r.keyboard;
         for (let i = 0; i < cards.count; ++i) {
-            const c = cards.itemAt(i);
+            const c = cards.itemAt(i) as FrameSurface;
             if (c && c.menuOpen && c.wantsKeyboard) return "exclusive";
         }
         return "none";
@@ -54,7 +54,7 @@ Item {
         const t = root.trigger;
         const out = { tx: t ? t.x : 0, ty: t ? t.y : 0, tw: t ? t.width : 0, th: t ? t.height : 0, bx: 0, by: 0, bw: 0, bh: 0 };
         for (let i = 0; i < cards.count; ++i) {
-            const c = cards.itemAt(i);
+            const c = cards.itemAt(i) as FrameSurface;
             if (!c || c.maskW <= 0 || c.maskH <= 0) continue;
             out.bx = c.maskX; out.by = c.maskY; out.bw = c.maskW; out.bh = c.maskH;
         }
@@ -96,7 +96,7 @@ Item {
             group: root.group
             frameThickness: root.railClearance
             radius: Theme.radiusWindow
-            s: root.scale
+            s: root.s
             active: root.active
             record: modelData
             anchor: "right"

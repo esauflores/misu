@@ -1,4 +1,3 @@
-.pragma library
 
 // Misu's built-in plugins, one folder each under plugins/. A plugin provides a
 // Rail.qml for the rail ids it claims (rail/RailWidget loads it in place of a

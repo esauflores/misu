@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
 import qs.services
 
 // misu: workspaces as a strip of dots, the shown one in the primary color.
@@ -10,10 +9,10 @@ Item {
     id: root
 
     required property string edge
-    required property real scale
+    required property real s
 
     readonly property bool horizontal: edge === "top" || edge === "bottom"
-    readonly property real cross: 48 * scale
+    readonly property real cross: 48 * root.s
 
     // Dots 1 to the highest workspace that holds windows or is shown, at
     // least five, with no gaps (on 7, 6 shows too), then the dedicated AI
@@ -51,7 +50,7 @@ Item {
         id: strip
         anchors.centerIn: parent
         columns: root.horizontal ? root.entries.length : 1
-        spacing: 4 * root.scale
+        spacing: 4 * root.s
 
         Repeater {
             model: root.entries
@@ -60,9 +59,9 @@ Item {
                 required property string modelData
                 readonly property bool isAi: modelData === "0"
                 readonly property bool isActive: root.activeIds[pill.modelData] === true
-                readonly property real dotSize: 6 * root.scale
-                readonly property real extent: dotSize + 2 * (root.horizontal ? 5 : 6) * root.scale
-                readonly property real pillCross: 32 * root.scale
+                readonly property real dotSize: 6 * root.s
+                readonly property real extent: dotSize + 2 * (root.horizontal ? 5 : 6) * root.s
+                readonly property real pillCross: 32 * root.s
 
                 Accessible.name: isAi ? "AI workspace (Super+0)" : "Workspace " + modelData
                 Accessible.role: Accessible.Button

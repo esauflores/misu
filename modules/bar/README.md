@@ -12,14 +12,14 @@ qs -c misu          # or: quickshell -p path/to/misu
 ```
 shell.qml              entry: a Frame per screen, notification and OSD popups, IPC handlers
 MaterialIcon.qml       the only icon primitive (Material Symbols)
-BrandMark.qml          the black hole seal (config.json markStyle / markText / markImage)
+BrandMark.qml          the black hole seal (config.json markText / markImage)
 frame/                 one monitor's bar
   Frame.qml            exclusive zone (FrameEdge) + overlay (chrome, rail, cards)
   FrameEdge.qml        reserves the rail's width so tiled windows stay clear
   FrameChrome.qml/.js  the painted band around the screen hole
   CardManager.qml      which card is open; input mask; one FrameSurface per plugin
   FrameSurface.qml     loads plugins/<kind>/Popout.qml into the shared Popout
-rail/                  the strip: layout, widget host, button, tray, workspaces
+rail/                  the strip: layout, widget host, button, plugin button (RailItem), tray, workspaces
 plugins/<kind>/        one feature per folder: Rail.qml (rail button), Popout.qml (card)
                        and the service for its backend (notifications also: Popups.qml)
 plugins/index.js       plugin registry: rail ids → kinds, card widths, keyboard mode
@@ -83,7 +83,6 @@ Optional `~/.config/misu/config.json` (live-reloaded). Every key has a default:
 | `fontScale` | `1.0` | clamped 0.7–1.6; multiplied by Theme.cardScale (1.0) |
 | `fontFamily` | `"Space Grotesk"` | |
 | `frameThickness` / `frameCorner` / `frameOpacity` | `2` / `8` / `1` | |
-| `markStyle` | `"blackhole"` | the brand mark: `"blackhole"` (an event horizon with a tilted ring in front), `"saturn"` (the planet and its ring), `"bold"` (a tall italic Z with Saturn on its diagonal) or `"line"` (a thin Z whose diagonal is Saturn) |
 | `markText` / `markImage` | `""` / `""` | a glyph or an image path in place of the drawn mark |
 | `clock24h` | `true` | |
 | `reduceMotion` | `false` | |

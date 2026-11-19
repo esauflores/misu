@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import qs.services
 
 // Per-screen bar state and IPC-facing menu requests.
 Singleton {

@@ -6,7 +6,8 @@ import Quickshell.Io
 import "../../popouts"
 import "../.."
 import qs.services
-import "../audio"
+import qs.plugins.audio
+import qs.plugins.bluetooth
 
 // The focused device as a compact instrument row: a boxed class glyph, the name
 // and one status line, then a battery gauge and -- for the active audio
@@ -52,10 +53,6 @@ Item {
                 return outs[i];
         return null;
     }
-
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
 
     property bool detailOpen: false
     onDeviceChanged: { root.detailOpen = false; root.caps = ""; }
@@ -108,14 +105,14 @@ Item {
                 width: 38 * root.s
                 height: width
                 radius: 4 * root.s
-                color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.05)
+                color: Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.05)
                 border.width: Theme.borderWidth
-                border.color: root.line
+                border.color: Theme.cardLine
                 MaterialIcon {
                     anchors.centerIn: parent
                     size: 19 * root.s
                     name: BtLink.glyphFor(root.device)
-                    color: root.connected ? root.ink : root.inkDim
+                    color: root.connected ? Theme.cardInk : Theme.cardInkDim
                     opacity: root.connecting ? 0.55 : 1
                     SequentialAnimation on opacity {
                         running: root.connecting
@@ -134,16 +131,16 @@ Item {
                 height: width
                 radius: 4 * root.s
                 color: root.detailOpen ? Theme.inverseSurface
-                    : (infoTap.pressed ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.16)
-                    : (infoHover.hovered ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08) : "transparent"))
+                    : (infoTap.pressed ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.16)
+                    : (infoHover.hovered ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.08) : "transparent"))
                 border.width: root.detailOpen ? 0 : Theme.borderWidth
-                border.color: root.line
+                border.color: Theme.cardLine
                 Behavior on color { ColorAnimation { duration: Motion.fast } }
                 MaterialIcon {
                     anchors.centerIn: parent
                     size: 14 * root.s
                     name: "info"
-                    color: root.detailOpen ? Theme.inverseOnSurface : root.inkDim
+                    color: root.detailOpen ? Theme.inverseOnSurface : Theme.cardInkDim
                 }
                 HoverHandler { id: infoHover; cursorShape: Qt.PointingHandCursor }
                 MouseArea { id: infoTap; anchors.fill: parent; onClicked: root.detailOpen = !root.detailOpen }
@@ -159,7 +156,7 @@ Item {
                 Text {
                     width: parent.width
                     text: BtLink.label(root.device)
-                    color: root.ink
+                    color: Theme.cardInk
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h4 * root.s
                     font.weight: Font.DemiBold
@@ -178,7 +175,7 @@ Item {
                         if (root.paired) return "Paired";
                         return "Not paired";
                     }
-                    color: root.inkDim
+                    color: Theme.cardInkDim
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h6 * root.s
                     elide: Text.ElideRight
@@ -195,18 +192,44 @@ Item {
             Row {
                 visible: root.battery >= 0
                 spacing: 6 * root.s
-                PopoutBatteryGauge {
+                // a boxy battery pictogram: hairline body, a fill that eases
+                // as the level moves (red when low), and a terminal nub.
+                Item {
                     anchors.verticalCenter: parent.verticalCenter
-                    s: root.s
-                    gw: 17 * root.s
-                    gh: 9 * root.s
-                    frac: root.battery / 100
-                    warn: root.lowBattery
+                    implicitWidth: 17 * root.s
+                    implicitHeight: 9 * root.s
+
+                    Rectangle {
+                        width: parent.width - 2 * root.s
+                        height: parent.height
+                        radius: 1.5 * root.s
+                        color: "transparent"
+                        border.width: Theme.borderWidth
+                        border.color: Theme.cardInkDim
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.leftMargin: 1.5 * root.s
+                            width: Math.max(0, (parent.width - 3 * root.s) * Math.max(0, Math.min(1, root.battery / 100)))
+                            height: parent.height - 3 * root.s
+                            radius: 1 * root.s
+                            color: root.lowBattery ? Theme.error : Theme.cardInk
+                            Behavior on width { NumberAnimation { duration: Motion.standard; easing.type: Motion.easeStandard } }
+                        }
+                    }
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 1.5 * root.s
+                        height: parent.height * 0.42
+                        radius: 1 * root.s
+                        color: Theme.cardInkDim
+                    }
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.battery + "%"
-                    color: root.lowBattery ? Theme.error : root.ink
+                    color: root.lowBattery ? Theme.error : Theme.cardInk
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h6 * root.s
                     font.features: ({ "tnum": 1 })
@@ -243,14 +266,14 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 size: 15 * root.s
                 name: "speaker"
-                color: root.inkDim
+                color: Theme.cardInkDim
             }
             Text {
                 id: volPct
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: Math.round(vol.frac * 100) + "%"
-                color: root.inkDim
+                color: Theme.cardInkDim
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h6 * root.s
                 font.features: ({ "tnum": 1 })
@@ -264,14 +287,14 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 height: 3 * root.s
                 radius: 1 * root.s
-                color: root.line
+                color: Theme.cardLine
                 Rectangle {
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width * vol.frac
                     height: parent.height
                     radius: 1 * root.s
-                    color: root.ink
+                    color: Theme.cardInk
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -327,7 +350,7 @@ Item {
                 spacing: 0
                 topPadding: 3 * root.s
 
-                Rectangle { width: parent.width; height: Theme.borderWidth; color: root.line }
+                Rectangle { width: parent.width; height: Theme.borderWidth; color: Theme.cardLine }
                 Item { width: 1; height: 4 * root.s }
 
                 PopoutDetailRow { width: parent.width; s: root.s; label: "Type"; value: BtLink.typeLabel(root.device) }

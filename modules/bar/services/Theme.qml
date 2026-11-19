@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.services
 
 // Misu's palette and type scale. Colors are Material roles read from the
 // matugen output at $XDG_STATE_HOME/rice/misu-colors.json (template in the
@@ -90,6 +91,10 @@ Singleton {
     function inkOn(bg, want, minRatio) {
         return contrast(want, bg) >= (minRatio || 4.5) ? want : ink(bg);
     }
+    // The cards' text, dim text and hairlines.
+    readonly property color cardInk: ink(effectiveSurface)
+    readonly property color cardInkDim: inkOn(effectiveSurface, surfaceVariantText, 3.0)
+    readonly property color cardLine: Qt.rgba(cardInk.r, cardInk.g, cardInk.b, 0.14)
 
     readonly property int radiusWidget: 8
     readonly property int radiusWindow: 8
@@ -111,9 +116,8 @@ Singleton {
     readonly property real h5: 12     // row text, labels
     readonly property real h6: 10.5   // small, dim, meta
 
-    // The brand seal drawn by BrandMark: a black hole or Saturn ("blackhole", "saturn", "bold" or "line"),
-    // or text or an image path when set.
+    // The brand seal drawn by BrandMark: a black hole, or text or an image
+    // path when set.
     readonly property string mark: Config.markText
     readonly property string markSource: Config.markImage
-    readonly property string markStyle: Config.markStyle
 }

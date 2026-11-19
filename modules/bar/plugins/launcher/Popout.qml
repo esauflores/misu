@@ -10,7 +10,7 @@ import "../../popouts/match.js" as Match
 import "../.."
 import qs.services
 
-// App launcher card (Super+Space): the 力 LAUNCH title, a search field, the
+// App launcher card (Super+Space): the LAUNCH title, a search field, the
 // matching desktop apps (icon, name with the match in bold, what it is)
 // and a key-hint footer. The list fits its results, up to $rows: every app
 // A to Z, or while searching the best matches, the ones you launch often and
@@ -18,19 +18,12 @@ import qs.services
 // (launcher.json). Type to filter, Up/Down (Tab, Ctrl+N/P/J/K) to
 // move, Enter or a click to launch, Esc closes. Takes the keyboard while open
 // (keyboard: "exclusive" in index.js).
-Item {
+PopoutBody {
     id: root
-
-    property real s: 1
-    property bool open: false
-    signal requestClose()
 
     readonly property real pad: 12 * root.s
     readonly property real rowH: 46 * root.s
     readonly property int rows: 8
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
 
     property string query: ""
     property int current: 0
@@ -184,7 +177,7 @@ Item {
                         width: parent.width
                         text: Match.marked(row.modelData.name, root.query)
                         textFormat: Text.StyledText
-                        color: row.selected ? root.ink : Theme.surfaceText
+                        color: row.selected ? Theme.cardInk : Theme.surfaceText
                         font.family: Theme.fontPrimary
                         font.pixelSize: Theme.h4 * root.s
                         font.weight: row.selected ? Font.Medium : Font.Normal
@@ -194,7 +187,7 @@ Item {
                         width: parent.width
                         visible: text !== ""
                         text: row.modelData.genericName || row.modelData.comment || ""
-                        color: root.inkDim
+                        color: Theme.cardInkDim
                         font.family: Theme.fontPrimary
                         font.pixelSize: Theme.h6 * root.s
                         elide: Text.ElideRight
@@ -208,7 +201,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     name: "keyboard_return"
                     size: 14 * root.s
-                    color: root.ink
+                    color: Theme.cardInk
                     opacity: row.selected ? 1 : 0
                 }
             }
@@ -217,14 +210,14 @@ Item {
                 anchors.centerIn: parent
                 visible: root.matches.length === 0
                 text: "No apps match “" + root.query.trim() + "”"
-                color: root.inkDim
+                color: Theme.cardInkDim
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h5 * root.s
             }
         }
 
         // footer: the keys, on a hairline
-        Rectangle { width: parent.width; height: 1; color: root.line }
+        Rectangle { width: parent.width; height: 1; color: Theme.cardLine }
         PopoutKeyHints {
             s: root.s
             keys: [["↵", "open"], ["↑↓", "move"], ["esc", "close"]]

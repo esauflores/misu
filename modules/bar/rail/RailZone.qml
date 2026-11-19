@@ -25,10 +25,9 @@ Item {
         id: column
         spacing: root.spacing
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: root.align === "start" ? parent.top : undefined
-        anchors.bottom: root.align === "end" ? parent.bottom : undefined
-        anchors.verticalCenter: root.align === "center" ? parent.verticalCenter : undefined
-        anchors.verticalCenterOffset: root.align === "center" ? root.centerShift() : 0
+        y: root.align === "start" ? 0
+            : root.align === "end" ? root.height - height
+            : (root.height - height) / 2 + root.centerShift()
 
         Repeater {
             model: root.ids
@@ -37,7 +36,7 @@ Item {
                 anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
                 active: root.delegate !== null
                 sourceComponent: root.delegate
-                onLoaded: if (item) item.widgetId = modelData
+                onLoaded: if (item) (item as RailWidget).widgetId = modelData
             }
         }
     }

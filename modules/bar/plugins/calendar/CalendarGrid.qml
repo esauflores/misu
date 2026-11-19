@@ -18,7 +18,6 @@ Item {
     readonly property var loc: Qt.locale()
     readonly property int weekStart: root.loc.firstDayOfWeek % 7
     readonly property color ink: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceText)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
 
     implicitHeight: cal.implicitHeight
 
@@ -76,7 +75,7 @@ Item {
                 anchors.leftMargin: 7 * root.s
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.loc.standaloneMonthName(root.viewMonth, Locale.LongFormat) + " " + root.viewYear
-                color: monthHover.hovered && !root.atHome ? root.ink : (root.atHome ? root.ink : root.inkDim)
+                color: monthHover.hovered && !root.atHome ? root.ink : (root.atHome ? root.ink : Theme.cardInkDim)
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h5 * root.s
                 font.weight: Font.DemiBold
@@ -95,7 +94,7 @@ Item {
                         required property var modelData
                         name: arrow.modelData.icon
                         size: 20 * root.s
-                        color: arrowArea.containsMouse ? root.ink : root.inkDim
+                        color: arrowArea.containsMouse ? root.ink : Theme.cardInkDim
                         MouseArea {
                             id: arrowArea
                             anchors.fill: parent
@@ -122,7 +121,7 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         text: root.loc.standaloneDayName((root.weekStart + parent.index) % 7, Locale.NarrowFormat)
-                        color: root.inkDim
+                        color: Theme.cardInkDim
                         font.family: Theme.fontPrimary
                         font.pixelSize: Theme.h6 * root.s
                         font.weight: Font.Medium

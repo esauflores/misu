@@ -4,6 +4,7 @@ import QtQuick
 import "../../popouts"
 import "../.."
 import qs.services
+import qs.plugins.record
 
 // Record card (Super+Shift+R), flat like the network and Bluetooth cards: a
 // labeled row each for what misu-record records (the screen, without the bar
@@ -13,17 +14,10 @@ import qs.services
 // give way to the time and the row stops and saves it to
 // ~/Videos/Recordings; so do Super+Shift+R and the rail's red dot. Takes the
 // keyboard while open (keyboard: "exclusive" in index.js), for Enter and Esc.
-Item {
+PopoutBody {
     id: root
 
-    property real s: 1
-    property bool open: false
-    signal requestClose()
-
     readonly property real pad: 11 * root.s
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
 
     readonly property var areas: [
         { id: "screen", label: "Screen" },
@@ -91,7 +85,7 @@ Item {
             x: 7 * root.s
             width: parent.width - x
             text: "Drag out the area after you start"
-            color: root.inkDim
+            color: Theme.cardInkDim
             font.family: Theme.fontPrimary
             font.pixelSize: Theme.h6 * root.s
             elide: Text.ElideRight
@@ -133,7 +127,7 @@ Item {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Recording · " + root.clock(Recording.elapsed)
-                color: root.ink
+                color: Theme.cardInk
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h5 * root.s
                 elide: Text.ElideRight
@@ -143,7 +137,7 @@ Item {
         Rectangle {
             width: parent.width
             height: 1
-            color: root.line
+            color: Theme.cardLine
         }
 
         // start / stop, with the key that does the same
@@ -153,8 +147,8 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 radius: 3 * root.s
-                color: goTap.pressed ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.16)
-                    : (goHover.hovered ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08) : "transparent")
+                color: goTap.pressed ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.16)
+                    : (goHover.hovered ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.08) : "transparent")
                 Behavior on color { ColorAnimation { duration: Motion.fast } }
             }
             MaterialIcon {
@@ -164,14 +158,14 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 size: 16 * root.s
                 name: Recording.recording ? "stop" : "radio_button_checked"
-                color: Recording.recording ? root.ink : Theme.error
+                color: Recording.recording ? Theme.cardInk : Theme.error
             }
             Text {
                 anchors.left: goIcon.right
                 anchors.leftMargin: 7 * root.s
                 anchors.verticalCenter: parent.verticalCenter
                 text: Recording.recording ? "Stop and save" : "Start recording"
-                color: root.ink
+                color: Theme.cardInk
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h5 * root.s
             }
@@ -180,7 +174,7 @@ Item {
                 anchors.rightMargin: 8 * root.s
                 anchors.verticalCenter: parent.verticalCenter
                 text: Recording.recording ? "⇧ Super R" : "↵"
-                color: root.inkDim
+                color: Theme.cardInkDim
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h6 * root.s
             }

@@ -16,7 +16,7 @@ Item {
     id: root
 
     required property string edge
-    property real scale: 1
+    property real s: 1
     property string icon: ""              // Material Symbols glyph; "" hides it
     property real iconFill: 0
     property string label: ""             // text alternative (clock); "" hides it
@@ -33,15 +33,15 @@ Item {
     // padding either side, and shrinking it to 10.7px there is what made the
     // same widget read as a different size on every bar. Only a genuinely tight
     // band (under ~24px) claws it back, and only as far as the padding allows.
-    readonly property real glyphPx: Math.min(root.iconSize, 48 * root.scale - 8)
+    readonly property real glyphPx: Math.min(root.iconSize, 48 * root.s - 8)
     // Text follows the glyph, not the box, for the same reason: a clock set in
     // 8px on a 32px rail beside a 12px one on a 48px rail is the difference that
     // reads as "every bar is a different size".
-    readonly property real glyphScale: root.iconSize > 0 ? root.glyphPx / root.iconSize : root.scale
+    readonly property real glyphScale: root.iconSize > 0 ? root.glyphPx / root.iconSize : root.s
     readonly property color foreground: active ? Theme.primaryText : Theme.surfaceText
     // widgets that recolor their glyph (recording -> error) override this.
     property color iconColor: root.foreground
-    readonly property real pad: 6 * scale  // misu: 10 in sumi
+    readonly property real pad: 6 * root.s  // misu: 10 in sumi
 
     default property alias content: body.data
 
@@ -50,8 +50,8 @@ Item {
 
     // The content sets the natural size; the parity minima are the band-thickness
     // axis (48) and the along-bar axis (misu: 28, sumi uses 36).
-    implicitWidth: Math.max((horizontal ? 28 : 48) * scale, body.childrenRect.width + 2 * pad)
-    implicitHeight: Math.max((horizontal ? 48 : 28) * scale, body.childrenRect.height + 2 * pad)
+    implicitWidth: Math.max((horizontal ? 28 : 48) * root.s, body.childrenRect.width + 2 * pad)
+    implicitHeight: Math.max((horizontal ? 48 : 28) * root.s, body.childrenRect.height + 2 * pad)
 
     Rectangle {
         anchors.fill: parent

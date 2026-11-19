@@ -1,4 +1,3 @@
-.pragma library
 
 // Search-match helpers for the list cards.
 

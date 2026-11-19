@@ -4,7 +4,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../../popouts"
-import "../.."
 import qs.services
 
 // Settings card (the rail's cog): the capture modes, whether the bar
@@ -12,15 +11,10 @@ import qs.services
 // in screenshots, screen shares and recordings (misu-bar-mode). Each mode is
 // read from misu-bar-mode's state file, watched, so a switch by key shows
 // here too.
-Item {
+PopoutBody {
     id: root
 
-    property real s: 1
-    property bool open: false
-    signal requestClose()
-
     readonly property real pad: 11 * root.s
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
 
     readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/rice/"
     readonly property var modes: [{ id: "visible", label: "Visible" }, { id: "invisible", label: "Invisible" }]
@@ -91,7 +85,7 @@ Item {
             width: parent.width - x
             topPadding: 2 * root.s
             text: "Visible: shows in screenshots and shares"
-            color: root.inkDim
+            color: Theme.cardInkDim
             font.family: Theme.fontPrimary
             font.pixelSize: Theme.h6 * root.s
             elide: Text.ElideRight

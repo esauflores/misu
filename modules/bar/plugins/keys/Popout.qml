@@ -16,23 +16,15 @@ import qs.services
 // filter by key or action, Up/Down to move, Enter or a click runs the
 // binding on seat 0 (`wm msg seat 0 <action>`), Esc closes. Takes the
 // keyboard while open (keyboard: "exclusive" in index.js).
-Item {
+PopoutBody {
     id: root
-
-    property real s: 1
-    property bool open: false
-    signal requestClose()
 
     readonly property real pad: 12 * root.s
     readonly property real rowH: 34 * root.s
     readonly property real headH: 24 * root.s
     // The tallest the card may be (FrameSurface sets it from the screen); the
     // list gives up rows to fit, so the search field and the key hints stay.
-    property real maxHeight: 0
     readonly property int rows: 10
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
 
     property string query: ""
     property int current: 0
@@ -277,7 +269,7 @@ Item {
                     verticalAlignment: Text.AlignBottom
                     bottomPadding: 4 * root.s
                     text: slot.modelData.group.toUpperCase()
-                    color: root.inkDim
+                    color: Theme.cardInkDim
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h6 * root.s
                     font.letterSpacing: 1 * root.s
@@ -313,12 +305,12 @@ Item {
                                 radius: 3 * root.s
                                 color: "transparent"
                                 border.width: 1
-                                border.color: root.line
+                                border.color: Theme.cardLine
                                 Text {
                                     id: capText
                                     anchors.centerIn: parent
                                     text: cap.modelData
-                                    color: row.selected ? root.ink : Theme.surfaceText
+                                    color: row.selected ? Theme.cardInk : Theme.surfaceText
                                     font.family: Theme.fontPrimary
                                     font.pixelSize: Theme.h6 * root.s
                                 }
@@ -334,7 +326,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: Match.marked(row.modelData.label, root.query)
                         textFormat: Text.StyledText
-                        color: row.selected ? root.ink : Theme.surfaceText
+                        color: row.selected ? Theme.cardInk : Theme.surfaceText
                         font.family: Theme.fontPrimary
                         font.pixelSize: Theme.h5 * root.s
                         font.weight: row.selected ? Font.Medium : Font.Normal
@@ -348,7 +340,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         name: "keyboard_return"
                         size: 14 * root.s
-                        color: root.ink
+                        color: Theme.cardInk
                         opacity: row.selected && row.modelData.action ? 1 : 0
                     }
                 }
@@ -359,14 +351,14 @@ Item {
                 visible: root.matches.length === 0
                 text: root.bindings.length === 0 ? "No wm config yet"
                     : "No bindings match “" + root.query.trim() + "”"
-                color: root.inkDim
+                color: Theme.cardInkDim
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h5 * root.s
             }
         }
 
         // footer: the keys, on a hairline
-        Rectangle { width: parent.width; height: 1; color: root.line }
+        Rectangle { width: parent.width; height: 1; color: Theme.cardLine }
         PopoutKeyHints {
             id: hints
             s: root.s

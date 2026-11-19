@@ -5,7 +5,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Pipewire
-import "../bluetooth"
+import qs.plugins.bluetooth
 
 // PipeWire devices and app streams. sink/source are the default nodes (bound
 // so their .audio volume and mute are live); outputs/inputs are the hardware
@@ -130,10 +130,5 @@ Singleton {
         const card = root.prop(root.sink, "device.name") || ("bluez_card." + root.btMac(root.sink).replace(/:/g, "_"));
         const next = root._profile.indexOf("a2dp") >= 0 ? "headset-head-unit" : "a2dp-sink";
         Quickshell.execDetached(["pactl", "set-card-profile", card, next]);
-    }
-
-    function stepVolume(delta) {
-        if (!root.sink || !root.sink.audio) return;
-        root.sink.audio.volume = Math.max(0, Math.min(1, root.sink.audio.volume + delta));
     }
 }

@@ -1,0 +1,11 @@
+// Zed settings for this checkout. The QML server reads modules/bar's build
+// info (modules/bar/qmlls-build), so it checks the bar as Quickshell runs it.
+{
+  "lsp": {
+    "qmljs": {
+      "binary": {
+        "arguments": ["-b", "/opt/misu/modules/bar/.qmlls-build"]
+      }
+    }
+  }
+}

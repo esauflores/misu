@@ -18,10 +18,6 @@ Item {
     property bool on: false
     signal clicked()
 
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
-
     implicitHeight: 18 * root.s
     implicitWidth: rowc.implicitWidth + 11 * root.s
 
@@ -29,10 +25,10 @@ Item {
         anchors.fill: parent
         radius: 3 * root.s
         color: root.on ? Theme.inverseSurface
-            : (root.act && ma.pressed ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.16)
-            : (root.act && hh.hovered ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.10) : "transparent"))
+            : (root.act && ma.pressed ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.16)
+            : (root.act && hh.hovered ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.10) : "transparent"))
         border.width: root.on ? 0 : Theme.borderWidth
-        border.color: root.line
+        border.color: Theme.cardLine
         Behavior on color { ColorAnimation { duration: Motion.fast } }
     }
     Row {
@@ -44,12 +40,12 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             size: 9 * root.s
             name: root.glyph
-            color: root.on ? Theme.inverseOnSurface : root.inkDim
+            color: root.on ? Theme.inverseOnSurface : Theme.cardInkDim
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: (root.label)
-            color: root.on ? Theme.inverseOnSurface : root.ink
+            color: root.on ? Theme.inverseOnSurface : Theme.cardInk
             font.family: Theme.fontPrimary
             font.pixelSize: Theme.h6 * root.s
         }

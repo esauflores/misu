@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import Quickshell.Services.Notifications
 import qs.services
 import "../.."
+import qs.plugins.notifications
 
 // The on-screen notification stack: newest on top, in the top-right corner
 // of the focused output, clear of the right rail. Click runs the default

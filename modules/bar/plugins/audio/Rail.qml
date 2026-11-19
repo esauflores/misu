@@ -1,28 +1,21 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
-import qs.services
 import "../../rail"
+import qs.plugins.audio
 
 // Audio rail buttons: the speaker (audio-output) opens the audio card, the mic
 // (audio-input) toggles mute; both take a hover wheel for volume. Icons follow
 // the reference buckets: muted wins, then >66 high, >33 medium, >0 low.
-Item {
+RailItem {
     id: root
 
-    property string edge: "right"
-    property real scale: 1
-    property string widgetId: "audio-output"
-    signal menuRequested(string id, rect ownerRect)
+    widgetId: "audio-output"
 
     readonly property bool output: root.widgetId === "audio-output"
     readonly property var node: root.output ? Audio.sink : Audio.source
     readonly property int pct: root.node && root.node.audio ? Math.round(root.node.audio.volume * 100) : 0
     readonly property bool muted: root.node && root.node.audio ? root.node.audio.muted : false
-
-    implicitWidth: btn.implicitWidth
-    implicitHeight: btn.implicitHeight
 
     function glyph() {
         if (!root.output)
@@ -40,19 +33,13 @@ Item {
         }
     }
 
-    RailButton {
-        id: btn
-        anchors.centerIn: parent
-        edge: root.edge
-        scale: root.scale
-        icon: root.glyph()
-        scrollable: true
-        onScrolled: steps => root.scrollBy(steps)
-        onClicked: {
-            if (root.output)
-                root.menuRequested("audio", Qt.rect(btn.x, btn.y, btn.width, btn.height));
-            else if (root.node && root.node.audio)
-                root.node.audio.muted = !root.node.audio.muted;
-        }
+    icon: root.glyph()
+    scrollable: true
+    onScrolled: steps => root.scrollBy(steps)
+    onClicked: {
+        if (root.output)
+            root.openCard("audio");
+        else if (root.node && root.node.audio)
+            root.node.audio.muted = !root.node.audio.muted;
     }
 }

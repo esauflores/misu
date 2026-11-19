@@ -8,19 +8,15 @@ import "../../popouts"
 import "../.."
 import qs.services
 
-// Wallpaper card (Super+Shift+Q), the launcher's twin over `misu-wall`: the 力
+// Wallpaper card (Super+Shift+Q), the launcher's twin over `misu-wall`: the
 // WALLPAPER title, a search field and a grid of the images in
 // ~/Pictures/Wallpapers ($RICE_WALLPAPERS), the current one ringed. Enter
 // or a click sets it (misu-wall set: swaybg plus the matugen palette, so the
 // bar recolors with it) and closes. Arrows move on the grid (Left/Right
 // while the search is empty), Esc closes. Takes the keyboard while open
 // (keyboard: "exclusive" in index.js).
-Item {
+PopoutBody {
     id: root
-
-    property real s: 1
-    property bool open: false
-    signal requestClose()
 
     readonly property real pad: 12 * root.s
     readonly property int cols: 3
@@ -28,9 +24,6 @@ Item {
     readonly property real gap: 8 * root.s
     readonly property real tileW: (content.width - root.gap * (root.cols - 1)) / root.cols
     readonly property real tileH: Math.round(root.tileW * 10 / 16) + 22 * root.s
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
 
     readonly property string dir: Quickshell.env("RICE_WALLPAPERS") || (Quickshell.env("HOME") + "/Pictures/Wallpapers")
 
@@ -150,7 +143,7 @@ Item {
                     anchors.right: parent.right
                     anchors.top: parent.top
                     height: root.tileH - 22 * root.s
-                    color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.04)
+                    color: Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.04)
                     Image {
                         anchors.fill: parent
                         source: "file://" + tile.modelData
@@ -163,8 +156,8 @@ Item {
                         anchors.fill: parent
                         color: "transparent"
                         border.width: tile.selected ? 2 * root.s : Theme.borderWidth
-                        border.color: tile.selected ? root.ink
-                            : hover.hovered ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.4) : root.line
+                        border.color: tile.selected ? Theme.cardInk
+                            : hover.hovered ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.4) : Theme.cardLine
                     }
                     // the wallpaper in use: a seal-red check in the corner
                     Rectangle {
@@ -190,7 +183,7 @@ Item {
                     height: 18 * root.s
                     verticalAlignment: Text.AlignVCenter
                     text: root.stem(tile.modelData)
-                    color: tile.selected ? root.ink : root.inkDim
+                    color: tile.selected ? Theme.cardInk : Theme.cardInkDim
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h6 * root.s
                     font.weight: tile.selected ? Font.Medium : Font.Normal
@@ -209,13 +202,13 @@ Item {
                 text: !root.loaded ? "Loading…"
                     : root.query.trim() === "" ? "No images in " + root.dir.replace(Quickshell.env("HOME"), "~")
                     : "No wallpapers match “" + root.query.trim() + "”"
-                color: root.inkDim
+                color: Theme.cardInkDim
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h5 * root.s
             }
         }
 
-        Rectangle { width: parent.width; height: 1; color: root.line }
+        Rectangle { width: parent.width; height: 1; color: Theme.cardLine }
         PopoutKeyHints {
             s: root.s
             keys: [["↵", "set"], ["icon:open_with", "move"], ["esc", "close"]]

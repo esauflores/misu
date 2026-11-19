@@ -4,23 +4,18 @@ import QtQuick
 import "../../popouts"
 import "../.."
 import qs.services
+import qs.plugins.notifications
 
-// Notifications card: the 力 NOTIFICATIONS head with the count, a Do Not
+// Notifications card: the NOTIFICATIONS head with the count, a Do Not
 // Disturb toggle and clear-all, over the history newest first (Notifs.history).
 // Notifications stack per app: the newest shows, with the count; the head
 // expands the stack. Clicking an entry runs the sender's default action and
 // dismisses it; the head's x clears the whole stack. Opening the card marks everything seen, which clears
 // the rail dot. Never grabs the keyboard; dismisses on an outside click.
-Item {
+PopoutBody {
     id: root
 
-    property real s: 1
-    property bool open: false
-
     readonly property real pad: 11 * root.s
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
 
     readonly property var items: Notifs.history
     // history folded into one stack per app, ordered by each app's newest.
@@ -102,7 +97,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.items.length > 0
                     text: root.items.length
-                    color: root.inkDim
+                    color: Theme.cardInkDim
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h6 * root.s
                 }
@@ -137,13 +132,13 @@ Item {
                 MaterialIcon {
                     anchors.horizontalCenter: parent.horizontalCenter
                     name: Notifs.dnd ? "notifications_off" : "notifications_none"
-                    color: root.inkDim
+                    color: Theme.cardInkDim
                     size: 20 * root.s
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: Notifs.dnd ? "Do not disturb is on" : "No notifications"
-                    color: root.inkDim
+                    color: Theme.cardInkDim
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h5 * root.s
                 }
@@ -184,7 +179,7 @@ Item {
             width: ListView.view.width
             height: gcol.implicitHeight + 14 * root.s
             radius: Theme.radiusWidget
-            color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.05)
+            color: Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.05)
 
             HoverHandler { id: gHover }
 
@@ -215,7 +210,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.min(implicitWidth, parent.width - countPill.width - 5 * root.s)
                             text: g.app || "Unknown"
-                            color: g.critical ? Theme.error : root.inkDim
+                            color: g.critical ? Theme.error : Theme.cardInkDim
                             font.family: Theme.fontPrimary
                             font.pixelSize: Theme.h5 * root.s
                             font.weight: Font.Medium
@@ -228,12 +223,12 @@ Item {
                             width: countText.implicitWidth + 8 * root.s
                             height: 13 * root.s
                             radius: height / 2
-                            color: root.line
+                            color: Theme.cardLine
                             Text {
                                 id: countText
                                 anchors.centerIn: parent
                                 text: g.count
-                                color: root.inkDim
+                                color: Theme.cardInkDim
                                 font.family: Theme.fontPrimary
                                 font.pixelSize: Theme.h6 * root.s
                             }
@@ -242,7 +237,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: g.count > 1
                             name: g.isOpen ? "expand_less" : "expand_more"
-                            color: root.inkDim
+                            color: Theme.cardInkDim
                             size: 13 * root.s
                         }
                     }
@@ -254,7 +249,7 @@ Item {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: Notifs.timeLabel(g.entries[0])
-                            color: root.inkDim
+                            color: Theme.cardInkDim
                             font.family: Theme.fontPrimary
                             font.pixelSize: Theme.h6 * root.s
                         }
@@ -263,7 +258,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: gHover.hovered
                             name: "close"
-                            color: closeHover.hovered ? root.ink : root.inkDim
+                            color: closeHover.hovered ? Theme.cardInk : Theme.cardInkDim
                             size: 13 * root.s
                             HoverHandler { id: closeHover; cursorShape: Qt.PointingHandCursor }
                             TapHandler { onTapped: root.dismissAll(g.entries) }
@@ -297,7 +292,7 @@ Item {
                 anchors.top: parent.top
                 width: parent.width
                 height: 1
-                color: root.line
+                color: Theme.cardLine
             }
             HoverHandler { id: eHover; cursorShape: e.action ? Qt.PointingHandCursor : Qt.ArrowCursor }
             TapHandler {
@@ -324,7 +319,7 @@ Item {
                         anchors.right: eTime.left
                         anchors.rightMargin: 6 * root.s
                         text: e.n.summary || ""
-                        color: eHover.hovered && e.action ? Theme.vermLit : root.ink
+                        color: eHover.hovered && e.action ? Theme.vermLit : Theme.cardInk
                         font.family: Theme.fontPrimary
                         font.pixelSize: Theme.h5 * root.s
                         font.weight: Font.DemiBold
@@ -338,7 +333,7 @@ Item {
                         visible: e.index > 0
                         width: visible ? implicitWidth : 0
                         text: Notifs.timeLabel(e.n)
-                        color: root.inkDim
+                        color: Theme.cardInkDim
                         font.family: Theme.fontPrimary
                         font.pixelSize: Theme.h6 * root.s
                     }
@@ -347,7 +342,7 @@ Item {
                     width: parent.width
                     text: e.n.body || ""
                     visible: text.length > 0
-                    color: root.inkDim
+                    color: Theme.cardInkDim
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h5 * root.s
                     textFormat: Text.PlainText

@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import qs.services
 import "../plugins/index.js" as Plugins
 
 // One rail slot: the built-in widget for `widgetId` (workspaces, tray), or the
@@ -13,12 +12,14 @@ Item {
 
     property string widgetId: ""
     required property string edge
-    required property real scale
+    required property real s
     signal menuRequested(string id, rect ownerRect)
 
-    implicitWidth: loader.item ? loader.item.implicitWidth : 0
-    implicitHeight: loader.item ? loader.item.implicitHeight : 0
-    visible: loader.item ? loader.item.implicitWidth > 0 : false
+    // the loaded widget
+    readonly property Item widget: loader.item as Item
+    implicitWidth: root.widget ? root.widget.implicitWidth : 0
+    implicitHeight: root.widget ? root.widget.implicitHeight : 0
+    visible: root.widget ? root.widget.implicitWidth > 0 : false
 
     // Plugin rail components by plugin name, built once. A var property keeps
     // the JS-owned components alive past the GC.
@@ -49,22 +50,23 @@ Item {
         id: loader
         anchors.centerIn: parent
         sourceComponent: root.componentFor(root.widgetId)
-        // A plugin rail is built from a URL, so it gets edge, scale and id here.
+        // A plugin rail is built from a URL, so it gets edge, s (its scale) and id here.
         onLoaded: if (root.plugin !== "") {
-            item.edge = Qt.binding(() => root.edge);
-            item.scale = Qt.binding(() => root.scale);
-            item.widgetId = root.widgetId;
+            const slot = loader.item as RailSlot;
+            slot.edge = Qt.binding(() => root.edge);
+            slot.s = Qt.binding(() => root.s);
+            slot.widgetId = root.widgetId;
         }
     }
     Connections {
         target: loader.item
         ignoreUnknownSignals: true
         function onMenuRequested(id, ownerRect) {
-            const topLeft = loader.item.mapToGlobal(ownerRect.x, ownerRect.y);
+            const topLeft = root.widget.mapToGlobal(ownerRect.x, ownerRect.y);
             root.menuRequested(id, { x: topLeft.x, y: topLeft.y, width: ownerRect.width, height: ownerRect.height });
         }
     }
 
-    Component { id: workspacesComponent; Workspaces { edge: root.edge; scale: root.scale } }
-    Component { id: trayComponent; Tray { edge: root.edge; scale: root.scale } }
+    Component { id: workspacesComponent; Workspaces { edge: root.edge; s: root.s } }
+    Component { id: trayComponent; Tray { edge: root.edge; s: root.s } }
 }

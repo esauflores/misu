@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import ".."
 import qs.services
 
 // A setting row shared by the popout cards: its name, dim, on the left and
@@ -17,10 +16,6 @@ Item {
     property string value: ""
     signal picked(string id)
 
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
-
     implicitHeight: 28 * root.s
 
     Text {
@@ -31,7 +26,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         text: root.name
         elide: Text.ElideRight
-        color: root.inkDim
+        color: Theme.cardInkDim
         font.family: Theme.fontPrimary
         font.pixelSize: Theme.h5 * root.s
     }
@@ -44,7 +39,7 @@ Item {
         radius: 3 * root.s
         color: "transparent"
         border.width: Theme.borderWidth
-        border.color: root.line
+        border.color: Theme.cardLine
 
         Row {
             id: seg
@@ -60,14 +55,14 @@ Item {
                         anchors.fill: parent
                         radius: 3 * root.s
                         color: opt.on ? Theme.inverseSurface
-                            : (optHover.hovered ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.10) : "transparent")
+                            : (optHover.hovered ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.10) : "transparent")
                         Behavior on color { ColorAnimation { duration: Motion.fast } }
                     }
                     Text {
                         id: optText
                         anchors.centerIn: parent
                         text: opt.modelData.label
-                        color: opt.on ? Theme.inverseOnSurface : root.ink
+                        color: opt.on ? Theme.inverseOnSurface : Theme.cardInk
                         font.family: Theme.fontPrimary
                         font.pixelSize: Theme.h6 * root.s
                     }

@@ -16,7 +16,7 @@ Item {
     property string label: ""
     property string secondaryIconName: ""
     property string trailingText: ""
-    property color iconColor: Theme.ink(Theme.effectiveSurface)
+    property color iconColor: Theme.cardInk
 
     implicitHeight: Math.max(Theme.iconSm, text.implicitHeight)
     implicitWidth: (root.iconName ? Theme.iconSm + 12 : 0) + text.implicitWidth
@@ -54,7 +54,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         visible: root.trailingText.length > 0
         text: root.trailingText
-        color: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
+        color: Theme.cardInkDim
         font.family: Theme.fontPrimary
         font.pixelSize: Theme.h4
     }

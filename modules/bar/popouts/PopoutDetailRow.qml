@@ -16,17 +16,13 @@ Item {
     property real size: Theme.h6   // a Theme size, before scaling
     signal toggled()
 
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
-
     implicitHeight: (root.size + 9) * root.s
 
     Text {
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
         text: (root.label)
-        color: root.inkDim
+        color: Theme.cardInkDim
         font.family: Theme.fontPrimary
         font.pixelSize: root.size * root.s
     }
@@ -35,7 +31,7 @@ Item {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         text: root.value
-        color: root.ink
+        color: Theme.cardInk
         font.family: Theme.fontPrimary
         font.pixelSize: root.size * root.s
         elide: Text.ElideLeft
@@ -51,12 +47,12 @@ Item {
         radius: 3 * root.s
         color: root.on ? Theme.inverseSurface : "transparent"
         border.width: root.on ? 0 : Theme.borderWidth
-        border.color: root.line
+        border.color: Theme.cardLine
         Rectangle {
             width: 9 * root.s
             height: width
             radius: 2 * root.s
-            color: root.on ? Theme.inverseOnSurface : root.inkDim
+            color: root.on ? Theme.inverseOnSurface : Theme.cardInkDim
             anchors.verticalCenter: parent.verticalCenter
             x: root.on ? parent.width - width - 2.5 * root.s : 2.5 * root.s
             Behavior on x { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }

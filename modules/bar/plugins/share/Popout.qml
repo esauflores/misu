@@ -4,26 +4,18 @@ import QtQuick
 import "../../popouts"
 import "../.."
 import qs.services
+import qs.plugins.share
 
 // Screen share card: the portal's sources (ShareRequest), screens and windows,
 // each with a thumbnail, or its icon if there is none. No rail button: it opens when an app asks to share. Up/Down (Tab, J/K) to
 // move, Enter or a click to share; closing it any other way declines the share.
 // Takes the keyboard while open (keyboard: "exclusive" in index.js).
-Item {
+PopoutBody {
     id: root
-
-    property real s: 1
-    property bool open: false
-    signal requestClose()
 
     readonly property real pad: 12 * root.s
     readonly property real rowH: 66 * root.s
     readonly property int maxRows: 6     // with the title and hints, within the card's height cap
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
-    readonly property color selBg: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08)
-    readonly property color hoverBg: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.04)
 
     property int current: 0
 
@@ -91,28 +83,18 @@ Item {
             highlightFollowsCurrentItem: false
             onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
 
-            delegate: Item {
+            delegate: PopoutRow {
                 id: row
                 required property string modelData
                 required property int index
-                readonly property bool selected: row.index === root.current
                 readonly property bool isScreen: row.modelData.startsWith("Monitor: ")
 
                 width: ListView.view.width
                 height: root.rowH
+                s: root.s
+                selected: row.index === root.current
+                onTapped: root.share(row.index)
 
-                Rectangle {
-                    anchors.fill: parent
-                    color: row.selected ? root.selBg : hover.hovered ? root.hoverBg : "transparent"
-                }
-                Rectangle {
-                    visible: row.selected
-                    anchors.left: parent.left
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    width: 2 * root.s
-                    color: root.ink
-                }
                 Rectangle {
                     id: frame
                     anchors.left: parent.left
@@ -122,14 +104,14 @@ Item {
                     height: 54 * root.s
                     color: "transparent"
                     border.width: 1
-                    border.color: row.selected ? root.ink : root.line
+                    border.color: row.selected ? Theme.cardInk : Theme.cardLine
 
                     MaterialIcon {
                         anchors.centerIn: parent
                         visible: thumb.status !== Image.Ready
                         name: row.isScreen ? "monitor" : "web_asset"
                         size: 18 * root.s
-                        color: row.selected ? root.ink : root.inkDim
+                        color: row.selected ? Theme.cardInk : Theme.cardInkDim
                     }
                     Image {
                         id: thumb
@@ -149,7 +131,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     // less the "Window: " and the portal's "(id)" at the end
                     text: row.modelData.replace(/^(Monitor|Window): /, "").replace(/ \([^()]*\)$/, "")
-                    color: row.selected ? root.ink : Theme.surfaceText
+                    color: row.selected ? Theme.cardInk : Theme.surfaceText
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h4 * root.s
                     font.weight: row.selected ? Font.Medium : Font.Normal
@@ -157,12 +139,10 @@ Item {
                     maximumLineCount: 2
                     elide: Text.ElideRight
                 }
-                HoverHandler { id: hover }
-                TapHandler { onTapped: root.share(row.index) }
             }
         }
 
-        Rectangle { width: parent.width; height: 1; color: root.line }
+        Rectangle { width: parent.width; height: 1; color: Theme.cardLine }
         PopoutKeyHints {
             s: root.s
             keys: [["↵", "share"], ["↑↓", "move"], ["esc", "cancel"]]

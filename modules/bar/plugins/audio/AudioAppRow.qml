@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell.Widgets
 import qs.services
 import "../.."
+import qs.plugins.audio
 
 // One per-app mixer row, shared by the audio menu and the audio popout: the app
 // icon doubles as a mute toggle, then the app's name and its own live VU

@@ -1,24 +1,21 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
 import Quickshell.Widgets
 import qs.services
 import "../../popouts"
 import "../.."
+import qs.plugins.mpris
 
 // Now-playing card, after the launcher's NowPlaying: the cover art on
-// the left; the 力 NOW PLAYING eyebrow, title and artist beside it; the wavy seekbar (a
+// the left; the NOW PLAYING eyebrow, title and artist beside it; the wavy seekbar (a
 // sine over the played part while playing, flat when paused) with elapsed and
 // total time either side of the transport (no bar when the player doesn't
 // say how long the track is). It follows the active MPRIS player
 // (MprisPlayer), named at the eyebrow's right. The position poll and the wave
 // only run while the card is open and playing.
-Item {
+PopoutBody {
     id: root
-
-    property real s: 1
-    property bool open: false
 
     // seconds -> "m:ss" (or "h:mm:ss")
     function stamp(sec) {
@@ -61,9 +58,7 @@ Item {
     property real scrubFrac: 0
 
     readonly property real pad: 12 * root.s
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.18)
+    readonly property color line: Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.18)
     readonly property color accent: Theme.vermLit
 
     implicitWidth: 340 * root.s
@@ -105,7 +100,7 @@ Item {
             anchors.centerIn: parent
             visible: root.loading
             name: "progress_activity"
-            color: root.ink
+            color: Theme.cardInk
             size: 28 * root.s
             RotationAnimation on rotation {
                 running: root.loading && root.open
@@ -119,7 +114,7 @@ Item {
             anchors.centerIn: parent
             visible: root.artUrl === "" && !root.loading
             name: "music_note"
-            color: root.inkDim
+            color: Theme.cardInkDim
             size: 32 * root.s
         }
     }
@@ -151,7 +146,7 @@ Item {
                 anchors.verticalCenter: eyebrow.verticalCenter
                 horizontalAlignment: Text.AlignRight
                 text: root.hasPlayer ? root.player.identity || "" : ""
-                color: root.inkDim
+                color: Theme.cardInkDim
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h6 * root.s
                 elide: Text.ElideRight
@@ -160,7 +155,7 @@ Item {
         Text {
             width: parent.width
             text: root.title
-            color: root.ink
+            color: Theme.cardInk
             font.family: Theme.fontPrimary
             font.pixelSize: Theme.h3 * root.s
             font.weight: Font.DemiBold
@@ -170,7 +165,7 @@ Item {
             width: parent.width
             visible: text.length > 0
             text: root.artist
-            color: root.inkDim
+            color: Theme.cardInkDim
             font.family: Theme.fontPrimary
             font.pixelSize: Theme.h5 * root.s
             elide: Text.ElideRight
@@ -193,7 +188,7 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: width / 2
-            color: tb.main ? (tbHover.hovered && tb.available ? Qt.lighter(root.ink, 0.85) : root.ink)
+            color: tb.main ? (tbHover.hovered && tb.available ? Qt.lighter(Theme.cardInk, 0.85) : Theme.cardInk)
                 : (tbHover.hovered && tb.available ? root.line : "transparent")
             Behavior on color { ColorAnimation { duration: Motion.fast } }
         }
@@ -201,7 +196,7 @@ Item {
             anchors.centerIn: parent
             name: tb.icon
             size: (tb.main ? 18 : 17) * root.s
-            color: tb.main ? Theme.effectiveSurface : root.ink
+            color: tb.main ? Theme.effectiveSurface : Theme.cardInk
         }
         HoverHandler { id: tbHover; enabled: tb.available; cursorShape: Qt.PointingHandCursor }
         TapHandler { enabled: tb.available; onTapped: tb.tapped() }
@@ -240,7 +235,7 @@ Item {
         anchors.verticalCenter: transport.verticalCenter
         visible: root.timed
         text: root.stamp(root.scrubbing ? root.scrubFrac * root.lengthSec : root.positionSec)
-        color: root.inkDim
+        color: Theme.cardInkDim
         font.family: Theme.fontPrimary
         font.pixelSize: Theme.h6 * root.s
         font.features: ({ "tnum": 1 })
@@ -250,7 +245,7 @@ Item {
         anchors.verticalCenter: transport.verticalCenter
         visible: root.timed
         text: root.stamp(root.lengthSec)
-        color: root.inkDim
+        color: Theme.cardInkDim
         font.family: Theme.fontPrimary
         font.pixelSize: Theme.h6 * root.s
         font.features: ({ "tnum": 1 })

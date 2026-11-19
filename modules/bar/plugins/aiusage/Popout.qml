@@ -2,9 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../../popouts"
-import "../.."
 import qs.services
 import "usage.js" as Calc
+import qs.plugins.aiusage
 
 // AI usage card: a tab per provider (Claude, Codex) and the selected one's
 // windows below, each
@@ -13,16 +13,12 @@ import "usage.js" as Calc
 // Color follows the CLI's severity: amber at high, red at critical. Windows
 // that report a balance show the amount instead of a gauge. Never grabs the
 // keyboard; dismisses on an outside click.
-Item {
+PopoutBody {
     id: root
 
-    property real s: 1
-    property bool open: false
-
     readonly property real pad: 14 * root.s
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
     readonly property color dim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 4.5)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.16)
+    readonly property color line: Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.16)
     readonly property color warn: Qt.tint(Theme.primary, Qt.rgba(Theme.error.r, Theme.error.g, Theme.error.b, 0.55))
 
     // the card's two text styles: small figures (dim by default) and heads.
@@ -32,7 +28,7 @@ Item {
         font.pixelSize: Theme.h5 * root.s
     }
     component Head: Text {
-        color: root.ink
+        color: Theme.cardInk
         font.family: Theme.fontPrimary
         font.pixelSize: Theme.h5 * root.s
         font.weight: Font.DemiBold
@@ -95,7 +91,7 @@ Item {
         anchors.margins: root.pad
         spacing: 0
 
-        // header: the 力 seal and title, and how long ago the numbers were fetched
+        // header: the title, and how long ago the numbers were fetched
         Item {
             width: parent.width
             height: 20 * root.s
@@ -157,14 +153,14 @@ Item {
                     width: tabs.width / AiUsage.providers.length
                     height: tabs.height
                     radius: 3 * root.s
-                    color: tabItem.active ? Theme.inverseSurface : tabArea.containsMouse ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.10) : "transparent"
+                    color: tabItem.active ? Theme.inverseSurface : tabArea.containsMouse ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.10) : "transparent"
                     Behavior on color { ColorAnimation { duration: Motion.fast } }
 
                     Row {
                         anchors.centerIn: parent
                         spacing: 6 * root.s
                         Image {
-                            visible: source != ""
+                            visible: source.toString() !== ""
                             anchors.verticalCenter: parent.verticalCenter
                             width: 13 * root.s
                             height: width
@@ -176,7 +172,7 @@ Item {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: tabItem.modelData.name
-                            color: tabItem.active ? Theme.inverseOnSurface : root.ink
+                            color: tabItem.active ? Theme.inverseOnSurface : Theme.cardInk
                             font.family: Theme.fontPrimary
                             font.pixelSize: Theme.h6 * root.s
                             font.weight: Font.Medium
@@ -293,7 +289,7 @@ Item {
                                 width: 2 * root.s
                                 height: parent.height
                                 radius: width / 2
-                                color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.55)
+                                color: Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.55)
                             }
                         }
 
@@ -308,7 +304,7 @@ Item {
                                 // under pace is good news (accent); over is neutral
                                 // until the severity says otherwise.
                                 color: !row.pace || row.pace.points <= 0 ? Theme.primary
-                                    : row.modelData.severity === "high" || row.modelData.severity === "critical" ? row.accent : root.ink
+                                    : row.modelData.severity === "high" || row.modelData.severity === "critical" ? row.accent : Theme.cardInk
                                 font.weight: Font.Medium
                             }
                             Small {
@@ -340,7 +336,7 @@ Item {
                             id: noteValue
                             anchors.right: parent.right
                             text: note.modelData.value
-                            color: root.ink
+                            color: Theme.cardInk
                         }
                     }
                 }

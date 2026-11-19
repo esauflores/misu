@@ -15,11 +15,9 @@ Item {
     readonly property bool hovered: hover.hovered
     signal tapped()
 
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-
     Rectangle {
         anchors.fill: parent
-        color: Qt.rgba(row.ink.r, row.ink.g, row.ink.b, row.selected ? 0.08 : row.hovered ? 0.04 : 0)
+        color: Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, row.selected ? 0.08 : row.hovered ? 0.04 : 0)
     }
     Rectangle {
         visible: row.selected
@@ -27,7 +25,7 @@ Item {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         width: 2 * row.s
-        color: row.ink
+        color: Theme.cardInk
     }
     HoverHandler { id: hover }
     TapHandler { onTapped: row.tapped() }

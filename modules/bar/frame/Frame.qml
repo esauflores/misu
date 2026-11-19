@@ -5,7 +5,6 @@ import Quickshell
 import Quickshell.Wayland
 import qs.services
 import "../rail"
-import ".."
 
 // One monitor's bar: an exclusive-zone surface that reserves the rail's
 // width on the right edge, plus a full-screen transparent overlay holding the
@@ -97,7 +96,7 @@ Scope {
                 id: cards
                 z: 2
                 monitorName: root.modelData ? root.modelData.name : ""
-                scale: overlay.s
+                s: overlay.s
                 group: QtObject { property color color: Theme.surface }
                 railClearance: Math.max(root.reserve, Config.frameThickness)
                 Component.onCompleted: ShellState.registerMenus(cards.monitorName, cards)

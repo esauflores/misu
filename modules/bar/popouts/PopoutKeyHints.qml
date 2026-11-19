@@ -14,9 +14,6 @@ Row {
     property var keys: []
     property real s: 1
 
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-
     spacing: 14 * hints.s
 
     Repeater {
@@ -32,13 +29,13 @@ Row {
                 height: 16 * hints.s
                 color: "transparent"
                 border.width: 1
-                border.color: Qt.rgba(hints.ink.r, hints.ink.g, hints.ink.b, 0.14)
+                border.color: Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.14)
                 Text {
                     id: keyText
                     anchors.centerIn: parent
                     visible: !hint.isIcon
                     text: hint.isIcon ? "" : hint.modelData[0]
-                    color: hints.ink
+                    color: Theme.cardInk
                     font.family: Theme.fontPrimary
                     font.pixelSize: Theme.h6 * hints.s
                 }
@@ -48,13 +45,13 @@ Row {
                     visible: hint.isIcon
                     name: hint.isIcon ? hint.modelData[0].slice(5) : ""
                     size: 11 * hints.s
-                    color: hints.ink
+                    color: Theme.cardInk
                 }
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: hint.modelData[1]
-                color: hints.inkDim
+                color: Theme.cardInkDim
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h6 * hints.s
             }

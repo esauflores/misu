@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.services
 
-// A list card's head: the 力 title on the left, a dim note (a count) on the
+// A list card's head: the title on the left, a dim note (a count) on the
 // right.
 Item {
     id: head
@@ -25,7 +25,7 @@ Item {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         text: head.note
-        color: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
+        color: Theme.cardInkDim
         font.family: Theme.fontPrimary
         font.pixelSize: Theme.h6 * head.s
         font.letterSpacing: 0.6

@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Build info for Zed's QML server (qmlls6 -b modules/bar/.qmlls-build, set in
+/opt/misu/.zed/settings.json), so it checks the bar as Quickshell runs it:
+
+- each source folder resolves to the qmldir Quickshell generates for it (in
+  its VFS, named by .qmlls.ini, which Quickshell fills while the bar runs), so
+  singletons such as Audio or Theme are known as singletons;
+- Quickshell's type files come from a fixed copy: its service modules carry
+  empty placeholders of core types (UntypedObjectModel: no `values`) and
+  unqualified type names (BluetoothAdapter), fixed upstream after 0.3.2 in
+  2b4501a and 1c1cc91; PanelWindow, made creatable at runtime by the Wayland
+  backend, is marked creatable.
+
+Run it again after adding QML files or upgrading Quickshell (the bar's
+install.sh runs it). usage: qmlls-build [config dir] [out dir]"""
+import configparser
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+here = os.path.dirname(os.path.realpath(__file__))
+src = os.path.realpath(sys.argv[1] if len(sys.argv) > 1 else here)
+out = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else os.path.join(src, ".qmlls-build"))
+qtqml = "/usr/lib/qt6/qml"
+
+ini = configparser.ConfigParser()
+ini.read(os.path.join(src, ".qmlls.ini"))
+vfs = ini.get("General", "buildDir", fallback="").strip('"')
+if not os.path.isdir(vfs):
+    sys.exit(f"qmlls-build: no Quickshell VFS in {src}/.qmlls.ini yet; start the bar, then run it again")
+
+
+def components(text):
+    """(start, end, body) of each top-level Component { } in a .qmltypes Module."""
+    i = text.index("{") + 1
+    while m := re.compile(r"Component\s*\{").search(text, i):
+        depth, j = 0, m.end() - 1
+        while True:
+            depth += {"{": 1, "}": -1}.get(text[j], 0)
+            if depth == 0:
+                break
+            j += 1
+        yield m.start(), j + 1, text[m.start():j + 1]
+        i = j + 1
+
+
+def name(body):
+    return re.search(r'\bname:\s*"([^"]+)"', body).group(1)
+
+
+# Quickshell's modules, with every opaque stub replaced by its real definition
+# (minus exports, so the type isn't registered twice)
+types = os.path.join(out, "imports", "Quickshell")
+shutil.rmtree(types, ignore_errors=True)
+shutil.copytree(qtqml + "/Quickshell", types)
+files = [os.path.join(r, f) for r, _, fs in os.walk(types) for f in fs if f.endswith(".qmltypes")]
+real = {}
+for f in files:
+    for _, _, body in components(Path(f).read_text()):
+        if "isTypeOpaque" not in body:
+            real.setdefault(name(body), body)
+flagged = {n for f in files for n in re.findall(r'type: "([^"]+)::Flags"', Path(f).read_text())}
+short = {}
+for n in real:
+    if "::" in n and not n.endswith(("::Enum", "::Flags")):
+        short.setdefault(n.rsplit("::", 1)[1], []).append(n)
+
+
+def qualify(m):
+    base = m.group(2).rstrip("*")
+    if base not in real and len(short.get(base, [])) == 1:
+        return f'{m.group(1)}: "{short[base][0]}{m.group(2)[len(base):]}"'
+    return m.group(0)
+
+
+for f in files:
+    text, parts, last = Path(f).read_text(), [], 0
+    for s, e, body in components(text):
+        if "isTypeOpaque" in body and name(body) in real:
+            fixed = re.sub(r"\n\s*(exports|exportMetaObjectRevisions): \[[^\]]*\]", "", real[name(body)])
+            parts += [text[last:s], re.sub(r"\n\s*(isCreatable|isSingleton): \w+", "", fixed)]
+            last = e
+    text = "".join(parts) + text[last:]
+    text = re.sub(r'\b(type|prototype|extension): "([^"]+)"', qualify, text)
+    text = re.sub(r'(name: "PanelWindowInterface"[\s\S]*?)\n\s*isCreatable: false', r"\1", text, count=1)
+    # an enum type (Edges::Flags) resolves only through its owner in the same
+    # file, so a definition copied in above brings the owners it names (Edges)
+    have = {name(body) for _, _, body in components(text)}
+    for owner in sorted({o for o in re.findall(r'type: "([^"]+)::\w+"', text)} - have):
+        if owner in real and "Enum {" in real[owner]:
+            body = re.sub(r"\n\s*(exports|exportMetaObjectRevisions): \[[^\]]*\]", "", real[owner])
+            text = text[:text.rindex("}")] + "    " + body + "\n}\n"
+    # X::Flags (Edges::Flags) where X declares only its Enum: add the flag enum
+    parts, last = [], 0
+    for s, e, body in components(text):
+        enum = re.search(r'\n(\s*)Enum \{\n\s*name: "Enum"\n((?:\s*\w+: .*\n)*?)\s*\}', body)
+        if name(body) in flagged and enum and 'name: "Flags"' not in body:
+            ind = enum.group(1)
+            flags = f'\n{ind}Enum {{\n{ind}    name: "Flags"\n{ind}    alias: "Enum"\n{ind}    isFlag: true\n{enum.group(2)}{ind}}}'
+            parts += [text[last:s], body[:enum.end()] + flags + body[enum.end():]]
+            last = e
+    text = "".join(parts) + text[last:]
+    # qmlls 6.12 leaves Edges::Flags unresolved inside the core module (not in
+    # _Window, whose copy of PopupAnchor got Edges above), so a menu anchor's
+    # `edges` took no edge; core imports _Window, so its PopupAnchor serves
+    if os.path.basename(f) == "quickshell-core.qmltypes":
+        for s, e, body in components(text):
+            if name(body) == "PopupAnchor":
+                text = text[:s].rstrip(" ") + text[e:].lstrip("\n")
+                break
+    Path(f).write_text(text)
+
+# a resource map putting each source file next to Quickshell's qmldir for its folder
+entries = []
+for root, _, fs in os.walk(vfs + "/qs"):
+    if "qmldir" in fs:
+        entries.append((os.path.relpath(os.path.join(root, "qmldir"), vfs + "/qs"), os.path.join(root, "qmldir")))
+for root, dirs, fs in os.walk(src):
+    dirs[:] = [d for d in dirs if not d.startswith(".")]
+    entries += [(os.path.relpath(os.path.join(root, f), src), os.path.join(root, f))
+                for f in fs if f.endswith((".qml", ".js"))]
+os.makedirs(out + "/.qt", exist_ok=True)
+with open(out + "/.qt/misu.qrc", "w") as qrc:
+    qrc.write('<RCC>\n  <qresource prefix="/">\n')
+    qrc.writelines(f'    <file alias="qt/qml/qs/{rel}">{path}</file>\n' for rel, path in sorted(entries))
+    qrc.write("  </qresource>\n</RCC>\n")
+with open(out + "/.qt/.qmlls.build.ini", "w") as build:
+    build.write(f"[General]\nversion=2\n\n[workspaces]\n1\\sourcePath={src}\n"
+                f"1\\importPaths={out}/imports:{vfs}:{qtqml}\n1\\resourceFiles={out}/.qt/misu.qrc\nsize=1\n")

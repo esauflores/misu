@@ -15,9 +15,6 @@ Item {
     property bool destructive: false
     signal clicked()
 
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
-
     implicitHeight: 25 * root.s
     implicitWidth: lbl.implicitWidth + 28 * root.s
 
@@ -26,14 +23,14 @@ Item {
         radius: 4 * root.s
         color: root.destructive ? "transparent" : Theme.inverseSurface
         border.width: root.destructive ? Theme.borderWidth : 0
-        border.color: root.line
+        border.color: Theme.cardLine
         opacity: root.enabled ? (hh.hovered ? 0.9 : 1) : 0.4
     }
     Text {
         id: lbl
         anchors.centerIn: parent
         text: (root.label)
-        color: root.destructive ? root.ink : Theme.inverseOnSurface
+        color: root.destructive ? Theme.cardInk : Theme.inverseOnSurface
         font.family: Theme.fontPrimary
         font.pixelSize: Theme.h5 * root.s
         font.weight: Font.Bold

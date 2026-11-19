@@ -257,7 +257,7 @@ Item {
         border.color: Theme.outline
     }
 
-    default property alias data: contentInner.data
+    default property alias content: contentInner.data
 
     Item {
         id: trigger

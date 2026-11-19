@@ -11,15 +11,20 @@ Plugins live in `modules/bar/plugins/<kind>/`, one folder each. Read
 
 ## Files
 
-- `Rail.qml`: the rail button. Has `edge`, `scale`, `widgetId` properties and a
-  `menuRequested(string id, rect ownerRect)` signal; wraps a `RailButton`
-  (`import "../../rail"`) and emits `menuRequested("<kind>", ...)` on click.
-- `Popout.qml` (optional): the card. Has `s` (scale) and `open` properties;
-  built from the shared pieces in `modules/bar/popouts/`. Tall content scrolls
-  on its own (FrameSurface caps cards at `Config.cardMaxHeight`).
+- `Rail.qml`: the rail button, a `RailItem` (`import "../../rail"`) with
+  `card: "<kind>"` and an `icon`; it opens the card on a click. A button that
+  does more handles `onClicked` and opens its card with `openCard("<kind>")`;
+  a button of its own makes the root a `RailSlot` (`edge`, `s`, `widgetId`,
+  `menuRequested`).
+- `Popout.qml` (optional): the card, a `PopoutBody` (`import "../../popouts"`),
+  which has `s` (scale), `open`, `maxHeight`, `wantsKeyboard` and
+  `requestClose()`; built from the shared pieces in `modules/bar/popouts/`.
+  Tall content scrolls on its own (FrameSurface caps cards at
+  `Config.cardMaxHeight`).
 - A service singleton (optional), e.g. `Foo.qml` with `pragma Singleton`,
   polling a CLI through `Quickshell.Io.Process` or a D-Bus API. Backends stay
-  with their plugin; other plugins import the folder (`import "../foo"`).
+  with their plugin; its own files and other plugins use it through
+  `import qs.plugins.foo`.
 
 ## Wiring
 
@@ -27,13 +32,17 @@ Plugins live in `modules/bar/plugins/<kind>/`, one folder each. Read
    `"<kind>": { rail: ["<rail-id>"], popout: { minWidth: 280 } }`
    (omit `popout` for a button only; `keyboard: "ondemand"` if the card has a
    text field).
-2. Add `import "../plugins/<kind>" as Plugin<Kind>` in
-   `modules/bar/frame/FrameSurface.qml` next to the others.
+2. In `modules/bar/frame/FrameSurface.qml`, next to the others, add
+   `import "../plugins/<kind>" as Plugin<Kind>`, and if it has a card,
+   `Component { id: <kind>Body; Plugin<Kind>.Popout {} }` and
+   `<kind>: <kind>Body` in `bodies`.
 3. Place the rail id in a zone: the default in `modules/bar/services/Config.qml`
    (`defaultRail`), or per user in `~/.config/misu/config.json`.
 4. Packages the plugin needs at runtime go in `modules/bar/packages.txt`
    (see the `add-module` skill). Mention new binaries in the README's runtime
    dependencies and the plugin list.
+5. Run `modules/bar/qmlls-build` (with the bar running) so Zed's QML server
+   knows the new files.
 
 ## Style
 

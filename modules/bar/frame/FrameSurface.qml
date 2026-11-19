@@ -5,9 +5,8 @@ import QtQuick.Controls
 import qs.services
 import "../popouts"
 import "../plugins/index.js" as Plugins
-// Plugin folders are loaded by URL (Qt.createComponent), which Quickshell's
-// config scanner cannot see; importing them here gets every plugin file
-// indexed so sibling types (BtHero, MprisPlayer, Usage) resolve.
+// Every plugin's card, built from `bodies` below; importing the folders also
+// gets each plugin's files indexed by Quickshell's config scanner.
 import "../plugins/audio" as PluginAudio
 import "../plugins/battery" as PluginBattery
 import "../plugins/bluetooth" as PluginBluetooth
@@ -45,7 +44,7 @@ Popout {
     // stays true through the close slide so the body tears down only once flush.
     readonly property bool effectiveOpen: menuOpen || prog > 0.004
     // the body asks for the keyboard (a text field open in it).
-    readonly property bool wantsKeyboard: !!(body.item && body.item.wantsKeyboard)
+    readonly property bool wantsKeyboard: !!(root.card && root.card.wantsKeyboard)
 
     edge: anchor
     align: "center"
@@ -53,9 +52,9 @@ Popout {
     pinned: root.menuOpen
     alongCenter: root.triggerAlong
 
-    openW: Math.max(root.minWidth * root.s, body.item ? body.item.implicitWidth : 0)
+    openW: Math.max(root.minWidth * root.s, root.card ? root.card.implicitWidth : 0)
     // Capped to a share of the screen; anything taller scrolls inside the card.
-    readonly property real contentH: body.item ? body.item.implicitHeight : 0
+    readonly property real contentH: root.card ? root.card.implicitHeight : 0
     readonly property bool overflows: root.contentH > root.maxH
     readonly property real maxH: Math.round(root.height * Config.cardMaxHeight)
     openH: Math.min(root.contentH, root.maxH)
@@ -65,12 +64,33 @@ Popout {
     // Popout, not on the content, which is laid at the final size.
     outlined: true
 
-    // Held in a var property so the JS-owned component outlives the GC.
-    readonly property var pluginBody: Plugins.hasPopout(root.kind)
-        ? Qt.createComponent(Qt.resolvedUrl("../plugins/" + root.kind + "/Popout.qml")) : null
-    // a component built from a URL fails silently, so say why.
-    onPluginBodyChanged: if (root.pluginBody && root.pluginBody.status === Component.Error)
-        console.error("misu plugin " + root.kind + ": " + root.pluginBody.errorString())
+    // The card for each plugin with one (plugins/index.js), by kind.
+    readonly property var bodies: ({
+        aiusage: aiusageBody, audio: audioBody, battery: batteryBody, bluetooth: bluetoothBody,
+        calendar: calendarBody, clipboard: clipboardBody, keys: keysBody, launcher: launcherBody,
+        mpris: mprisBody, network: networkBody, notifications: notificationsBody, record: recordBody,
+        session: sessionBody, settings: settingsBody, share: shareBody, wallpaper: wallpaperBody
+    })
+    readonly property Component pluginBody: Plugins.hasPopout(root.kind) ? root.bodies[root.kind] ?? null : null
+    // the loaded card
+    readonly property PopoutBody card: body.item as PopoutBody
+
+    Component { id: aiusageBody; PluginAiUsage.Popout {} }
+    Component { id: audioBody; PluginAudio.Popout {} }
+    Component { id: batteryBody; PluginBattery.Popout {} }
+    Component { id: bluetoothBody; PluginBluetooth.Popout {} }
+    Component { id: calendarBody; PluginCalendar.Popout {} }
+    Component { id: clipboardBody; PluginClipboard.Popout {} }
+    Component { id: keysBody; PluginKeys.Popout {} }
+    Component { id: launcherBody; PluginLauncher.Popout {} }
+    Component { id: mprisBody; PluginMpris.Popout {} }
+    Component { id: networkBody; PluginNetwork.Popout {} }
+    Component { id: notificationsBody; PluginNotifications.Popout {} }
+    Component { id: recordBody; PluginRecord.Popout {} }
+    Component { id: sessionBody; PluginSession.Popout {} }
+    Component { id: settingsBody; PluginSettings.Popout {} }
+    Component { id: shareBody; PluginShare.Popout {} }
+    Component { id: wallpaperBody; PluginWallpaper.Popout {} }
 
     property bool everOpened: false
     onMenuOpenChanged: if (root.menuOpen) { root.everOpened = true; scroller.contentY = 0; }
@@ -120,12 +140,13 @@ Popout {
                 height: root.contentH
                 sourceComponent: root.pluginBody
                 onLoaded: {
-                    item.s = Qt.binding(() => root.s);
-                    item.open = Qt.binding(() => root.effectiveOpen);
-                    if ("requestClose" in item) item.requestClose.connect(root.requestClose);
+                    const card = body.item as PopoutBody;
+                    card.s = Qt.binding(() => root.s);
+                    card.open = Qt.binding(() => root.effectiveOpen);
+                    card.requestClose.connect(root.requestClose);
                     // a card with a list sizes it to fit (keys), so its own
                     // header and footer stay in view instead of scrolling
-                    if ("maxHeight" in item) item.maxHeight = Qt.binding(() => root.maxH);
+                    card.maxHeight = Qt.binding(() => root.maxH);
                 }
             }
 

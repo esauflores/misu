@@ -4,16 +4,14 @@ import QtQuick
 import QtQuick.Shapes
 import qs.services
 import "../../rail"
+import qs.plugins.battery
 
 // Battery rail button: charge level when present, an unknown-battery mark when
 // no battery is connected.
-Item {
+RailSlot {
     id: root
 
-    property string edge: "right"
-    property real scale: 1
-    property string widgetId: "battery"
-    signal menuRequested(string id, rect ownerRect)
+    widgetId: "battery"
 
     readonly property bool charging: Battery.present && (Battery.charging || Battery.full)
 
@@ -35,7 +33,7 @@ Item {
         // nudged left while the bolt shows, so the pair sits centered
         anchors.horizontalCenterOffset: root.charging ? -btn.glyphPx * 0.2 : 0
         edge: root.edge
-        scale: root.scale
+        s: root.s
         icon: root.glyph()
         iconColor: Battery.present ? (Battery.low ? Theme.error : btn.foreground) : Theme.surfaceVariantText
         onClicked: root.menuRequested("battery", Qt.rect(btn.x, btn.y, btn.width, btn.height))

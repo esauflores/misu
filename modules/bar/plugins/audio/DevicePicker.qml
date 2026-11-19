@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import qs.services
+import qs.plugins.audio
 import "../.."
 
 // The device switcher shared by the audio output and input mixers: a header
@@ -65,7 +66,7 @@ Column {
                 anchors.rightMargin: 4 * root.s
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.detail
-                color: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
+                color: Theme.cardInkDim
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h6 * root.s
             }

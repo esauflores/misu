@@ -16,10 +16,6 @@ Item {
     property bool spin: false
     signal clicked()
 
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
-
     implicitWidth: 21 * root.s
     implicitHeight: 18 * root.s
 
@@ -27,17 +23,17 @@ Item {
         anchors.fill: parent
         radius: 3 * root.s
         color: root.active ? Theme.inverseSurface
-            : (ma.pressed ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.16)
-            : (hh.hovered ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08) : "transparent"))
+            : (ma.pressed ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.16)
+            : (hh.hovered ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.08) : "transparent"))
         border.width: root.active ? 0 : Theme.borderWidth
-        border.color: root.line
+        border.color: Theme.cardLine
         Behavior on color { ColorAnimation { duration: Motion.fast } }
     }
     MaterialIcon {
         anchors.centerIn: parent
         size: 12.5 * root.s
         name: root.glyph
-        color: root.active ? Theme.inverseOnSurface : root.inkDim
+        color: root.active ? Theme.inverseOnSurface : Theme.cardInkDim
         RotationAnimator on rotation {
             running: root.spin
             loops: Animation.Infinite

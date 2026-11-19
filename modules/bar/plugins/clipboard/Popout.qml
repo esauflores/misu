@@ -10,25 +10,18 @@ import "../.."
 import qs.services
 
 // Clipboard history card (Super+Shift+V), the launcher's twin over cliphist: the
-// 力 CLIPBOARD title, a search field, the history newest first (text as up
+// CLIPBOARD title, a search field, the history newest first (text as up
 // to two lines, images as a thumbnail with their format and size) and a
 // key-hint footer. Enter or a click copies the entry back to the clipboard
 // and closes; Shift+Delete or the row's bin removes it from the history.
 // Thumbnails are decoded once into ~/.cache/misu/clipboard and pruned with
 // the history. Takes the keyboard while open (keyboard: "exclusive").
-Item {
+PopoutBody {
     id: root
-
-    property real s: 1
-    property bool open: false
-    signal requestClose()
 
     readonly property real pad: 12 * root.s
     readonly property real rowH: 52 * root.s
     readonly property int rows: 6
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-    readonly property color line: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
 
     readonly property string thumbDir: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/misu/clipboard"
 
@@ -185,9 +178,9 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     width: row.isImage ? 64 * root.s : 0
                     height: 40 * root.s
-                    color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.04)
+                    color: Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.04)
                     border.width: Theme.borderWidth
-                    border.color: root.line
+                    border.color: Theme.cardLine
                     Image {
                         anchors.fill: parent
                         anchors.margins: 1
@@ -209,7 +202,7 @@ Item {
                         ? (row.modelData.image.ext.toUpperCase() + " image · " + row.modelData.image.dims + " · " + row.modelData.image.size)
                         : Match.marked(row.modelData.text, root.query)
                     textFormat: row.isImage ? Text.PlainText : Text.StyledText
-                    color: row.isImage ? root.inkDim : row.selected ? root.ink : Theme.surfaceText
+                    color: row.isImage ? Theme.cardInkDim : row.selected ? Theme.cardInk : Theme.surfaceText
                     font.family: Theme.fontPrimary
                     font.pixelSize: (row.isImage ? Theme.h5 : Theme.h4) * root.s
                     wrapMode: Text.WrapAnywhere
@@ -225,7 +218,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     name: "delete"
                     size: 15 * root.s
-                    color: binHover.hovered ? Theme.vermLit : root.inkDim
+                    color: binHover.hovered ? Theme.vermLit : Theme.cardInkDim
                     opacity: row.selected || row.hovered ? 1 : 0
                     HoverHandler { id: binHover }
                     TapHandler { onTapped: root.remove(row.modelData) }
@@ -238,13 +231,13 @@ Item {
                 text: !root.loaded ? "Loading…"
                     : root.query.trim() === "" ? "Clipboard history is empty"
                     : "Nothing matches “" + root.query.trim() + "”"
-                color: root.inkDim
+                color: Theme.cardInkDim
                 font.family: Theme.fontPrimary
                 font.pixelSize: Theme.h5 * root.s
             }
         }
 
-        Rectangle { width: parent.width; height: 1; color: root.line }
+        Rectangle { width: parent.width; height: 1; color: Theme.cardLine }
         PopoutKeyHints {
             s: root.s
             keys: [["↵", "copy"], ["⇧del", "remove"], ["↑↓", "move"], ["esc", "close"]]

@@ -25,10 +25,9 @@ Item {
     property real minH: 0
     // The content color a child icon/label binds to, resolved through the
     // state so a caller never recomputes surface/primary/disabled tones.
-    readonly property color restingInk: Theme.ink(Theme.effectiveSurface)
     readonly property color contentColor: root.selected ? Theme.inkOn(Theme.primary, Theme.primaryText)
-        : (!root.enabled && !root.keepEnabledLook) ? Qt.rgba(root.restingInk.r, root.restingInk.g, root.restingInk.b, 0.38)
-        : root.restingInk
+        : (!root.enabled && !root.keepEnabledLook) ? Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.38)
+        : Theme.cardInk
 
     signal clicked()
 

@@ -26,14 +26,11 @@ Rectangle {
 
     function reset() { input.text = ""; Qt.callLater(() => input.forceActiveFocus()); }
 
-    readonly property color ink: Theme.ink(Theme.effectiveSurface)
-    readonly property color inkDim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 3.0)
-
     width: parent ? parent.width : 0
     height: 36 * field.s
-    color: Qt.rgba(field.ink.r, field.ink.g, field.ink.b, 0.04)
+    color: Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.04)
     border.width: Theme.borderWidth
-    border.color: Qt.rgba(field.ink.r, field.ink.g, field.ink.b, input.activeFocus ? 0.4 : 0.14)
+    border.color: Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, input.activeFocus ? 0.4 : 0.14)
     Behavior on border.color { ColorAnimation { duration: Motion.effects } }
 
     MaterialIcon {
@@ -43,7 +40,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         name: "search"
         size: 16 * field.s
-        color: input.text.length ? field.ink : field.inkDim
+        color: input.text.length ? Theme.cardInk : Theme.cardInkDim
     }
     TextInput {
         id: input
@@ -52,9 +49,9 @@ Rectangle {
         anchors.leftMargin: 9 * field.s
         anchors.rightMargin: 6 * field.s
         anchors.verticalCenter: parent.verticalCenter
-        color: field.ink
-        selectionColor: Qt.rgba(field.ink.r, field.ink.g, field.ink.b, 0.25)
-        selectedTextColor: field.ink
+        color: Theme.cardInk
+        selectionColor: Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.25)
+        selectedTextColor: Theme.cardInk
         font.family: Theme.fontPrimary
         font.pixelSize: Theme.h4 * field.s
         clip: true
@@ -79,7 +76,7 @@ Rectangle {
             anchors.fill: parent
             verticalAlignment: Text.AlignVCenter
             text: field.placeholder
-            color: field.inkDim
+            color: Theme.cardInkDim
             font: input.font
             visible: input.text.length === 0
         }
@@ -93,7 +90,7 @@ Rectangle {
         width: visible ? implicitWidth : 0
         name: "close"
         size: 14 * field.s
-        color: field.inkDim
+        color: Theme.cardInkDim
         TapHandler { onTapped: input.text = "" }
     }
 }
