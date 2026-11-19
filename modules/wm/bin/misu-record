@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# misu-record: record the screen with wf-recorder to ~/Videos/Recordings.
+#   misu-record start     record, with the saved area and sound
+#   misu-record stop      stop and save (a notification names the file)
+#   misu-record toggle    stop if recording, else open the bar's record card
+#   misu-record status    {"recording": bool, "started": epoch s, "file": path}
+#   misu-record area [screen|region]       get or set what it records: the
+#                         screen (without the bar while it's invisible, see
+#                         misu-bar-mode), or a region dragged out with slurp
+#   misu-record audio [none|mic|computer]  get or set the sound it records
+# Settings live in $XDG_STATE_HOME/rice/record-{area,audio}; a recording's pid,
+# file and start time in $XDG_RUNTIME_DIR/misu-record. The bar's record card
+# and rail mark read `status`; start and stop wake them over IPC.
+
+set -euo pipefail
+
+dir=$HOME/Videos/Recordings
+run=${XDG_RUNTIME_DIR:?}/misu-record
+state=${XDG_STATE_HOME:-$HOME/.local/state}/rice
+
+die() {
+  echo "misu-record: $*" >&2
+  exit 1
+}
+
+setting() {  # setting NAME DEFAULT ALLOWED... VALUE: print (VALUE "-") or save
+  local name=$1 default=$2 file=$state/record-$1
+  shift 2
+  local allowed=("${@:1:$#-1}") value=${*: -1}
+  if [[ $value == - ]]; then
+    local saved
+    saved=$(cat "$file" 2>/dev/null || true)
+    if [[ " ${allowed[*]} " == *" $saved "* ]]; then echo "$saved"; else echo "$default"; fi
+    return
+  fi
+  [[ " ${allowed[*]} " == *" $value "* ]] || die "$name must be one of: ${allowed[*]}"
+  mkdir -p "$state"
+  echo "$value" >"$file"
+}
+
+recording() {
+  [[ -f $run/pid ]] && kill -0 "$(cat "$run/pid")" 2>/dev/null
+}
+
+wake_bar() {
+  qs -c misu ipc call record wake >/dev/null 2>&1 || true
+}
+
+# The user's seat's screen as "x,y wxh": all of it, or with the bar
+# invisible (misu-bar-mode) just the part windows get. Screens sit left to
+# right in `position` order.
+screen_geometry() {
+  local part=area
+  [[ $(misu-bar-mode status) == invisible ]] || part=all
+  wm msg tree | jq -r --arg part "$part" '.result | . as $tree
+    | ($tree.seats[] | select(.id == 0) | .screen) as $id
+    | ($tree.screens | map(select(.connected)) | sort_by(.position)) as $on
+    | ($on[] | select(.id == $id)) as $s
+    | ([$on[] | select(.position < $s.position) | .width] | add // 0) as $left
+    | (if $part == "area" then $s.area else {x: 0, y: 0, width: $s.width, height: $s.height} end) as $r
+    | "\($left + $r.x),\($r.y) \($r.width)x\($r.height)"'
+}
+
+start() {
+  recording && die "already recording"
+  local area audio geom file
+  area=$(setting area screen screen region -)
+  audio=$(setting audio none none mic computer -)
+  if [[ $area == region ]]; then
+    geom=$(slurp) || exit 0
+  else
+    geom=$(screen_geometry)
+  fi
+  local args=(-g "$geom")
+  case $audio in
+    mic) args+=(--audio) ;;
+    computer) args+=("--audio=$(pactl get-default-sink).monitor") ;;
+  esac
+
+  mkdir -p "$dir" "$run"
+  file=$dir/"Recording from $(date '+%Y-%m-%d %H-%M-%S').mp4"
+  # its own session, so it outlives the shell that started it (setsid
+  # execs it in place: not a group leader in the background)
+  setsid wf-recorder "${args[@]}" -f "$file" >"$run/log" 2>&1 </dev/null &
+  local pid=$!
+  sleep 0.5
+  kill -0 "$pid" 2>/dev/null || die "wf-recorder did not start: $(tail -n 3 "$run/log")"
+  echo "$pid" >"$run/pid"
+  echo "$file" >"$run/file"
+  date +%s >"$run/started"
+  wake_bar
+}
+
+stop() {
+  recording || { rm -f "$run/pid"; die "not recording"; }
+  local pid file
+  pid=$(cat "$run/pid")
+  file=$(cat "$run/file")
+  kill -INT "$pid"
+  # it finishes the file before it exits
+  for _ in $(seq 100); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+  done
+  rm -f "$run/pid" "$run/file" "$run/started"
+  wake_bar
+  if [[ -s $file ]]; then
+    notify-send -a Recording -i video-x-generic "Recording saved" "$(basename "$file")"
+  else
+    notify-send -a Recording -u critical "Recording failed" "$(tail -n 2 "$run/log" 2>/dev/null)"
+  fi
+}
+
+case ${1:-toggle} in
+  start) start ;;
+  stop) stop ;;
+  toggle)
+    if recording; then stop; else qs -c misu ipc call menu toggle record >/dev/null; fi
+    ;;
+  status)
+    if recording; then
+      jq -cn --arg file "$(cat "$run/file")" --argjson started "$(cat "$run/started")" \
+        '{recording: true, started: $started, file: $file}'
+    else
+      echo '{"recording":false}'
+    fi
+    ;;
+  area) setting area screen screen region "${2:--}" ;;
+  audio) setting audio none none mic computer "${2:--}" ;;
+  *)
+    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+    ;;
+esac

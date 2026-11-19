@@ -68,6 +68,7 @@
     "Mod+Shift+v": "spawn qs -c misu ipc call menu toggle clipboard",
     "Mod+Shift+q": "spawn qs -c misu ipc call menu toggle wallpaper",
     "Mod+Shift+h": "spawn misu-bar-mode toggle",
+    "Mod+Shift+r": "spawn misu-record toggle",
     "Print": "spawn misu-shot output",
     "Alt+Tab": "focus previous",
     "XF86AudioRaiseVolume": "spawn wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+",

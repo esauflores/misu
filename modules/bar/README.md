@@ -32,6 +32,7 @@ plugins/osd/           passive Ito-style volume, brightness and microphone displ
 Plugins: `audio`, `battery`, `bluetooth`, `calendar` (clock),
 `aiusage` (Claude and Codex usage via the `ai-usagebar` CLI, a tab each),
 `mpris`, `network`, `notifications`,
+`record` (screen recording over `wm`'s `misu-record`; a rail button and Super+Shift+R open it, a red dot while recording stops it),
 `settings` (the capture modes, whether the bar and the notification popups show in screenshots, shares and recordings, over `misu-bar-mode`; the cog at the rail's end),
 `launcher` (app search over the desktop entries; no rail button, Super+Space opens it),
 `clipboard` (cliphist history with image thumbnails; no rail button, Super+Shift+V opens it),
@@ -63,7 +64,7 @@ its own names inline through `MaterialIcon { name: ...; size: ... }`.
 qs -c misu ipc call menu toggle audio       # any card: audio network bluetooth
                                             #   battery calendar notifications mpris aiusage
                                             #   launcher clipboard wallpaper keys session
-                                            #   settings
+                                            #   record settings
 qs -c misu ipc call bar toggle              # hide/reveal the rail
 qs -c misu ipc call osd brightness          # refresh brightness OSD after brightnessctl
 ```
@@ -77,7 +78,7 @@ Optional `~/.config/misu/config.json` (live-reloaded). Every key has a default:
 | `rail.size` | `48` | rail width (px) |
 | `rail.reveal` | `true` | `false` hides the rail until hover |
 | `rail.top` | `["quick-settings","workspaces"]` | widget ids per zone |
-| `rail.center` | `["clock","ai-usage","mpris"]` | |
+| `rail.center` | `["clock","ai-usage","mpris","record"]` | |
 | `rail.bottom` | `["tray","notifications","audio-output","bluetooth","network","battery","settings"]` | |
 | `fontScale` | `1.0` | clamped 0.7–1.6; multiplied by Theme.cardScale (1.0) |
 | `fontFamily` | `"Space Grotesk"` | |

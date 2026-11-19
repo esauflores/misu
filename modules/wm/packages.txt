@@ -19,3 +19,4 @@ polkit-gnome
 # Upstream 0.9 fixes overlapping ext-capture frames in the 0.8.4 repo build.
 xdg-desktop-portal-wlr-git
 xdg-desktop-portal-gtk
+wf-recorder

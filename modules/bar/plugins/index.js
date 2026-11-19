@@ -25,6 +25,9 @@ const plugins = {
     "clipboard": { rail: [], popout: { minWidth: 360, keyboard: "exclusive" } },
     // Wallpaper grid (misu-wall); no rail button, Super+Shift+Q opens it.
     "wallpaper": { rail: [], popout: { minWidth: 400, keyboard: "exclusive" } },
+    // Screen recording (misu-record): a rail button and Super+Shift+R open
+    // its card; while recording the button is a red dot that stops it.
+    "record": { rail: ["record"], popout: { minWidth: 260, keyboard: "exclusive" } },
     // The wm key bindings, searchable and runnable; Super+K opens it.
     "keys": { rail: [], popout: { minWidth: 380, keyboard: "exclusive" } },
     // Settings card behind the cog at the rail's end: the capture modes.
