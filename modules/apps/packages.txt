@@ -1,4 +1,5 @@
 nautilus
+libreoffice-fresh
 zed
 # Zed's bash language server reports shellcheck's warnings
 shellcheck
@@ -12,3 +13,20 @@ bubblewrap
 ripgrep
 # SQL straight on Parquet, CSV and Excel files (and SQLite databases)
 duckdb
+# Images and video (mimeapps.list); Nautilus's video thumbnails
+loupe
+mpv
+ffmpegthumbnailer
+# Notes
+iotas
+# GIS; also an app agents drive on their seat
+qgis
+# VPN (tailscaled)
+tailscale
+# Containers (docker.socket; the user is in the docker group)
+docker
+docker-buildx
+# What test/vm.sh needs: KVM, UEFI firmware, QMP over socat
+qemu-desktop
+edk2-ovmf
+socat

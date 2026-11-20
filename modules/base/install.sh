@@ -21,7 +21,10 @@ elif ! grep -qx 'AlwaysPairable = true' /etc/bluetooth/main.conf; then
   sed -i 's/^#\?AlwaysPairable *=.*/AlwaysPairable = true/' /etc/bluetooth/main.conf
 fi
 
-run systemctl enable NetworkManager iwd bluetooth upower power-profiles-daemon
+# zram swap, half the RAM by default, zstd-compressed; applies from the next boot.
+run install -Dm644 "$M/base/zram-generator.conf" /etc/systemd/zram-generator.conf
+
+run systemctl enable NetworkManager iwd bluetooth upower power-profiles-daemon paccache.timer
 user_bus systemctl --user enable --now pipewire.socket pipewire-pulse.socket wireplumber.service
 
 # Desktop, Documents, Downloads, Music, Pictures, Public, Templates, Videos in

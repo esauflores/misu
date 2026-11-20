@@ -27,3 +27,17 @@ xdg-user-dirs
 noto-fonts
 noto-fonts-cjk
 noto-fonts-emoji
+# Compressed swap in RAM (zram-generator.conf)
+zram-generator
+# Firmware updates from LVFS (fwupdmgr): BIOS, SSD, docks
+fwupd
+# paccache (its timer trims the package cache), checkupdates
+pacman-contrib
+# Manual pages
+man-db
+man-pages
+# Archives, transfers
+unzip
+7zip
+rsync
+wget

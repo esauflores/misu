@@ -11,6 +11,11 @@ for pkg in bitwarden-cli-bin claude-code openai-codex deepseek-harness-bin; do
   if installed "$pkg"; then as_user yay -Rns --noconfirm "$pkg"; fi
 done
 install_packages apps
+# Tailscale's daemon; `tailscale up` signs in. Docker starts on first use of
+# its socket, and the docker group lets the user run it without root (from
+# the next login).
+run systemctl enable --now tailscaled docker.socket
+run usermod -aG docker "$target_user"
 
 link "$M/apps/herdr/config.toml" "$home/.config/herdr/config.toml"
 link "$M/apps/mimeapps.list" "$home/.config/mimeapps.list"
@@ -26,8 +31,12 @@ as_user env HOME="$home" bash -c 'cd && mise exec -- npx -y skills@latest add ht
 # apps (ffmpeg needs v4l-utils), qt6ct, which the theme module configures,
 # qt6-tools' developer apps (QGIS needs the package), and
 # foot's client and server entries (Misu runs plain foot); and the boot
-# module's snapshot rollback, run from a terminal when needed.
-hidden_apps=(qv4l2 qvidcap qt6ct assistant designer linguist qdbusviewer footclient foot-server limine-snapper-restore)
+# module's snapshot rollback, run from a terminal when needed. LibreOffice
+# ships as one package; keep Calc and Writer in the launcher.
+hidden_apps=(
+  qv4l2 qvidcap qt6ct assistant designer linguist qdbusviewer footclient foot-server limine-snapper-restore
+  libreoffice-startcenter libreoffice-base libreoffice-draw libreoffice-impress libreoffice-math
+)
 for app in "${hidden_apps[@]}"; do link "$M/apps/hidden.desktop" "$home/.local/share/applications/$app.desktop"; done
 # Zed runs on Wayland (wm shows it only its launcher's seat); older installs
 # linked an entry over the system one that ran it on X11.

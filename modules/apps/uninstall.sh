@@ -9,7 +9,11 @@ as_user env HOME="$home" bash -c 'cd && mise exec -- npx -y skills@latest remove
 unlink_ours "$home/.config/herdr/config.toml"
 unlink_ours "$home/.config/mimeapps.list"
 unlink_ours "$home/.config/mise/config.toml"
-for app in qv4l2 qvidcap qt6ct assistant designer linguist qdbusviewer footclient foot-server limine-snapper-restore; do unlink_ours "$home/.local/share/applications/$app.desktop"; done
+for app in \
+  qv4l2 qvidcap qt6ct assistant designer linguist qdbusviewer footclient foot-server limine-snapper-restore \
+  libreoffice-startcenter libreoffice-base libreoffice-draw libreoffice-impress libreoffice-math; do
+  unlink_ours "$home/.local/share/applications/$app.desktop"
+done
 unlink_ours "$home/.local/share/applications/dev.zed.Zed.desktop"
 # Zed's theme link; its settings.json is the user's, Misu's merged keys stay.
 if [[ -L $home/.config/zed/themes/misu.json ]]; then as_user rm "$home/.config/zed/themes/misu.json"; fi
@@ -17,5 +21,8 @@ if [[ -L $home/.config/zed/themes/misu.json ]]; then as_user rm "$home/.config/z
 if [[ -L $home/.config/btop/themes/misu.theme ]]; then as_user rm "$home/.config/btop/themes/misu.theme"; fi
 unlink_ours "$home/.config/brave-origin-flags.conf"
 run rm -f /etc/brave/policies/managed/misu.json
+
+run systemctl disable --now tailscaled docker.socket docker.service || true
+run gpasswd -d "$target_user" docker || true
 
 remove_packages apps
