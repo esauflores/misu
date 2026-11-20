@@ -24,8 +24,9 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
 ```
 
 - `base`: build tools, yay, jq, network, Bluetooth, power, PipeWire, Quickshell,
-  fonts, XDG user folders (`xdg-user-dirs`), zram swap, fwupd, paccache's
-  timer, man pages, archive and transfer tools.
+  fonts, XDG user folders (`xdg-user-dirs`), zram swap, a ufw firewall
+  (incoming denied but from `tailscale0`), fwupd, paccache's timer, man
+  pages, archive and transfer tools.
   Its uninstall keeps everything.
 - `intel`: Intel graphics drivers (mesa, Vulkan, VA-API) and firmware
 - `boot`: Limine as the boot loader (the old one stays on the ESP as a
@@ -86,7 +87,7 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   only browser), Zed (replaced VS Code; on Wayland, 0.9 font sizes, defaults merged into
   its settings, matugen theme `Misu`), Loupe and mpv (image, video and audio
   defaults), Iotas, QGIS, Tailscale, Docker (socket-activated, user in the
-  `docker` group), `test/vm.sh`'s QEMU, AI CLIs and the Archify skill (diagrams and explainers) for Claude Code and Codex
+  `docker` group, published ports kept behind ufw by `ufw-docker`), `test/vm.sh`'s QEMU, AI CLIs and the Archify skill (diagrams and explainers) for Claude Code and Codex
 
 When you add a package or an installed file, put it in its module's
 `packages.txt` or `install.sh`, undo it in `uninstall.sh`, and check both with

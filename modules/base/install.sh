@@ -24,7 +24,22 @@ fi
 # zram swap, half the RAM by default, zstd-compressed; applies from the next boot.
 run install -Dm644 "$M/base/zram-generator.conf" /etc/systemd/zram-generator.conf
 
-run systemctl enable NetworkManager iwd bluetooth upower power-profiles-daemon paccache.timer
+# Firewall: nothing comes in unless it answers a connection this machine made,
+# except over Tailscale's interface (the tailnet has its own ACLs). Loopback
+# stays open, so the VM's SSH forward on 127.0.0.1:2222 still works.
+# A kernel upgrade (the install's -Syu) removes the running kernel's modules,
+# and iptables can't load the ones ufw needs until the reboot; then the
+# firewall is only marked enabled, and ufw.service starts it at boot.
+run ufw default deny incoming
+run ufw default allow outgoing
+run ufw allow in on tailscale0
+if [[ -d /usr/lib/modules/$(uname -r) ]]; then
+  run ufw --force enable
+else
+  run sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
+fi
+
+run systemctl enable NetworkManager iwd bluetooth upower power-profiles-daemon paccache.timer ufw
 user_bus systemctl --user enable --now pipewire.socket pipewire-pulse.socket wireplumber.service
 
 # Desktop, Documents, Downloads, Music, Pictures, Public, Templates, Videos in

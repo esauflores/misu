@@ -41,3 +41,5 @@ unzip
 7zip
 rsync
 wget
+# Firewall: incoming denied, except from the tailnet
+ufw

@@ -26,6 +26,8 @@ tailscale
 # Containers (docker.socket; the user is in the docker group)
 docker
 docker-buildx
+# Puts published container ports behind ufw (Docker's own rules skip it)
+ufw-docker
 # What test/vm.sh needs: KVM, UEFI firmware, QMP over socat
 qemu-desktop
 edk2-ovmf
