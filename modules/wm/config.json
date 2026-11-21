@@ -88,7 +88,7 @@
     "dbus-update-activation-environment --systemd WM_SOCK WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE",
     "misu-wall restore",
     "qs -c misu",
-    "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1",
+    "/usr/lib/mate-polkit/polkit-mate-authentication-agent-1",
     "wl-paste --watch cliphist store",
     "swayidle -w before-sleep 'misu-lock'"
   ],

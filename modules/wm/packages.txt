@@ -15,8 +15,10 @@ wl-clipboard
 libnotify
 brightnessctl
 playerctl
-polkit-gnome
+mate-polkit
 # Upstream 0.9 fixes overlapping ext-capture frames in the 0.8.4 repo build.
 xdg-desktop-portal-wlr-git
 xdg-desktop-portal-gtk
 wf-recorder
+# test/bar-check.py makes its headless screen 1366x768 with it.
+wlr-randr
