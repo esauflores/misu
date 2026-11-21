@@ -5,14 +5,16 @@
 node = "lts"
 bun = "latest"
 uv = "latest"
-pnpm = "latest"
 # Bitwarden's `bw` command (its standalone binary)
 bitwarden = "latest"
 # AI CLIs: Claude Code and Codex as their native binaries
 claude = "latest"
 codex = "latest"
+# Shell history search (Ctrl+R)
 atuin = "latest"
+# GitHub CLI
 gh = "latest"
-java = "temurin-21"
+# HTTP load testing
 oha = "latest"
+# Railway's deploy CLI
 railway = "latest"

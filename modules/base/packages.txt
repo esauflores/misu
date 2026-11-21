@@ -43,3 +43,14 @@ rsync
 wget
 # Firewall: incoming denied, except from the tailnet
 ufw
+# Drives: exFAT, NTFS and FAT filesystems (USB sticks, SD cards); disk health
+exfatprogs
+ntfs-3g
+dosfstools
+smartmontools
+nvme-cli
+# Hardware and process inspection: lsusb, lsof
+usbutils
+lsof
+# Fresh, fast pacman mirrors (reflector.timer, reflector/reflector.conf)
+reflector

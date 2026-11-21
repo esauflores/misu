@@ -8,6 +8,7 @@
 as_user env HOME="$home" bash -c 'cd && mise exec -- npx -y skills@latest remove archify --global --yes' || true
 unlink_ours "$home/.config/herdr/config.toml"
 unlink_ours "$home/.config/mimeapps.list"
+unlink_ours "$home/.config/mpv/mpv.conf"
 unlink_ours "$home/.config/mise/config.toml"
 for app in \
   qv4l2 qvidcap qt6ct assistant designer linguist qdbusviewer footclient foot-server limine-snapper-restore \

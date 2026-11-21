@@ -28,8 +28,9 @@ if [[ -d /usr/lib/modules/$(uname -r) ]]; then run ufw reload; fi
 
 link "$M/apps/herdr/config.toml" "$home/.config/herdr/config.toml"
 link "$M/apps/mimeapps.list" "$home/.config/mimeapps.list"
-# Runtimes (Node LTS, bun, uv, pnpm), Bitwarden's bw and the AI CLIs (claude,
-# codex, dsh) come from mise, the shell module's tool manager; `mise up` updates them.
+link "$M/apps/mpv/mpv.conf" "$home/.config/mpv/mpv.conf"
+# Runtimes (Node LTS, bun, uv), Bitwarden's bw and the AI CLIs (claude,
+# codex) come from mise, the shell module's tool manager; `mise up` updates them.
 link "$M/apps/mise/config.toml" "$home/.config/mise/config.toml"
 as_user env HOME="$home" bash -c 'cd && mise install -y'
 # Archify (https://archify.si), the diagram/explainer skill, for Claude Code
