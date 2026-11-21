@@ -18,8 +18,8 @@ Singleton {
         size: 48,
         reveal: true,
         top: ["quick-settings", "workspaces"],
-        center: ["clock", "ai-usage", "mpris", "record", "agent"],
-        bottom: ["tray", "notifications", "audio-output", "bluetooth", "network", "battery", "settings"]
+        center: ["clock", "ai", "mpris", "record"],
+        bottom: ["tray", "audio-output", "bluetooth", "network", "battery"]
     })
 
     property var user: ({})

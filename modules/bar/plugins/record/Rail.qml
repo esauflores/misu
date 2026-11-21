@@ -7,10 +7,13 @@ import qs.plugins.record
 
 // Recording rail button: a record glyph that opens the record card; while
 // misu-record is recording it turns into a pulsing red dot, and a click stops
-// and saves the recording.
+// and saves the recording. Shown only while recording; Super+Shift+R opens
+// the card.
 RailItem {
     id: root
 
+    visible: Recording.recording
+    implicitWidth: Recording.recording ? root.button.implicitWidth : 0
     icon: Recording.recording ? "radio_button_checked" : "screen_record"
     iconFill: Recording.recording ? 1 : 0
     iconColor: Recording.recording ? Theme.error : root.button.foreground

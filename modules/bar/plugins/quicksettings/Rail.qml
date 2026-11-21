@@ -5,11 +5,11 @@ import "../../rail"
 import "../.."
 import qs.services
 
-// Decorative Misu brand mark.
+// The Misu brand mark, opening the settings and session card.
 RailItem {
     id: root
 
-    interactive: false
+    card: "quicksettings"
     // Larger than the other rail icons, so the drawn mark's detail shows.
     iconSize: 24
 

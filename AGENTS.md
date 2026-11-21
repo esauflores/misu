@@ -71,8 +71,12 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   `agents/` (`misu-web`) go to `~/.claude/agents` and `~/.codex/agents`.
   No virtual-output workspace, uinput device or separate pointer overlay.
 - `bar`: the Quickshell bar (config name `misu`). `services/Wm.qml` follows
-  `wm msg subscribe`; workspace actions target seat 0. `plugins/agent` is the
-  agent seat's robot: it pulses while seat 1 works, and its card has the
+  `wm msg subscribe`; workspace actions target seat 0. The rail groups
+  related cards behind one button (`popouts/PopoutGroup.qml`): `ai`,
+  `today` (clock: calendar over notifications) and the brand mark (settings
+  over session); media and record show only while in use. `plugins/agent` is
+  the agent seat's card, under the rail's robot (`plugins/ai`, which pulses
+  while seat 1 works, its card stacked under AI usage): it has the
   killswitch (while off wm refuses seat 1's commands, and `misu-ai-browser`
   checks it through `wm msg seat 1 busy`). Only the bar can flip it: wm takes
   `pause` only from the bar's process right after a hand clicked it, never
