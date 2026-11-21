@@ -71,6 +71,8 @@ struct Surface {
     queued_at: Option<Instant>,
     draw_at: Option<Instant>,
     clock: super::DrawClock,
+    /// The queued frame's timing, for a miss in `FrameStats`.
+    drawn: Option<super::Drawn>,
 }
 struct Gpu {
     name: String,
@@ -446,7 +448,13 @@ impl Hardware {
                             let sequence = metadata.map(|m| m.sequence);
                             let gap = sequence.zip(surface.sequence).map(|(now, last)| now.wrapping_sub(last));
                             surface.sequence = sequence.or(surface.sequence);
-                            state.frame_stats.shown(gap, surface.committed_at.take());
+                            // Only a frame drawn on time from the flip before
+                            // (`draw_at`) follows it: one drawn at once, on a
+                            // command, a commit or input, starts after idle
+                            // (an animation's first frame), whatever the gap.
+                            let drawn = surface.drawn.take();
+                            let paced = gap.filter(|_| drawn.is_some_and(|d| d.late.is_some()));
+                            state.frame_stats.shown(paced, surface.committed_at.take());
                             // Apps draw their next frame now, a whole refresh
                             // ahead of the next flip, instead of at a timer
                             // drifting against the screen.
@@ -468,6 +476,10 @@ impl Hardware {
                                 .is_some_and(|(queued, flipped)| queued < flipped + period);
                             if aimed && let Some(gap) = gap {
                                 surface.clock.shown(gap > 1);
+                            }
+                            // Every miss, aimed or queued too late to be.
+                            if let (Some(2..=3), Some(drawn)) = (paced, drawn) {
+                                state.frame_stats.missed(drawn);
                             }
                             surface.flipped_at = Some(now);
                             if let Some(output) = output {
@@ -567,7 +579,7 @@ impl Hardware {
                 if surface.pending || surface.draw_at.is_some_and(|at| now < at) {
                     continue;
                 }
-                surface.draw_at = None;
+                let late = surface.draw_at.take().map(|at| now.saturating_duration_since(at));
                 let started = Instant::now();
                 let output = state.screens[&surface.screen].output.clone();
                 let refresh = output.current_mode().map_or(60_000, |mode| mode.refresh).max(1);
@@ -602,7 +614,13 @@ impl Hardware {
                     Ok(()) => {
                         surface.pending = true;
                         surface.committed_at = state.committed_at.take();
-                        surface.queued_at = Some(Instant::now());
+                        let queued = Instant::now();
+                        surface.queued_at = Some(queued);
+                        surface.drawn = Some(super::Drawn {
+                            late,
+                            took: started.elapsed(),
+                            ready: surface.flipped_at.map(|flipped| queued.saturating_duration_since(flipped)),
+                        });
                         surface.clock.drew(started.elapsed());
                         tracing::trace!(screen = surface.screen.0, "DRM frame queued");
                     }
@@ -825,6 +843,7 @@ impl Gpu {
                 flipped_at: None,
                 queued_at: None,
                 draw_at: None,
+                drawn: None,
                 clock: Default::default(),
             },
         );

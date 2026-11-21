@@ -21,7 +21,8 @@ pub(crate) const BACKGROUND: [f32; 4] = [0.08, 0.08, 0.1, 1.0];
 /// Frame pacing on real screens, for `wm msg stats`: the frames shown, the
 /// refreshes between consecutive ones (1 is on time; more is a refresh
 /// missed while drawing), and how long an app's commit took to reach the
-/// screen. Gaps over `IDLE` refreshes are idle time, not misses.
+/// screen. Gaps over `IDLE` refreshes are idle time, not misses, and so is
+/// any gap before a frame drawn at once rather than paced by the flip before.
 #[derive(Debug, Default)]
 pub struct FrameStats {
     since: Option<Instant>,
@@ -30,6 +31,17 @@ pub struct FrameStats {
     latency: Duration,
     latency_max: Duration,
     latencies: u64,
+    misses: Vec<Drawn>,
+}
+
+/// How a frame meant for the next refresh was drawn: how long after its
+/// time the draw started (unset: drawn at once, on a commit or input), how
+/// long it took, and when it was ready, from the flip before.
+#[derive(Debug, Clone, Copy)]
+pub struct Drawn {
+    pub late: Option<Duration>,
+    pub took: Duration,
+    pub ready: Option<Duration>,
 }
 
 impl FrameStats {
@@ -51,6 +63,13 @@ impl FrameStats {
         }
     }
 
+    /// A frame drawn for the next refresh missed it; the first few are kept.
+    pub fn missed(&mut self, drawn: Drawn) {
+        if self.misses.len() < 32 {
+            self.misses.push(drawn);
+        }
+    }
+
     /// The numbers so far, as JSON, starting over.
     pub fn take(&mut self) -> serde_json::Value {
         let stats = std::mem::take(self);
@@ -65,6 +84,11 @@ impl FrameStats {
                 "avg": if stats.latencies > 0 { ms(stats.latency / stats.latencies as u32) } else { 0.0 },
                 "max": ms(stats.latency_max),
             },
+            "misses": stats.misses.iter().map(|m| serde_json::json!({
+                "late_ms": m.late.map(ms),
+                "draw_ms": ms(m.took),
+                "ready_ms": m.ready.map(ms),
+            })).collect::<Vec<_>>(),
         })
     }
 }
