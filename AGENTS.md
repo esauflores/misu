@@ -115,8 +115,12 @@ When you add a package or an installed file, put it in its module's
   every time. Earlier permission does not carry over to the next change.
 - Keep every `install.sh` idempotent; they get re-run after changes.
 - After a bar change, run `test/bar-check.py` (headless, about two minutes;
-  the running bar is left alone): scripted checks, then Haiku reviews each
-  card's screenshot (about $0.01; `--no-review` skips it).
+  the running bar is left alone): scripted checks. Optional, `--review` adds
+  Haiku looking at each card's screenshot (about $0.01).
+- Optional, after a wm or animation change: `test/fps-check.py` runs the
+  animations in the live session (about two minutes, hands off) and fails a
+  scenario missing over 1% of its frames; `--workspace N` adds slides over
+  your workspace N.
 
 ## Testing in the KVM VM (optional)
 

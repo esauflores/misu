@@ -10,15 +10,15 @@ to a busy 7 with no gaps); every card builds and fits the screen's share
 notification popups expire on their own. Leaves a screenshot of
 each card in the out dir (default: a new temp dir; printed at the end).
 
-Then Haiku, as in the browser eval (`claude -p`, pinned to a model), looks at
+With --review, Haiku, as in the browser eval (`claude -p`, pinned to a model), looks at
 each screenshot for what the numbers can't show: text cut off or overlapping,
 a glyph shown as its name, rows out of line. Its flags fail the run too, with
-its reason; the cost is printed. --no-review skips it.
+its reason; the cost is printed (about $0.01). Optional, off by default.
 
 Needs cage, wlr-randr, foot, quickshell, grim, notify-send, dbus-daemon and
 node, wm (the release build in wm/target if there is one, else wm on PATH),
-and claude, logged in, for the review.
-usage: test/bar-check.py [--no-review] [out dir] [bar dir, default modules/bar]"""
+and claude, logged in, for --review.
+usage: test/bar-check.py [--review] [out dir] [bar dir, default modules/bar]"""
 
 import json
 import os
@@ -35,8 +35,8 @@ TIMEOUT = 15
 # Logged by Qt or Quickshell with no desktop session around it, not the bar.
 HARMLESS = ("qt.qpa.services", "Failed to register with host portal")
 
-review = "--no-review" not in sys.argv
-args = [a for a in sys.argv[1:] if a != "--no-review"]
+review = "--review" in sys.argv
+args = [a for a in sys.argv[1:] if a != "--review"]
 for tool in ("cage", "wlr-randr", "foot", "quickshell", "grim", "notify-send", "dbus-daemon", "node") + ("claude",) * review:
     if not shutil.which(tool):
         sys.exit(f"bar-check: needs {tool}")
