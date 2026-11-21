@@ -24,6 +24,7 @@ fi
 
 link "$M/theme/matugen" "$home/.config/matugen"
 link "$M/theme/gtk-3.0/settings.ini" "$home/.config/gtk-3.0/settings.ini"
+link "$M/theme/gtk-3.0/gtk.css" "$home/.config/gtk-3.0/gtk.css"
 link "$M/theme/gtk-4.0/settings.ini" "$home/.config/gtk-4.0/settings.ini"
 link "$M/theme/qt6ct/qt6ct.conf" "$home/.config/qt6ct/qt6ct.conf"
 

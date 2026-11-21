@@ -1,0 +1,5 @@
+/* GTK 3 dialogs open at their content's width, which leaves the polkit
+   prompt (mate-polkit, 50-character labels) narrow; give them more room. */
+dialog .dialog-vbox {
+  min-width: 640px;
+}
