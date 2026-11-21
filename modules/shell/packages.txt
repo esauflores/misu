@@ -5,4 +5,6 @@ zoxide
 fzf
 eza
 mise
-ttf-jetbrains-mono-nerd
+# JetBrains Mono, and the Nerd Font icons (starship, eza) as a fallback to it
+ttf-jetbrains-mono
+ttf-nerd-fonts-symbols-mono

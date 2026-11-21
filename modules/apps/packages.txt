@@ -1,15 +1,11 @@
 nautilus
 libreoffice-fresh
 zed
-# Zed's bash language server reports shellcheck's warnings
-shellcheck
 brave-origin-bin
 herdr-bin
 # System monitor (Super+Shift+T)
 btop
-# What Codex's sandbox and search use (the AI CLIs come from mise:
-# mise/config.toml)
-bubblewrap
+# What Codex's search uses (the AI CLIs come from mise: mise/config.toml)
 ripgrep
 # SQL straight on Parquet, CSV and Excel files (and SQLite databases)
 duckdb
@@ -30,7 +26,7 @@ docker-buildx
 docker-compose
 # Puts published container ports behind ufw (Docker's own rules skip it)
 ufw-docker
-# What test/vm.sh needs: KVM, UEFI firmware, QMP over socat
+# What test/vm.sh needs: KVM (its UEFI firmware, edk2-ovmf, comes with it),
+# QMP over socat
 qemu-desktop
-edk2-ovmf
 socat

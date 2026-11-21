@@ -28,7 +28,8 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   (incoming denied but from `tailscale0`), fwupd, paccache's and reflector's
   timers, man pages, archive, transfer, drive and hardware tools.
   Its uninstall keeps everything.
-- `intel`: Intel graphics drivers (mesa, Vulkan, VA-API) and firmware
+- `intel`: Intel graphics drivers (mesa, Vulkan, VA-API), microcode and firmware,
+  Intel's only (archinstall's every-vendor `linux-firmware` is removed)
 - `boot`: Limine as the boot loader (the old one stays on the ESP as a
   fallback). Boots straight in; a key press in the first second shows the menu.
   Entries per kernel and btrfs snapshot come from `limine-mkinitcpio-hook` and

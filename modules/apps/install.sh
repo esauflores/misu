@@ -5,9 +5,9 @@
 
 : "${home:?}"  # set by install.sh
 
-# bw and the AI CLIs moved to mise (below); drop the packages that used to
+# bw, shellcheck and the AI CLIs moved to mise (below); drop the packages that used to
 # provide them.
-for pkg in bitwarden-cli-bin claude-code openai-codex deepseek-harness-bin; do
+for pkg in bitwarden-cli-bin claude-code openai-codex deepseek-harness-bin shellcheck; do
   if installed "$pkg"; then as_user yay -Rns --noconfirm "$pkg"; fi
 done
 install_packages apps
@@ -29,8 +29,8 @@ if [[ -d /usr/lib/modules/$(uname -r) ]]; then run ufw reload; fi
 link "$M/apps/herdr/config.toml" "$home/.config/herdr/config.toml"
 link "$M/apps/mimeapps.list" "$home/.config/mimeapps.list"
 link "$M/apps/mpv/mpv.conf" "$home/.config/mpv/mpv.conf"
-# Runtimes (Node LTS, bun, uv), Bitwarden's bw and the AI CLIs (claude,
-# codex) come from mise, the shell module's tool manager; `mise up` updates them.
+# Runtimes (Node LTS, bun, uv), Bitwarden's bw, shellcheck and the AI CLIs
+# (claude, codex) come from mise, the shell module's tool manager; `mise up` updates them.
 link "$M/apps/mise/config.toml" "$home/.config/mise/config.toml"
 as_user env HOME="$home" bash -c 'cd && mise install -y'
 # Archify (https://archify.si), the diagram/explainer skill, for Claude Code

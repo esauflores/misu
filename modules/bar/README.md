@@ -109,8 +109,8 @@ and Codex work from their CLIs' logins; other providers go in
 
 Services over D-Bus: PipeWire, UPower, BlueZ, NetworkManager, power-profiles-daemon.
 
-Fonts: Material Symbols Rounded (icon glyphs), JetBrainsMono Nerd Font,
-Noto Sans, Noto Sans CJK JP.
+Fonts: Space Grotesk, Material Symbols Rounded (icon glyphs), Noto Sans,
+Noto Sans CJK JP.
 
 Quickshell must be built with Qt Multimedia Effects (`QtQuick.Effects`);
 Qt5Compat is not needed.

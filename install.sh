@@ -61,7 +61,12 @@ module_packages() { list_file "$M/$1/packages.txt"; }
 # Install the calling module's packages.txt.
 install_packages() {
   local pkgs; mapfile -t pkgs < <(module_packages "$1")
-  if (( ${#pkgs[@]} )); then as_user yay -S --needed --noconfirm --removemake "${pkgs[@]}"; fi
+  if (( ${#pkgs[@]} )); then
+    as_user yay -S --needed --noconfirm --removemake "${pkgs[@]}"
+    # --needed keeps an earlier install reason; a module's own packages are
+    # explicit, so removing whatever pulled one in first can't take it along.
+    run pacman -D --asexplicit --quiet "${pkgs[@]}"
+  fi
 }
 
 # With --packages, remove the module's installed packages; -u skips any that

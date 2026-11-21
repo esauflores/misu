@@ -5,6 +5,8 @@
 : "${home:?}" "${target_user:?}"  # set by install.sh
 
 install_packages shell
+# Was the patched JetBrainsMono Nerd Font (~230 MiB for every variant).
+if installed ttf-jetbrains-mono-nerd; then as_user yay -Rns --noconfirm ttf-jetbrains-mono-nerd; fi
 
 link "$M/shell/zshrc" "$home/.zshrc"
 # foot requires its include to exist, including a shell-only install.

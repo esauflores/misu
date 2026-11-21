@@ -40,6 +40,7 @@ else
 fi
 
 run install -Dm644 "$M/base/reflector/reflector.conf" /etc/xdg/reflector/reflector.conf
+run install -Dm644 "$M/base/paccache.conf" /etc/systemd/system/paccache.service.d/misu.conf
 
 run systemctl enable NetworkManager iwd bluetooth upower power-profiles-daemon paccache.timer ufw reflector.timer
 user_bus systemctl --user enable --now pipewire.socket pipewire-pulse.socket wireplumber.service

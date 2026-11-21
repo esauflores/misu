@@ -14,6 +14,9 @@ codex = "latest"
 atuin = "latest"
 # GitHub CLI
 gh = "latest"
+# Zed's bash language server reports its warnings (the static binary; the
+# pacman package brings ~55 Haskell libraries)
+shellcheck = "latest"
 # HTTP load testing
 oha = "latest"
 # Railway's deploy CLI
