@@ -404,8 +404,23 @@ impl State {
         let now = Instant::now();
         let (area, size) = (self.screen_area(id), self.screen_size(id));
         for ws in self.screens[&id].workspaces.clone() {
-            let animate = self.animates_workspace(ws);
+            let old_area = self.workspaces[&ws].area();
+            let horizontal_resize = old_area.size.w != area.size.w || old_area.loc.x != area.loc.x;
+            let animate = !horizontal_resize && self.animates_workspace(ws);
             self.ws(ws).set_area(area, size, now, animate);
+            // Widths apply immediately. Update positions and views in the
+            // same frame so a neighboring column cannot grow into the gap.
+            if horizontal_resize {
+                for seat in 0..self.seats.list.len() {
+                    if self.seats[seat].workspace == ws
+                        && let Some(window) = self.seats[seat].focus.clone()
+                    {
+                        self.ws(ws).reveal(seat, &window, now, false);
+                    }
+                }
+                // A position whose target stayed the same may still be moving.
+                self.ws(ws).finish();
+            }
         }
         self.resize_lock_surfaces();
     }

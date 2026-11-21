@@ -1,7 +1,7 @@
-//! End to end: wm nested in a headless scroll (nothing shows on screen),
+//! End to end: wm nested in a headless cage (nothing shows on screen),
 //! with foot windows, driven and checked through the control socket.
 //!
-//! Needs `scroll` and `foot` on PATH (skipped otherwise) and a GPU. Leaves a
+//! Needs `cage` and `foot` on PATH (skipped otherwise) and a GPU. Leaves a
 //! screenshot in target/tmp/e2e/screen.png (and layers.png, with a bar and
 //! fuzzel) when `grim` is there, and dialog.png (seat 0's view of a GTK
 //! dialog over its window). The layer-shell step needs `quickshell`,
@@ -199,43 +199,47 @@ fn zombies(pid: u32) -> usize {
 }
 
 fn start_host(dir: &Path, runtime: &Path) -> (Group, String) {
+    // cage's headless output is 1280x720; wm's window fills it.
     let display_file = dir.join("display");
-    let config = dir.join("scroll.conf");
-    fs::write(
-        &config,
-        format!(
-            "output * resolution 1280x720\ndefault_border none\ngaps inner 0\ngaps outer 0\n\
-             exec sh -c 'echo $WAYLAND_DISPLAY > {}'\n",
-            display_file.display()
-        ),
-    )
-    .unwrap();
-    let host = Command::new("scroll")
+    let host = Command::new("cage")
+        .arg("--")
+        .arg("sh")
         .arg("-c")
-        .arg(&config)
+        .arg(format!("echo \"$WAYLAND_DISPLAY\" > '{}'; exec sleep infinity", display_file.display()))
         .env("XDG_RUNTIME_DIR", runtime)
         .env("WLR_BACKENDS", "headless")
         .env("WLR_LIBINPUT_NO_DEVICES", "1")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("SWAYSOCK")
-        .env_remove("SCROLLSOCK")
         .env_remove("DISPLAY")
         .stdout(Stdio::null())
-        .stderr(fs::File::create(dir.join("scroll.log")).unwrap())
+        .stderr(fs::File::create(dir.join("cage.log")).unwrap())
         .process_group(0)
         .spawn()
-        .expect("start scroll");
+        .expect("start cage");
     let host = Group(host);
-    let display = wait_for("headless scroll", || {
+    let display = wait_for("headless cage", || {
         fs::read_to_string(&display_file).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
     });
     (host, display)
 }
 
 #[test]
-fn nested_in_headless_scroll() {
-    if !on_path("scroll") || !on_path("foot") {
-        eprintln!("skipped: needs scroll and foot");
+fn nested_in_headless_cage() {
+    if !on_path("cage") || !on_path("foot") {
+        eprintln!("skipped: needs cage and foot");
+        return;
+    }
+    // Run from a wm session, the test and its clients would count as that
+    // session's seat 0 apps (wm reads WM_LAUNCH_SEAT from a client and its
+    // ancestors, stopping at the first) and see only seat 0, so it runs
+    // again with it empty: launched by no seat.
+    if std::env::var_os("WM_LAUNCH_SEAT").is_some_and(|v| !v.is_empty()) {
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args(["nested_in_headless_cage", "--exact", "--nocapture", "--test-threads=1"])
+            .env("WM_LAUNCH_SEAT", "")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the test, run again with WM_LAUNCH_SEAT empty, failed");
         return;
     }
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("e2e");
@@ -832,11 +836,20 @@ ShellRoot {
 "#,
     )
     .unwrap();
+    let focused_x = |tree: &Value| {
+        let window = windows(tree, 1).into_iter().find(|w| w["id"] == focused).unwrap();
+        window["x"].as_f64().unwrap() - view(tree, 0)
+    };
+    let original_x = focused_x(&wm.tree());
     let side_bar = spawn_tracked(wm, 0, dir, "side-bar", &format!("quickshell -p {}", side.display()));
-    let right = wait_for("the side bar's room", || {
-        let area = wm.tree()["screens"][0]["area"].clone();
-        (area["width"].as_i64()? == full["width"].as_i64()? - 30).then(|| area["x"].as_i64().unwrap() + area["width"].as_i64().unwrap())
+    let tree = wait_for("the side bar's room", || {
+        let tree = wm.tree();
+        (tree["screens"][0]["area"]["width"].as_i64()? == full["width"].as_i64()? - 30).then_some(tree)
     });
+    let area = &tree["screens"][0]["area"];
+    let right = area["x"].as_i64().unwrap() + area["width"].as_i64().unwrap();
+    assert_eq!(focused_x(&tree), original_x, "adding the rail keeps the focused column aligned");
+    assert_eq!(seat(&tree, 0)["animating"], false, "the narrower columns and view take effect together");
     wm.msg("seat 0 focus left");
     let next = windows(&wm.tree(), 1).into_iter().find(|w| w["id"] == focused).unwrap();
     wait_for("the next column at the area's edge", || {
@@ -853,7 +866,27 @@ ShellRoot {
     let at = |x: i64| pixels[(300 * w + x as usize) * 4..(300 * w + x as usize) * 4 + 3].to_vec();
     assert_eq!(at(right - 1), at(right - 6), "no border of the next column in the gap");
     wm.msg("seat 0 focus right");
+    wait_for("the focused column to settle", || (seat(&wm.tree(), 0)["animating"] == false).then_some(()));
+    let margin_pixels = || {
+        let png = dir.join("rail-removal.png");
+        wm.msg(&format!("seat 0 screenshot {}", png.display()));
+        let (w, pixels) = read_png(&png);
+        let start = 300 * w * 4;
+        pixels[start..start + 8 * 4].to_vec()
+    };
+    let margin = margin_pixels();
     kill(&side_bar);
+    let tree = wait_for("the side bar's room back", || {
+        let tree = wm.tree();
+        (tree["screens"][0]["area"]["width"] == full["width"]).then_some(tree)
+    });
+    assert_eq!(focus(&tree, 0), Some(focused));
+    assert_eq!(focused_x(&tree), original_x, "removing the rail keeps the focused column aligned");
+    assert_eq!(seat(&tree, 0)["animating"], false, "the wider columns and view take effect together");
+    for _ in 0..4 {
+        assert_eq!(margin_pixels(), margin, "the previous column stays out of the left margin");
+        sleep(Duration::from_millis(16));
+    }
 
     kill(&bar);
     wait_for("the bar's room back", || (wm.tree()["screens"][0]["area"] == full).then_some(()));
