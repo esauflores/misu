@@ -109,6 +109,7 @@ PopoutBody {
         spacing: 10 * root.s
 
         PopoutHead {
+            id: head
             s: root.s
             title: "LAUNCH"
             note: root.matches.length + (root.matches.length === 1 ? " app" : " apps")
@@ -123,11 +124,19 @@ PopoutBody {
             onMove: by => list.moveSelection(by)
         }
 
-        // results: as tall as they are, up to $rows
+        // results: as tall as they are, up to $rows, and whole rows that
+        // leave room for the footer on a short screen
         PopoutList {
             id: list
             card: root
-            height: Math.max(1, Math.min(root.rows, root.matches.length)) * root.rowH
+            height: {
+                const want = Math.max(1, Math.min(root.rows, root.matches.length));
+                if (root.maxHeight <= 0) return want * root.rowH;
+                // everything but the list: head, search, hairline, hints, gaps
+                const chrome = root.pad * 2 + head.height + search.height + 1 + hints.height
+                    + content.spacing * 4;
+                return Math.max(1, Math.min(want, Math.floor((root.maxHeight - chrome) / root.rowH))) * root.rowH;
+            }
             model: root.matches
 
             delegate: PopoutRow {
@@ -203,6 +212,7 @@ PopoutBody {
         // footer: the keys, on a hairline
         Rectangle { width: parent.width; height: 1; color: Theme.cardLine }
         PopoutKeyHints {
+            id: hints
             s: root.s
             keys: [["↵", "open"], ["↑↓", "move"], ["esc", "close"]]
         }

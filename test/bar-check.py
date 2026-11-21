@@ -5,8 +5,8 @@ not the desktop bar's), driven by IPC and read back with `ipc call inspect
 state`. Nothing shows on screen and the running bar is left alone.
 
 Checks that the bar loads with a clean log; the workspace dots (1-5, and up
-to a busy 7 with no gaps); every card builds, fits the screen's share
-(Config.cardMaxHeight), and the keys card only scrolls its list;
+to a busy 7 with no gaps); every card builds and fits the screen's share
+(Config.cardMaxHeight) without scrolling its frame (a list scrolls inside);
 notification popups expire on their own. Leaves a screenshot of
 each card in the out dir (default: a new temp dir; printed at the end).
 
@@ -15,9 +15,9 @@ each screenshot for what the numbers can't show: text cut off or overlapping,
 a glyph shown as its name, rows out of line. Its flags fail the run too, with
 its reason; the cost is printed. --no-review skips it.
 
-Needs cage, foot, quickshell, grim, notify-send, dbus-daemon and node, wm
-(the release build in wm/target if there is one, else wm on PATH), and
-claude, logged in, for the review.
+Needs cage, wlr-randr, foot, quickshell, grim, notify-send, dbus-daemon and
+node, wm (the release build in wm/target if there is one, else wm on PATH),
+and claude, logged in, for the review.
 usage: test/bar-check.py [--no-review] [out dir] [bar dir, default modules/bar]"""
 
 import json
@@ -37,7 +37,7 @@ HARMLESS = ("qt.qpa.services", "Failed to register with host portal")
 
 review = "--no-review" not in sys.argv
 args = [a for a in sys.argv[1:] if a != "--no-review"]
-for tool in ("cage", "foot", "quickshell", "grim", "notify-send", "dbus-daemon", "node") + ("claude",) * review:
+for tool in ("cage", "wlr-randr", "foot", "quickshell", "grim", "notify-send", "dbus-daemon", "node") + ("claude",) * review:
     if not shutil.which(tool):
         sys.exit(f"bar-check: needs {tool}")
 release = ROOT / "wm/target/release/wm"
@@ -100,16 +100,14 @@ try:
     os.close(write)
     os.environ["DBUS_SESSION_BUS_ADDRESS"] = os.fdopen(read).readline().strip()
 
-    # A headless cage, and wm in it as a window. cage's output is 1280x720;
-    # wlr-randr, when it is there, makes it a 1366x768 laptop screen.
+    # A headless cage, and wm in it as a window; wlr-randr makes cage's
+    # 1280x720 output the laptop's 1366x768.
     shown = tmp / "display"
     env_clear = {"WAYLAND_DISPLAY": "", "WM_SOCK": "", "DISPLAY": ""}
-    resize = "wlr-randr --output HEADLESS-1 --custom-mode 1366x768; " if shutil.which("wlr-randr") else ""
-    spawn(["cage", "--", "sh", "-c", f"{resize}echo \"$WAYLAND_DISPLAY\" > '{shown}'; exec sleep infinity"],
+    spawn(["cage", "--", "sh", "-c", "wlr-randr --output HEADLESS-1 --custom-mode 1366x768 && "
+           f"echo \"$WAYLAND_DISPLAY\" > '{shown}'; exec sleep infinity"],
           "cage.log", WLR_BACKENDS="headless", WLR_LIBINPUT_NO_DEVICES="1", **env_clear)
-    host = wait_for("headless cage", lambda: shown.exists() and shown.read_text().strip())
-    if not resize:
-        print("bar-check: no wlr-randr, so the screen is 1280x720, not 1366x768")
+    host = wait_for("headless cage at 1366x768", lambda: shown.exists() and shown.read_text().strip())
     (tmp / "wm.json").write_text("{}")
     spawn([wm_bin, "--backend", "winit", "--config", str(tmp / "wm.json")], "wm.log",
           WAYLAND_DISPLAY=host, WM_SOCK="")
@@ -202,10 +200,10 @@ try:
             time.sleep(0.4)  # the reveal
             card = state()["card"]
             shot(f"card-{kind}")
-            check(f"{kind} card fits", card["height"] <= card["max"], card)
-            if kind == "keys":
-                check("keys card fits without scrolling its frame",
-                      not card["scrolls"] and card["content"] <= card["max"], card)
+            # The frame clamps a card to max and scrolls the rest, so a card
+            # fits when its frame doesn't scroll; lists scroll inside it.
+            check(f"{kind} card fits without scrolling its frame",
+                  not card["scrolls"] and card["content"] <= card["max"], card)
         except TimeoutError:
             check(f"{kind} card builds", False, state())
         ipc("menu", "toggle", kind)
