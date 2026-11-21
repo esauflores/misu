@@ -16,7 +16,7 @@ import qs.plugins.aiusage
 PopoutBody {
     id: root
 
-    readonly property real pad: 14 * root.s
+    readonly property real pad: 11 * root.s
     readonly property color dim: Theme.inkOn(Theme.effectiveSurface, Theme.surfaceVariantText, 4.5)
     readonly property color line: Qt.rgba(Theme.cardInk.r, Theme.cardInk.g, Theme.cardInk.b, 0.16)
     readonly property color warn: Qt.tint(Theme.primary, Qt.rgba(Theme.error.r, Theme.error.g, Theme.error.b, 0.55))
