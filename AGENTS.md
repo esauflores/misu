@@ -67,7 +67,12 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   `misu-ai-pointer` and `misu-ai-workspace` wrap it; `misu-ai-browser` runs a seat's own Brave profile, driven over
   DevTools.
   `skills/misu-agent-seat` teaches GUI agents to use them; it is linked into
-  `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`. Subagents in
+  `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`, like
+  `skills/misu-metrics`: `misu-metrics [section…]` prints how Misu is doing
+  as JSON at any moment (frame pacing over the last minute via `wm msg stats
+  peek`, which starts nothing over; wm's, the bar's and the system's CPU,
+  memory, temperature, battery and power draw; GPU; top processes; session
+  errors), for agents to check before and after a change. Subagents in
   `agents/` (`misu-web`) go to `~/.claude/agents` and `~/.codex/agents`.
   No virtual-output workspace, uinput device or separate pointer overlay.
 - `bar`: the Quickshell bar (config name `misu`). `services/Wm.qml` follows

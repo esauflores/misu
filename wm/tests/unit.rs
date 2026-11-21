@@ -599,7 +599,8 @@ mod ipc {
         assert_eq!(ok("animations").command, Command::Action(Action::Animations(None)));
         assert_eq!(ok("spawn foot -e  htop").command, Command::Action(Action::Spawn("foot -e htop".into())));
         assert_eq!(ok("restart").command, Command::Action(Action::Restart));
-        assert_eq!(ok("stats").command, Command::Stats);
+        assert_eq!(ok("stats").command, Command::Stats(false));
+        assert_eq!(ok("stats peek").command, Command::Stats(true));
         assert_eq!(ok("pointer 10 20.5").command, Command::Pointer(10.0, 20.5));
         assert_eq!(ok("click").command, Command::Click(Button::Left, None, 1));
         assert_eq!(ok("click 1 2").command, Command::Click(Button::Left, Some((1.0, 2.0)), 1));
@@ -1020,11 +1021,28 @@ mod frame_stats {
         for gap in [1, 1, 2, 3, 5, 30] {
             stats.shown(Some(gap), Some(Instant::now()));
         }
-        let taken = stats.take();
+        let taken = stats.take(false);
         assert_eq!(taken["frames"], 7);
         // 30 refreshes apart is idle time, not a miss.
         assert_eq!(taken["gaps"], serde_json::json!({"1": 2, "2": 1, "3": 1, "4+": 1}));
-        assert_eq!(stats.take()["frames"], 0, "taking starts over");
+        assert_eq!(stats.take(false)["frames"], 0, "taking starts over");
+    }
+
+    #[test]
+    fn peek_keeps_the_count_and_the_last_minute_outlives_a_reset() {
+        let mut stats = FrameStats::default();
+        for gap in [1, 1, 2] {
+            stats.shown(Some(gap), None);
+        }
+        stats.drew(std::time::Duration::from_millis(2));
+        let peeked = stats.take(true);
+        assert_eq!(peeked["frames"], 3);
+        assert_eq!(peeked["draw_ms"]["max"], 2.0);
+        assert_eq!(stats.take(false)["frames"], 3, "peeking left it running");
+        let after = stats.take(false);
+        assert_eq!(after["frames"], 0, "taking started it over");
+        assert_eq!(after["last_minute"]["frames"], 3, "the last minute stays");
+        assert_eq!(after["last_minute"]["gaps"]["2"], 1);
     }
 }
 

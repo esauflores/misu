@@ -622,6 +622,7 @@ impl Hardware {
                             ready: surface.flipped_at.map(|flipped| queued.saturating_duration_since(flipped)),
                         });
                         surface.clock.drew(started.elapsed());
+                        state.frame_stats.drew(started.elapsed());
                         tracing::trace!(screen = surface.screen.0, "DRM frame queued");
                     }
                     Err(err) => tracing::warn!(?err, "DRM submit failed"),

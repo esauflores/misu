@@ -20,14 +20,28 @@ pub(crate) const BACKGROUND: [f32; 4] = [0.08, 0.08, 0.1, 1.0];
 
 /// Frame pacing on real screens, for `wm msg stats`: the frames shown, the
 /// refreshes between consecutive ones (1 is on time; more is a refresh
-/// missed while drawing), and how long an app's commit took to reach the
-/// screen. Gaps over `IDLE` refreshes are idle time, not misses, and so is
-/// any gap before a frame drawn at once rather than paced by the flip before.
+/// missed while drawing), how long a frame took to draw, and how long an
+/// app's commit took to reach the screen. Gaps over `IDLE` refreshes are idle
+/// time, not misses, and so is any gap before a frame drawn at once rather
+/// than paced by the flip before. Two spans: since the last `stats` (which
+/// starts it over, unless it only peeks) and the last minute, always kept.
 #[derive(Debug, Default)]
 pub struct FrameStats {
+    window: Window,
+    born: Option<Instant>,
+    /// One per second of the last minute, oldest first.
+    recent: std::collections::VecDeque<(u64, Window)>,
+}
+
+/// The numbers over one span.
+#[derive(Debug, Default, Clone)]
+struct Window {
     since: Option<Instant>,
     frames: u64,
     gaps: [u64; 4],
+    draws: u64,
+    draw: Duration,
+    draw_max: Duration,
     latency: Duration,
     latency_max: Duration,
     latencies: u64,
@@ -44,52 +58,117 @@ pub struct Drawn {
     pub ready: Option<Duration>,
 }
 
-impl FrameStats {
-    const IDLE: u32 = 8;
-
-    /// A frame reached the screen `gap` refreshes after the last one shown
-    /// there, with the first commit it showed made at `committed`.
-    pub fn shown(&mut self, gap: Option<u32>, committed: Option<Instant>) {
+impl Window {
+    fn shown(&mut self, gap: Option<u32>, latency: Option<Duration>) {
         self.since.get_or_insert_with(Instant::now);
         self.frames += 1;
-        if let Some(gap @ 1..=Self::IDLE) = gap {
+        if let Some(gap @ 1..=FrameStats::IDLE) = gap {
             self.gaps[gap.min(4) as usize - 1] += 1;
         }
-        if let Some(committed) = committed {
-            let latency = committed.elapsed();
+        if let Some(latency) = latency {
             self.latency += latency;
             self.latency_max = self.latency_max.max(latency);
             self.latencies += 1;
         }
     }
 
-    /// A frame drawn for the next refresh missed it; the first few are kept.
-    pub fn missed(&mut self, drawn: Drawn) {
+    fn drew(&mut self, took: Duration) {
+        self.draws += 1;
+        self.draw += took;
+        self.draw_max = self.draw_max.max(took);
+    }
+
+    fn missed(&mut self, drawn: Drawn) {
         if self.misses.len() < 32 {
             self.misses.push(drawn);
         }
     }
 
-    /// The numbers so far, as JSON, starting over.
-    pub fn take(&mut self) -> serde_json::Value {
-        let stats = std::mem::take(self);
-        let seconds = stats.since.map_or(0.0, |since| since.elapsed().as_secs_f64());
+    fn add(&mut self, other: &Window) {
+        self.frames += other.frames;
+        for (gap, n) in self.gaps.iter_mut().zip(other.gaps) {
+            *gap += n;
+        }
+        self.draws += other.draws;
+        self.draw += other.draw;
+        self.draw_max = self.draw_max.max(other.draw_max);
+        self.latency += other.latency;
+        self.latency_max = self.latency_max.max(other.latency_max);
+        self.latencies += other.latencies;
+        for miss in &other.misses {
+            self.missed(*miss);
+        }
+    }
+
+    fn json(&self, seconds: f64) -> serde_json::Value {
         let ms = |d: Duration| (d.as_secs_f64() * 10_000.0).round() / 10.0;
+        let avg = |sum: Duration, n: u64| if n > 0 { ms(sum / n as u32) } else { 0.0 };
         serde_json::json!({
             "seconds": (seconds * 10.0).round() / 10.0,
-            "frames": stats.frames,
-            "fps": if seconds > 0.0 { (stats.frames as f64 / seconds * 10.0).round() / 10.0 } else { 0.0 },
-            "gaps": {"1": stats.gaps[0], "2": stats.gaps[1], "3": stats.gaps[2], "4+": stats.gaps[3]},
-            "commit_to_screen_ms": {
-                "avg": if stats.latencies > 0 { ms(stats.latency / stats.latencies as u32) } else { 0.0 },
-                "max": ms(stats.latency_max),
-            },
-            "misses": stats.misses.iter().map(|m| serde_json::json!({
+            "frames": self.frames,
+            "fps": if seconds > 0.0 { (self.frames as f64 / seconds * 10.0).round() / 10.0 } else { 0.0 },
+            "gaps": {"1": self.gaps[0], "2": self.gaps[1], "3": self.gaps[2], "4+": self.gaps[3]},
+            "draw_ms": {"avg": avg(self.draw, self.draws), "max": ms(self.draw_max)},
+            "commit_to_screen_ms": {"avg": avg(self.latency, self.latencies), "max": ms(self.latency_max)},
+            "misses": self.misses.iter().map(|m| serde_json::json!({
                 "late_ms": m.late.map(ms),
                 "draw_ms": ms(m.took),
                 "ready_ms": m.ready.map(ms),
             })).collect::<Vec<_>>(),
         })
+    }
+}
+
+impl FrameStats {
+    const IDLE: u32 = 8;
+    const MINUTE: u64 = 60;
+
+    /// This second's bucket of the last minute, dropping older ones.
+    fn second(&mut self) -> &mut Window {
+        let now = self.born.get_or_insert_with(Instant::now).elapsed().as_secs();
+        while self.recent.front().is_some_and(|(at, _)| at + Self::MINUTE <= now) {
+            self.recent.pop_front();
+        }
+        if self.recent.back().is_none_or(|(at, _)| *at != now) {
+            self.recent.push_back((now, Window::default()));
+        }
+        &mut self.recent.back_mut().unwrap().1
+    }
+
+    /// A frame reached the screen `gap` refreshes after the last one shown
+    /// there, with the first commit it showed made at `committed`.
+    pub fn shown(&mut self, gap: Option<u32>, committed: Option<Instant>) {
+        let latency = committed.map(|at| at.elapsed());
+        self.window.shown(gap, latency);
+        self.second().shown(gap, latency);
+    }
+
+    /// A frame was drawn and queued, taking `took`.
+    pub fn drew(&mut self, took: Duration) {
+        self.window.drew(took);
+        self.second().drew(took);
+    }
+
+    /// A frame drawn for the next refresh missed it; the first few are kept.
+    pub fn missed(&mut self, drawn: Drawn) {
+        self.window.missed(drawn);
+        self.second().missed(drawn);
+    }
+
+    /// The numbers since the last `stats`, starting over unless `peek`, and
+    /// over the last minute.
+    pub fn take(&mut self, peek: bool) -> serde_json::Value {
+        let window = if peek { self.window.clone() } else { std::mem::take(&mut self.window) };
+        let seconds = window.since.map_or(0.0, |since| since.elapsed().as_secs_f64());
+        self.second();
+        let mut minute = Window::default();
+        for (_, second) in &self.recent {
+            minute.add(second);
+        }
+        let uptime = self.born.map_or(0, |born| born.elapsed().as_secs());
+        let mut json = window.json(seconds);
+        json["last_minute"] = minute.json(uptime.min(Self::MINUTE) as f64);
+        json
     }
 }
 

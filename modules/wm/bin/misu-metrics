@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""misu-metrics [SECTION...] [--sample SECONDS]: how Misu is doing right now,
+as one JSON object, for agents (and people) to ask at any moment. Reading it
+changes nothing: wm's frame stats are only peeked.
+
+Sections (all by default):
+  wm      frame pacing since the last `wm msg stats` and over the last
+          minute (frames on time and missed, draw and commit-to-screen
+          times, each miss's timing), screens, workspaces with their apps,
+          seats, and wm's own CPU and memory
+  bar     the bar's process, CPU and memory, and its state (open card)
+  system  CPU use, load, memory and swap, temperature, power profile,
+          battery and power draw
+  gpu     the Intel GPU's clock and how busy it was
+  top     the processes using the most CPU over the sample
+  log     the session's warnings and errors of the last 10 minutes
+CPU figures are over the sample (default 1 s), in % of one core."""
+
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+SECTIONS = ("wm", "bar", "system", "gpu", "top", "log")
+TICK = os.sysconf("SC_CLK_TCK")
+PAGE = os.sysconf("SC_PAGE_SIZE")
+
+
+def run(*cmd, timeout=5):
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    return r.stdout
+
+
+def read(path, default=None):
+    try:
+        return Path(path).read_text().strip()
+    except OSError:
+        return default
+
+
+def proc_times():
+    """CPU ticks, name and resident pages of every process."""
+    out = {}
+    for stat in glob.glob("/proc/[0-9]*/stat"):
+        try:
+            text = Path(stat).read_text()
+        except OSError:
+            continue
+        name = text[text.index("(") + 1:text.rindex(")")]
+        f = text[text.rindex(")") + 2:].split()
+        out[int(stat.split("/")[2])] = (int(f[11]) + int(f[12]), name, int(f[21]))
+    return out
+
+
+def cpu_line():
+    f = list(map(int, Path("/proc/stat").read_text().split("\n", 1)[0].split()[1:]))
+    return sum(f), f[3] + f[4]  # total, idle + iowait
+
+
+def rc6():
+    for card in sorted(glob.glob("/sys/class/drm/card[0-9]")):
+        ms = read(f"{card}/gt/gt0/rc6_residency_ms") or read(f"{card}/power/rc6_residency_ms")
+        if ms is not None:
+            return card, int(ms)
+    return None, None
+
+
+def cmdline(pid):
+    return read(f"/proc/{pid}/cmdline", "").replace("\0", " ").strip()
+
+
+def find(pattern):
+    """The pids whose command line matches."""
+    return [pid for pid in map(int, (p.split("/")[2] for p in glob.glob("/proc/[0-9]*")))
+            if re.search(pattern, cmdline(pid))]
+
+
+def usage(pid, before, after, seconds):
+    if pid not in before or pid not in after:
+        return None
+    started = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19])
+    boot = float(read("/proc/uptime").split()[0])
+    return {
+        "pid": pid,
+        "cpu_pct": round((after[pid][0] - before[pid][0]) / TICK / seconds * 100, 1),
+        "rss_mb": round(after[pid][2] * PAGE / 2**20, 1),
+        "uptime_s": round(boot - started / TICK),
+    }
+
+
+def wm_section(before, after, seconds):
+    tree = json.loads(run("wm", "msg", "tree") or "{}").get("result")
+    if tree is None:
+        return {"error": "wm did not answer (is WM_SOCK set?)"}
+    stats = json.loads(run("wm", "msg", "stats", "peek") or "{}")
+    if "result" in stats:
+        frames = stats["result"]
+    else:  # never `stats` alone: it would start the count over for whoever reads it
+        frames = {"error": f"{stats.get('error')}: this wm predates `stats peek`; restart it (Super+Ctrl+Shift+Q)"}
+    compositor = next(iter(find(r"^wm --backend")), None)
+    return {
+        "frames": frames,
+        "screens": [{k: s.get(k) for k in ("id", "name", "width", "height", "active", "ai_workspace")}
+                    for s in tree["screens"]],
+        "workspaces": [{"number": w["number"], "apps": [x["app_id"] for x in w["windows"]]}
+                       for w in tree["workspaces"] if w["windows"]],
+        "seats": [{k: s.get(k) for k in ("name", "workspace_number", "focus", "active", "paused", "animating")}
+                  for s in tree["seats"]],
+        "process": usage(compositor, before, after, seconds) if compositor else None,
+    }
+
+
+def bar_section(before, after, seconds):
+    pid = next(iter(find(r"^qs -c misu$")), None)
+    if pid is None:
+        return {"running": False}
+    state = run("qs", "-c", "misu", "ipc", "call", "inspect", "state")
+    try:
+        state = json.loads(state)
+    except ValueError:
+        state = None
+    return {"running": True, "process": usage(pid, before, after, seconds), "state": state}
+
+
+def system_section(cpu_before, cpu_after):
+    total, idle = cpu_after[0] - cpu_before[0], cpu_after[1] - cpu_before[1]
+    mem = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())
+    kb = lambda k: int(mem[k].split()[0])
+    temps = []
+    for zone in glob.glob("/sys/class/thermal/thermal_zone*"):
+        t = read(f"{zone}/temp")
+        if t and t.lstrip("-").isdigit():
+            temps.append((int(t) / 1000, read(f"{zone}/type")))
+    battery = None
+    for bat in glob.glob("/sys/class/power_supply/BAT*"):
+        watts = read(f"{bat}/power_now")
+        if watts is None and read(f"{bat}/current_now") and read(f"{bat}/voltage_now"):
+            watts = int(read(f"{bat}/current_now")) * int(read(f"{bat}/voltage_now")) / 1e6
+        battery = {
+            "percent": int(read(f"{bat}/capacity", "0")),
+            "status": read(f"{bat}/status"),
+            "watts": round(int(watts) / 1e6, 1) if watts is not None else None,
+        }
+    ac = [read(f"{p}/online") == "1" for p in glob.glob("/sys/class/power_supply/A[CD]*")]
+    hottest = max(temps, default=None)
+    return {
+        "cpu_pct": round((1 - idle / total) * 100, 1) if total else 0.0,
+        "cores": os.cpu_count(),
+        "load": list(map(float, read("/proc/loadavg").split()[:3])),
+        "memory_mb": {"used": (kb("MemTotal") - kb("MemAvailable")) // 1024, "total": kb("MemTotal") // 1024},
+        "swap_mb": {"used": (kb("SwapTotal") - kb("SwapFree")) // 1024, "total": kb("SwapTotal") // 1024},
+        "hottest_c": {"temp": hottest[0], "sensor": hottest[1]} if hottest else None,
+        "power_profile": read("/sys/firmware/acpi/platform_profile"),
+        "on_ac": any(ac) if ac else None,
+        "battery": battery,
+    }
+
+
+def gpu_section(card, rc6_before, rc6_after, seconds):
+    if card is None:
+        return {"error": "no Intel GPU stats in /sys/class/drm"}
+    mhz = lambda name: int(read(f"{card}/gt_{name}_freq_mhz", "0"))
+    asleep = (rc6_after - rc6_before) / 1000 / seconds
+    return {
+        "card": os.path.basename(card),
+        "mhz": {"now": mhz("act"), "requested": mhz("cur"), "max": mhz("max")},
+        "busy_pct": round(max(0.0, 1 - asleep) * 100, 1),
+    }
+
+
+def top_section(before, after, seconds, n=8):
+    rows = []
+    for pid, (ticks, name, rss) in after.items():
+        if pid in before:
+            rows.append({"pid": pid, "name": name,
+                         "cpu_pct": round((ticks - before[pid][0]) / TICK / seconds * 100, 1),
+                         "rss_mb": round(rss * PAGE / 2**20, 1)})
+    rows.sort(key=lambda r: -r["cpu_pct"])
+    return rows[:n]
+
+
+def log_section():
+    out = run("journalctl", "--user", "--since", "-10min", "--no-pager", "-o", "cat",
+              "-t", "misu-session", timeout=10)
+    bad = [line for line in out.splitlines() if re.search(r"\b(WARN|ERROR)\b|panicked|error:", line)]
+    return {"count": len(bad), "last": bad[-5:]}
+
+
+def main():
+    args = sys.argv[1:]
+    if args and args[0] in ("-h", "--help"):
+        print(__doc__)
+        return
+    seconds = 1.0
+    if "--sample" in args:
+        i = args.index("--sample")
+        try:
+            seconds = max(0.1, float(args[i + 1]))
+        except (IndexError, ValueError):
+            sys.exit("--sample takes seconds")
+        del args[i:i + 2]
+    for name in args:
+        if name not in SECTIONS:
+            sys.exit(f"unknown section: {name} (one of {', '.join(SECTIONS)})")
+    wanted = args or list(SECTIONS)
+
+    before, cpu_before, (card, rc6_before) = proc_times(), cpu_line(), rc6()
+    t0 = time.monotonic()
+    time.sleep(seconds)
+    after, cpu_after, (_, rc6_after) = proc_times(), cpu_line(), rc6()
+    seconds = time.monotonic() - t0
+
+    report = {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "sample_s": round(seconds, 2)}
+    build = {
+        "wm": lambda: wm_section(before, after, seconds),
+        "bar": lambda: bar_section(before, after, seconds),
+        "system": lambda: system_section(cpu_before, cpu_after),
+        "gpu": lambda: gpu_section(card, rc6_before, rc6_after, seconds),
+        "top": lambda: top_section(before, after, seconds),
+        "log": log_section,
+    }
+    for name in wanted:
+        try:
+            report[name] = build[name]()
+        except Exception as err:  # one broken source shouldn't hide the rest
+            report[name] = {"error": f"{type(err).__name__}: {err}"}
+    print(json.dumps(report, indent=1))
+
+
+main()
