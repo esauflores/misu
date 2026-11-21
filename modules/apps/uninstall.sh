@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# apps: removes the links and Brave Origin's policies.
+# apps: removes the links and Brave Origin's policies. Codex's config
+# (~/.codex/config.toml, unrestricted at install) is the user's and stays.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" --uninstall "${d##*/}" "$@"; }
 
 : "${home:?}"  # set by install.sh

@@ -33,6 +33,9 @@ link "$M/apps/mpv/mpv.conf" "$home/.config/mpv/mpv.conf"
 # (claude, codex) come from mise, the shell module's tool manager; `mise up` updates them.
 link "$M/apps/mise/config.toml" "$home/.config/mise/config.toml"
 as_user env HOME="$home" bash -c 'cd && mise install -y'
+# Codex as unrestricted as Claude Code here: no sandbox, no approval prompts
+# (keys set in its config, the rest of the file left as Codex wrote it).
+as_user "$M/apps/codex/unrestricted" "$home/.codex/config.toml"
 # Archify (https://archify.si), the diagram/explainer skill, for Claude Code
 # and Codex: a managed copy in ~/.agents/skills (Codex reads it) and
 # ~/.claude/skills, tracked in ~/.agents/.skill-lock.json. Re-running updates it.
