@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import Quickshell.Widgets
@@ -26,7 +25,6 @@ PopoutBody {
     readonly property int rows: 8
 
     property string query: ""
-    property int current: 0
 
     // ── usage: desktop entry id -> { n: launches, t: last launch (ms) } ────────
     property var usage: ({})
@@ -80,7 +78,6 @@ PopoutBody {
         scored.sort((a, b) => a.score - b.score || b.use - a.use || a.e.name.localeCompare(b.e.name));
         return scored.map(x => x.e);
     }
-    onMatchesChanged: root.current = 0
 
     function launch(entry) {
         if (!entry) return;
@@ -91,18 +88,11 @@ PopoutBody {
             entry.execute();
         root.requestClose();
     }
-    function move(by) {
-        const n = root.matches.length;
-        if (n === 0) return;
-        root.current = (root.current + by + n) % n;
-        list.positionViewAtIndex(root.current, ListView.Contain);
-    }
 
     // Fresh search each time it opens, with the field focused.
     onOpenChanged: if (root.open) {
         search.reset();
-        root.current = 0;
-        list.positionViewAtBeginning();
+        list.reset();
     }
 
     implicitWidth: 380 * root.s
@@ -129,22 +119,16 @@ PopoutBody {
             placeholder: "Search apps…"
             page: root.rows
             onTextChanged: root.query = search.text
-            onAccepted: root.launch(root.matches[root.current])
-            onMove: by => root.move(by)
+            onAccepted: root.launch(root.matches[list.selection])
+            onMove: by => list.moveSelection(by)
         }
 
         // results: as tall as they are, up to $rows
-        ListView {
+        PopoutList {
             id: list
-            width: parent.width
+            card: root
             height: Math.max(1, Math.min(root.rows, root.matches.length)) * root.rowH
-            clip: true
             model: root.matches
-            currentIndex: root.current
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: scroll
-            highlightFollowsCurrentItem: false
-            Behavior on height { NumberAnimation { duration: Motion.dur(120); easing.type: Easing.OutCubic } }
 
             delegate: PopoutRow {
                 id: row
@@ -154,7 +138,7 @@ PopoutBody {
                 width: list.width
                 height: root.rowH
                 s: root.s
-                selected: row.index === root.current
+                selected: row.index === list.selection
                 onTapped: root.launch(row.modelData)
 
                 IconImage {
@@ -223,6 +207,4 @@ PopoutBody {
             keys: [["↵", "open"], ["↑↓", "move"], ["esc", "close"]]
         }
     }
-
-    PopoutScrollBar { id: scroll; s: root.s; view: list }
 }

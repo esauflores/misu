@@ -109,6 +109,9 @@ When you add a package or an installed file, put it in its module's
 - Never commit or push until the user has verified the change and asked for it,
   every time. Earlier permission does not carry over to the next change.
 - Keep every `install.sh` idempotent; they get re-run after changes.
+- After a bar change, run `test/bar-check.py` (headless, about two minutes;
+  the running bar is left alone): scripted checks, then Haiku reviews each
+  card's screenshot (about $0.01; `--no-review` skips it).
 
 ## Testing in the KVM VM (optional)
 

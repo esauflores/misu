@@ -98,8 +98,9 @@ Singleton {
             + " echo '##radio'; nmcli -t -f WIFI radio;"
             + " echo '##wifi'; nmcli -t -f IN-USE,SSID,BSSID,SIGNAL,FREQ,SECURITY device wifi list --rescan " + (snapshot.rescan ? "yes" : "no") + ";"
             + " echo '##con'; nmcli -t -f NAME,TYPE,ACTIVE connection show;"
-            + " echo '##saved'; nmcli -t -f UUID,TYPE connection show | while IFS=: read -r uuid type; do"
+            + " echo '##saved'; nmcli -t -f UUID,TYPE,FILENAME,NAME connection show | while IFS=: read -r uuid type file name; do"
             + " [ \"$type\" = 802-11-wireless ] || continue;"
+            + " case \"$file\" in ''|/run/*) case \"$name\" in 'Misu enterprise '*) continue;; esac;; esac;"
             + " printf '%s:' \"$uuid\"; nmcli -g 802-11-wireless.ssid connection show uuid \"$uuid\"; done"]
         stdout: StdioCollector { onStreamFinished: root.parse(text) }
         onExited: snapshot.rescan = false
@@ -135,15 +136,23 @@ Singleton {
     // outcome.
     signal replied(int id, bool ok, string error)
     property int _nextId: 1
-    function connectWifi(ssid, password, bssid, hidden, profileUuid) {
+    function connectWifi(ssid, password, bssid, hidden, profileUuid, username) {
+        if (!profileUuid && username) {
+            // Pass credentials over stdin so the password stays out of argv.
+            const input = JSON.stringify({ ssid, username, password, bssid, hidden });
+            return root.startJoin(["python3", Quickshell.shellPath("plugins/network/join-enterprise.py")], input);
+        }
         const args = profileUuid ? ["nmcli", "connection", "up", "uuid", profileUuid]
             : ["nmcli", "device", "wifi", "connect", ssid];
         if (password && password.length > 0 && !profileUuid) args.push("password", password);
         if (bssid && bssid.length > 0) args.push(profileUuid ? "ap" : "bssid", bssid);
         if (hidden && !profileUuid) args.push("hidden", "yes");
+        return root.startJoin(args, "");
+    }
+    function startJoin(args, input) {
         root.wifiConnectivity = "Connecting";
         const id = root._nextId++;
-        requestComp.createObject(root, { requestId: id, command: args, running: true });
+        requestComp.createObject(root, { requestId: id, command: args, input: input, running: true });
         return id;
     }
     Component {
@@ -151,6 +160,12 @@ Singleton {
         Process {
             id: req
             property int requestId: 0
+            property string input: ""
+            stdinEnabled: req.input !== ""
+            onStarted: if (req.stdinEnabled) {
+                req.write(req.input + "\n");
+                req.input = "";
+            }
             stderr: StdioCollector { id: err }
             onExited: code => {
                 root.replied(req.requestId, code === 0, code === 0 ? "" : err.text.trim());

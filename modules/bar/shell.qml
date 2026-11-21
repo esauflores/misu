@@ -14,6 +14,7 @@ import "plugins/share" as Share
 // Misu: an ink rail on the right edge of every output, for wm. Run with
 // `qs -c misu` (or `qs -p <this dir>`). IPC:
 //   qs -c misu ipc call bar toggle
+//   qs -c misu ipc call inspect state       (JSON: dots, open card, popups)
 //   qs -c misu ipc call menu toggle <card>  (any plugins/<card>: audio, battery,
 //                                           bluetooth, calendar, aiusage,
 //                                           mpris, network, notifications,
@@ -55,6 +56,19 @@ ShellRoot {
     IpcHandler {
         target: "osd"
         function brightness(): void { Feedback.readBrightness(); }
+    }
+    // What the bar shows, as JSON, for test/bar-check.py and agents: the
+    // rail's workspace dots, the open card, the notification popups.
+    IpcHandler {
+        target: "inspect"
+        function state(): string {
+            const m = ShellState.focusedManager();
+            return JSON.stringify({
+                dots: Wm.dotsKey.split(" "),
+                card: m ? m.inspect() : null,
+                popups: Notifications.Notifs.popups.map(n => n.summary)
+            });
+        }
     }
     // A screen share asking what to share (wm's misu-share-pick).
     IpcHandler {

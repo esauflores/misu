@@ -49,86 +49,45 @@ Item {
         }
     }
 
-    Loader {
+    Grid {
         id: line
         anchors.centerIn: parent
-        sourceComponent: root.horizontal ? rowComp : colComp
-    }
+        columns: root.horizontal ? 2 : 1
 
-    Component {
-        id: rowComp
-        Row {
-            spacing: 0
-            RailButton {
-                edge: root.edge
-                s: root.s
-                icon: "widgets"
-                onClicked: root.revealed = !root.revealed
-            }
-            // Sumi-edged reveal strip: clipped container with a subtle outline
-            // so the icon strip feels anchored against the bar edge.
-            Item {
-                clip: true
-                height: root.cross
-                width: root.revealed ? (strip.implicitWidth + 2) : 0
-                Behavior on width {
-                    NumberAnimation {
-                        duration: Motion.barReveal
-                        easing.type: Motion.barRevealCurve
-                    }
-                }
-                Rectangle {
-                    anchors.fill: strip
-                    anchors.margins: -2 * root.s
-                    radius: 0  // misu: square, not rounded
-                    color: "transparent"
-                    border.width: root.revealed ? 1 : 0
-                    border.color: Qt.rgba(Theme.outline.r, Theme.outline.g, Theme.outline.b, 0.28)
-                }
-                Row {
-                    id: strip
-                    anchors.centerIn: parent
-                    spacing: 4 * root.s
-                    Repeater { model: root.items; delegate: itemComp }
-                }
-            }
+        RailButton {
+            edge: root.edge
+            s: root.s
+            icon: "widgets"
+            onClicked: root.revealed = !root.revealed
         }
-    }
-    Component {
-        id: colComp
-        Column {
-            spacing: 0
-            RailButton {
-                edge: root.edge
-                s: root.s
-                icon: "widgets"
-                onClicked: root.revealed = !root.revealed
+
+        Item {
+            property real revealLength: root.revealed
+                ? (root.horizontal ? strip.implicitWidth : strip.implicitHeight) + 2 : 0
+            clip: true
+            width: root.horizontal ? revealLength : root.cross
+            height: root.horizontal ? root.cross : revealLength
+            Behavior on revealLength {
+                NumberAnimation {
+                    duration: Motion.barReveal
+                    easing.type: Motion.barRevealCurve
+                }
             }
-            // Sumi-edged reveal strip (vertical).
-            Item {
-                clip: true
-                width: root.cross
-                height: root.revealed ? (strip.implicitHeight + 2) : 0
-                Behavior on height {
-                    NumberAnimation {
-                        duration: Motion.barReveal
-                        easing.type: Motion.barRevealCurve
-                    }
-                }
-                Rectangle {
-                    anchors.fill: strip
-                    anchors.margins: -2 * root.s
-                    radius: 0  // misu: square, not rounded
-                    color: "transparent"
-                    border.width: root.revealed ? 1 : 0
-                    border.color: Qt.rgba(Theme.outline.r, Theme.outline.g, Theme.outline.b, 0.28)
-                }
-                Column {
-                    id: strip
-                    anchors.centerIn: parent
-                    spacing: 4 * root.s
-                    Repeater { model: root.items; delegate: itemComp }
-                }
+
+            Rectangle {
+                anchors.fill: strip
+                anchors.margins: -2 * root.s
+                color: "transparent"
+                border.width: root.revealed ? 1 : 0
+                border.color: Qt.rgba(Theme.outline.r, Theme.outline.g, Theme.outline.b, 0.28)
+            }
+
+            Grid {
+                id: strip
+                anchors.centerIn: parent
+                columns: root.horizontal ? Math.max(1, root.items.length) : 1
+                spacing: 4 * root.s
+                Repeater { model: root.items; delegate: itemComp }
             }
         }
     }

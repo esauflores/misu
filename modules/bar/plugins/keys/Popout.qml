@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import "../../popouts"
@@ -27,7 +26,6 @@ PopoutBody {
     readonly property int rows: 10
 
     property string query: ""
-    property int current: 0
 
     // ── bindings ───────────────────────────────────────────────────────────────
     property var bindings: []
@@ -178,25 +176,17 @@ PopoutBody {
             || b.action.toLowerCase().includes(q)
             || b.keys.join("+").toLowerCase().includes(q));
     }
-    onMatchesChanged: root.current = 0
 
     function run(b) {
         if (!b || !b.action) return;   // a 1~9 row only lists its keys
         root.requestClose();
         Quickshell.execDetached(["wm", "msg", "seat", "0", b.action]);
     }
-    function move(by) {
-        const n = root.matches.length;
-        if (n === 0) return;
-        root.current = (root.current + by + n) % n;
-        list.positionViewAtIndex(root.current, ListView.Contain);
-    }
 
     // Fresh search each time it opens, with the field focused.
     onOpenChanged: if (root.open) {
         search.reset();
-        root.current = 0;
-        list.positionViewAtBeginning();
+        list.reset();
     }
 
     implicitWidth: 420 * root.s
@@ -224,13 +214,13 @@ PopoutBody {
             placeholder: "Search keys or actions…"
             page: root.rows
             onTextChanged: root.query = search.text
-            onAccepted: root.run(root.matches[root.current])
-            onMove: by => root.move(by)
+            onAccepted: root.run(root.matches[list.selection])
+            onMove: by => list.moveSelection(by)
         }
 
-        ListView {
+        PopoutList {
             id: list
-            width: parent.width
+            card: root
             // $rows rows and the group titles among them, so none is cut
             height: {
                 const n = Math.max(1, Math.min(root.rows, root.matches.length));
@@ -244,13 +234,7 @@ PopoutBody {
                     + content.spacing * 4;
                 return Math.max(root.rowH, Math.min(want, root.maxHeight - chrome));
             }
-            clip: true
             model: root.matches
-            currentIndex: root.current
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: scroll
-            highlightFollowsCurrentItem: false
-            Behavior on height { NumberAnimation { duration: Motion.dur(120); easing.type: Easing.OutCubic } }
 
             delegate: Item {
                 id: slot
@@ -284,7 +268,7 @@ PopoutBody {
                     width: list.width
                     height: root.rowH
                     s: root.s
-                    selected: row.index === root.current
+                    selected: row.index === list.selection
                     onTapped: root.run(row.modelData)
 
                     // the keys, as hairline keycaps
@@ -365,6 +349,4 @@ PopoutBody {
             keys: [["↵", "run"], ["↑↓", "move"], ["esc", "close"]]
         }
     }
-
-    PopoutScrollBar { id: scroll; s: root.s; view: list }
 }

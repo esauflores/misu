@@ -68,6 +68,20 @@ Singleton {
         }
         return out;
     }
+    // The rail's dots: 1 to the highest workspace that holds windows or is
+    // shown, at least five, with no gaps (on 7, 6 shows too), then the
+    // dedicated AI workspace. Joined, so a binding on it only changes when
+    // the names do.
+    readonly property string dotsKey: {
+        let count = 5;
+        for (const w of root.workspaces)
+            if (w.number > count && (w.occupied || w.active || w.focused))
+                count = w.number;
+        const names = Array.from({ length: count }, (_, i) => i + 1);
+        if (root.workspaces.some(w => w.number === 0))
+            names.push(0);
+        return names.join(" ");
+    }
 
     Process {
         id: wmSubscribe

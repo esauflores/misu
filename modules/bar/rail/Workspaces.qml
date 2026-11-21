@@ -14,23 +14,8 @@ Item {
     readonly property bool horizontal: edge === "top" || edge === "bottom"
     readonly property real cross: 48 * root.s
 
-    // Dots 1 to the highest workspace that holds windows or is shown, at
-    // least five, with no gaps (on 7, 6 shows too), then the dedicated AI
-    // workspace.
-    readonly property int fixedCount: 5
-    readonly property string _namesKey: {
-        let count = root.fixedCount;
-        for (const w of Wm.workspaces)
-            if (w.number > count && (w.occupied || w.active || w.focused))
-                count = w.number;
-        const names = Array.from({ length: count }, (_, i) => i + 1);
-        if (Wm.workspaces.some(w => w.number === 0))
-            names.push(0);
-        return names.join("\u0000");
-    }
-    // A string model only notifies (and rebuilds the dots) when the set of
-    // names actually changes.
-    readonly property var entries: _namesKey.split("\u0000")
+    // Wm.dotsKey's names (a string, so the dots rebuild only when they change)
+    readonly property var entries: Wm.dotsKey.split(" ")
 
     // Active set, keyed by name like the dots: each output's shown workspace.
     // misu: each workspace's own `active` flag (shown on its output), on a

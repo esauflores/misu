@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import "../../popouts"
@@ -26,7 +25,6 @@ PopoutBody {
     readonly property string thumbDir: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/misu/clipboard"
 
     property string query: ""
-    property int current: 0
     property bool loaded: false
 
     // ── history: [{ id, text, image: { ext, size, dims } | null }] ────────────
@@ -80,8 +78,6 @@ PopoutBody {
             ? ("image " + e.image.ext).includes(q)
             : e.text.toLowerCase().includes(q));
     }
-    onMatchesChanged: root.current = Math.min(root.current, Math.max(0, root.matches.length - 1))
-    onQueryChanged: root.current = 0
 
     function thumb(e) { return "file://" + root.thumbDir + "/" + e.id + "." + e.image.ext; }
 
@@ -95,18 +91,11 @@ PopoutBody {
         Quickshell.execDetached(["sh", "-c", "printf '%s\\t\\n' \"$1\" | cliphist delete", "misu-clipboard", e.id]);
         root.entries = root.entries.filter(x => x.id !== e.id);
     }
-    function move(by) {
-        const n = root.matches.length;
-        if (n === 0) return;
-        root.current = (root.current + by + n) % n;
-        list.positionViewAtIndex(root.current, ListView.Contain);
-    }
 
     // Fresh history and search each time it opens, with the field focused.
     onOpenChanged: if (root.open) {
         search.reset();
-        root.current = 0;
-        list.positionViewAtBeginning();
+        list.reset();
         root.refresh();
     }
 
@@ -133,29 +122,27 @@ PopoutBody {
             s: root.s
             placeholder: "Search clipboard…"
             page: root.rows
-            onTextChanged: root.query = search.text
-            onAccepted: root.copy(root.matches[root.current])
-            onMove: by => root.move(by)
+            onTextChanged: {
+                root.query = search.text;
+                list.selection = 0;
+            }
+            onAccepted: root.copy(root.matches[list.selection])
+            onMove: by => list.moveSelection(by)
             onKey: event => {
                 if (event.key === Qt.Key_Delete && (event.modifiers & Qt.ShiftModifier)) {
-                    root.remove(root.matches[root.current]);
+                    root.remove(root.matches[list.selection]);
                     event.accepted = true;
                 }
             }
         }
 
         // history: as tall as it is, up to $rows (6 fit a 768p panel with the footer)
-        ListView {
+        PopoutList {
             id: list
-            width: parent.width
+            card: root
+            keepSelection: true
             height: Math.max(1, Math.min(root.rows, root.matches.length)) * root.rowH
-            clip: true
             model: root.matches
-            currentIndex: root.current
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: scroll
-            highlightFollowsCurrentItem: false
-            Behavior on height { NumberAnimation { duration: Motion.dur(120); easing.type: Easing.OutCubic } }
 
             delegate: PopoutRow {
                 id: row
@@ -166,7 +153,7 @@ PopoutBody {
                 width: list.width
                 height: root.rowH
                 s: root.s
-                selected: row.index === root.current
+                selected: row.index === list.selection
                 onTapped: root.copy(row.modelData)
 
                 // image: a thumbnail on a hairline frame
@@ -243,6 +230,4 @@ PopoutBody {
             keys: [["↵", "copy"], ["⇧del", "remove"], ["↑↓", "move"], ["esc", "close"]]
         }
     }
-
-    PopoutScrollBar { id: scroll; s: root.s; view: list }
 }

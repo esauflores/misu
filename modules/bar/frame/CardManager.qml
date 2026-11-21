@@ -61,6 +61,18 @@ Item {
         return out;
     }
 
+    // The open card as numbers (IPC inspect): built, its size, the most it may
+    // be, and whether it scrolls.
+    function inspect() {
+        for (let i = 0; i < cards.count; ++i) {
+            const c = cards.itemAt(i) as FrameSurface;
+            if (c && c.menuOpen)
+                return { kind: c.kind, built: c.card !== null, width: c.openW, height: c.openH,
+                         content: c.contentH, max: c.maxH, scrolls: c.overflows };
+        }
+        return null;
+    }
+
     // ownerRect is the button's global rect, or null for an IPC open.
     function openSurface(id, ownerRect) {
         if (root.openId === id) {
