@@ -182,7 +182,9 @@ pub fn parse(line: &str) -> Result<Request, String> {
             ["first"] => Action::FocusEnd(false),
             ["last"] => Action::FocusEnd(true),
             ["previous"] => Action::FocusPrevious,
-            _ => Action::Focus(direction(args).map_err(|_| "focus takes left, right, first, last or previous".to_string())?),
+            _ => Action::Focus(
+                direction(args).map_err(|_| "focus takes left, right, first, last or previous".to_string())?,
+            ),
         }),
         "move" => Command::Action(Action::Move(direction(args)?)),
         "workspace" if args == ["0"] => Command::Action(Action::AiWorkspace),
@@ -199,10 +201,11 @@ pub fn parse(line: &str) -> Result<Request, String> {
         },
         "click" | "double-click" => {
             let count = if name == "click" { 1 } else { 2 };
-            let (button, rest) = match args.split_first().and_then(|(word, rest)| Some((remote::Button::parse(word)?, rest))) {
-                Some(found) => found,
-                None => (remote::Button::Left, args),
-            };
+            let (button, rest) =
+                match args.split_first().and_then(|(word, rest)| Some((remote::Button::parse(word)?, rest))) {
+                    Some(found) => found,
+                    None => (remote::Button::Left, args),
+                };
             let at = match rest {
                 [] => None,
                 [x, y] => Some((number(x)?, number(y)?)),
@@ -315,7 +318,10 @@ fn serve(state: &mut State, stream: UnixStream) -> std::io::Result<()> {
     // What only looks, for a paused seat too; the rest counts as its work.
     if !matches!(command, Command::Tree | Command::Stats | Command::Help | Command::Subscribe) {
         if state.seats[seat].paused {
-            return reply(&stream, Err(format!("seat {seat} is paused: another seat switched it off; wait until it is switched on again")));
+            return reply(
+                &stream,
+                Err(format!("seat {seat} is paused: another seat switched it off; wait until it is switched on again")),
+            );
         }
         state.seats[seat].commands += 1;
     }
@@ -408,7 +414,13 @@ pub fn client(words: &[String]) -> i32 {
         Ok(ok)
     })();
     match result {
-        Ok(ok) => if ok { 0 } else { 1 },
+        Ok(ok) => {
+            if ok {
+                0
+            } else {
+                1
+            }
+        }
         Err(err) => {
             eprintln!("{}: {err}", PathBuf::from(path).display());
             1
@@ -436,14 +448,18 @@ impl State {
             tracing::debug!("seat{seat}: pause refused: {why}");
             false
         };
-        let Some((when, client)) = self.seats.list[seat].hand.take() else { return refused("no click on a layer surface") };
+        let Some((when, client)) = self.seats.list[seat].hand.take() else {
+            return refused("no click on a layer surface");
+        };
         if when.elapsed() > PAUSE_CLICK {
             return refused("the click was too long ago");
         }
         let Ok(bar) = self.display_handle.backend_handle().get_client_credentials(client).map(|c| c.pid as u32) else {
             return refused("the clicked client is gone");
         };
-        let Ok(cred) = smithay::reexports::rustix::net::sockopt::socket_peercred(stream) else { return refused("no peer credentials") };
+        let Ok(cred) = smithay::reexports::rustix::net::sockopt::socket_peercred(stream) else {
+            return refused("no peer credentials");
+        };
         let mut pid = cred.pid.as_raw_nonzero().get() as u32;
         for _ in 0..32 {
             if pid == bar {
@@ -459,7 +475,8 @@ impl State {
 
     /// A command that replies at once, for `seat`.
     fn handle_request(&mut self, seat: usize, command: Command) -> Result<Value, String> {
-        let harmless = matches!(command, Command::Tree | Command::Stats | Command::Help | Command::Action(Action::Reload));
+        let harmless =
+            matches!(command, Command::Tree | Command::Stats | Command::Help | Command::Action(Action::Reload));
         if self.is_locked() && !harmless {
             return Err("the session is locked".into());
         }
@@ -492,7 +509,9 @@ impl State {
             Command::Type(text) => self.send_text(seat, &text)?,
             Command::FocusWindow(id) => self.focus_window_id(seat, id)?,
             Command::Busy => {}
-            Command::Pause(target, _) if target == seat => return Err("a seat can't pause itself, or switch itself on".into()),
+            Command::Pause(target, _) if target == seat => {
+                return Err("a seat can't pause itself, or switch itself on".into());
+            }
             Command::Pause(target, on) => {
                 let target = self.seat_index(Some(target))?;
                 let paused = &mut self.seats.list[target].paused;
@@ -545,9 +564,10 @@ impl State {
     pub fn snapshot(&self) -> Snapshot {
         let seats = (0..self.seats.list.len()).map(|i| (("seat", i as u64), self.seat_json(i)));
         let screens = self.screens.values().map(|s| (("screen", u64::from(s.id.0)), self.screen_json(s)));
-        let windows = self.workspaces.iter().flat_map(|(&id, ws)| {
-            ws.windows().map(move |w| (("window", window_id(w)), self.window_json(w, id)))
-        });
+        let windows = self
+            .workspaces
+            .iter()
+            .flat_map(|(&id, ws)| ws.windows().map(move |w| (("window", window_id(w)), self.window_json(w, id))));
         seats.chain(screens).chain(windows).collect()
     }
 

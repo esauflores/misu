@@ -45,7 +45,9 @@ impl State {
     /// `seat` goes to `window` (its workspace, scrolled to it) and focuses it.
     pub fn activate(&mut self, seat: usize, window: &Window) {
         let Some(ws) = self.workspace_of(window) else { return };
-        if !self.can_visit(seat, ws) { return; }
+        if !self.can_visit(seat, ws) {
+            return;
+        }
         if self.seats[seat].workspace != ws {
             let shown = self.screen_of(ws).is_some_and(|s| self.connected.contains(&s));
             if shown {
@@ -76,7 +78,9 @@ impl State {
         let focused = keyboard.current_focus()?;
         let same_client = focused.client().map(|c| c.id()) == data.client_id;
         let recent = keyboard.last_enter().is_some_and(|enter| serial.is_no_older_than(&enter));
-        let pressed = self.seats[index].pressed.as_ref()
+        let pressed = self.seats[index]
+            .pressed
+            .as_ref()
             .is_some_and(|(at, to)| at.elapsed() <= PRESSED && to.is_some() && *to == data.client_id);
         (same_client && recent && pressed).then_some(index)
     }

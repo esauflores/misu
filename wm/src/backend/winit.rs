@@ -4,11 +4,7 @@ use std::time::Instant;
 
 use smithay::{
     backend::{
-        renderer::{
-            ImportDma,
-            damage::OutputDamageTracker,
-            gles::GlesRenderer,
-        },
+        renderer::{ImportDma, damage::OutputDamageTracker, gles::GlesRenderer},
         winit::{self, WinitEvent},
     },
     output::Mode,

@@ -19,7 +19,9 @@ mod layout {
     };
 
     use smithay::utils::{Logical, Rectangle, Size};
-    use wm::layout::{DEFAULT_WIDTH, DURATION, Direction, GAP, Tile, Workspace, dialog_size, extension_window, fixed_size};
+    use wm::layout::{
+        DEFAULT_WIDTH, DURATION, Direction, GAP, Tile, Workspace, dialog_size, extension_window, fixed_size,
+    };
 
     /// A window that remembers the size it was asked to take.
     #[derive(Debug, Clone)]
@@ -360,7 +362,10 @@ mod layout {
         // Back: its column's size again, and nothing covers.
         assert!(ws.set_fullscreen(&windows[1], Some(false), now, false));
         assert!(!ws.set_fullscreen(&windows[1], Some(false), now, false), "already");
-        assert_eq!((windows[1].size.get(), windows[1].fullscreen.get()), (Some((width_on(OUT.0 - 40), OUT.1 - 2 * GAP)), false));
+        assert_eq!(
+            (windows[1].size.get(), windows[1].fullscreen.get()),
+            (Some((width_on(OUT.0 - 40), OUT.1 - 2 * GAP)), false)
+        );
         assert!(!ws.covered(ME, now));
     }
 
@@ -631,11 +636,39 @@ mod ipc {
     #[test]
     fn errors() {
         for line in [
-            "", "seat", "seat x tree", "seat 1", "fly", "focus up", "focus", "move-to-workspace 0", "workspace 10",
-            "workspace x", "animations maybe", "pointer 1", "click 1", "spawn", "tree now",
-            "take-workspace", "take-workspace x", "screen-new 1", "screen-remove", "screen-add x",
-            "click up", "click left 1", "drag 1 2 3", "scroll 1", "scroll a b", "key", "key a b",
-            "focus-window", "focus-window x", "pause", "pause x", "pause 1 maybe", "busy now",
+            "",
+            "seat",
+            "seat x tree",
+            "seat 1",
+            "fly",
+            "focus up",
+            "focus",
+            "move-to-workspace 0",
+            "workspace 10",
+            "workspace x",
+            "animations maybe",
+            "pointer 1",
+            "click 1",
+            "spawn",
+            "tree now",
+            "take-workspace",
+            "take-workspace x",
+            "screen-new 1",
+            "screen-remove",
+            "screen-add x",
+            "click up",
+            "click left 1",
+            "drag 1 2 3",
+            "scroll 1",
+            "scroll a b",
+            "key",
+            "key a b",
+            "focus-window",
+            "focus-window x",
+            "pause",
+            "pause x",
+            "pause 1 maybe",
+            "busy now",
         ] {
             assert!(parse(line).is_err(), "{line:?} should fail");
         }
@@ -726,7 +759,11 @@ mod events {
 mod options {
     use super::load;
     use smithay::input::keyboard::{Keysym, ModifiersState, keysyms};
-    use wm::{Backend, Command, Config, Flags, Modifier, input::{Action, bindings::Bindings}, layout::Direction};
+    use wm::{
+        Backend, Command, Config, Flags, Modifier,
+        input::{Action, bindings::Bindings},
+        layout::Direction,
+    };
 
     fn args(s: &str) -> Result<Command, String> {
         Config::from_args(s.split_whitespace().map(String::from))
@@ -741,7 +778,18 @@ mod options {
         assert_eq!(c.command.as_deref(), Some("foot"));
         assert!(matches!(args("--backend drm"), Ok(Command::Run(c)) if c.backend == Backend::Drm));
         assert!(matches!(args("--backend winit"), Ok(Command::Run(c)) if c.backend == Backend::Winit));
-        for bad in ["--seats 0", "--seats", "--mod hyper", "--terminal foot", "--what", "--backend", "--backend tty", "--config", "--session", "--restore"] {
+        for bad in [
+            "--seats 0",
+            "--seats",
+            "--mod hyper",
+            "--terminal foot",
+            "--what",
+            "--backend",
+            "--backend tty",
+            "--config",
+            "--session",
+            "--restore",
+        ] {
             assert!(args(bad).is_err(), "{bad}");
         }
         let Ok(Command::Run(c)) = args("--session /tmp/s.json --restore") else { panic!() };
@@ -775,9 +823,17 @@ mod options {
         assert_eq!(colors.seat(4), colors.seat(0), "round again past the end");
         let parse = |source: &str| load(source, Flags::default());
         let c = parse(r##"{"colors":{"seats":["#ff0000","#00ff0080"]}}"##).unwrap();
-        assert_eq!((c.colors.seat(0), c.colors.seat(1), c.colors.seat(2)), ([1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 128.0 / 255.0], [1.0, 0.0, 0.0, 1.0]));
+        assert_eq!(
+            (c.colors.seat(0), c.colors.seat(1), c.colors.seat(2)),
+            ([1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 128.0 / 255.0], [1.0, 0.0, 0.0, 1.0])
+        );
         assert_eq!(c.colors.inactive, colors.inactive, "the default where the file says nothing");
-        for bad in [r#"{"colors":{"seats":["red"]}}"#, r##"{"colors":{"inactive":"#12345"}}"##, r#"{"colors":{"border":2}}"#, r#"{"colors":[]}"#] {
+        for bad in [
+            r#"{"colors":{"seats":["red"]}}"#,
+            r##"{"colors":{"inactive":"#12345"}}"##,
+            r#"{"colors":{"border":2}}"#,
+            r#"{"colors":[]}"#,
+        ] {
             assert!(parse(bad).is_err(), "{bad}");
         }
     }
@@ -786,7 +842,10 @@ mod options {
     fn input_settings_come_from_wm_then_the_file() {
         use smithay::reexports::input::ClickMethod;
         let input = Config::default().input;
-        assert_eq!((input.keyboard.layout.as_str(), input.keyboard.repeat_rate, input.keyboard.repeat_delay), ("us", 25, 600));
+        assert_eq!(
+            (input.keyboard.layout.as_str(), input.keyboard.repeat_rate, input.keyboard.repeat_delay),
+            ("us", 25, 600)
+        );
         assert!(!input.focus_follows_mouse);
         assert_eq!(input.touchpad.tap, None, "libinput's default unless set");
         let parse = |source: &str| load(source, Flags::default());
@@ -798,7 +857,10 @@ mod options {
         let i = &c.input;
         assert_eq!((i.keyboard.layout.as_str(), i.keyboard.repeat_rate, i.keyboard.repeat_delay), ("es", 40, 600));
         assert!(i.focus_follows_mouse);
-        assert_eq!((i.touchpad.tap, i.touchpad.natural_scroll, i.touchpad.click_method), (Some(true), Some(true), Some(ClickMethod::Clickfinger)));
+        assert_eq!(
+            (i.touchpad.tap, i.touchpad.natural_scroll, i.touchpad.click_method),
+            (Some(true), Some(true), Some(ClickMethod::Clickfinger))
+        );
         assert_eq!((i.mouse.accel_speed, i.mouse.tap), (Some(-0.5), None));
         for bad in [
             r#"{"input": {"keyboard": {"repeat_rate": 0}}}"#,
@@ -834,7 +896,8 @@ mod options {
             r#"{"devices":{" ":1}}"#,
             r#"{"devices":[]}"#,
             r#"{"device":{}}"#,
-            "[]", "invalid",
+            "[]",
+            "invalid",
         ] {
             assert!(parse(bad, 3).is_err(), "{bad}");
         }
@@ -845,7 +908,10 @@ mod options {
 
     #[test]
     fn msg_passes_the_rest_through() {
-        assert_eq!(args("msg seat 1 focus left"), Ok(Command::Msg(vec!["seat".into(), "1".into(), "focus".into(), "left".into()])));
+        assert_eq!(
+            args("msg seat 1 focus left"),
+            Ok(Command::Msg(vec!["seat".into(), "1".into(), "focus".into(), "left".into()]))
+        );
     }
 
     fn mods(alt: bool, logo: bool, shift: bool) -> ModifiersState {
@@ -862,14 +928,23 @@ mod options {
         let c = Config::default();
         assert_eq!(c.modifier, Modifier::Alt);
         let b = &c.bindings;
-        assert_eq!(b.get(&mods(true, false, false), sym(keysyms::KEY_Return)), Some(&[Action::Spawn("foot".into())][..]));
-        assert_eq!(b.get(&mods(true, false, false), sym(keysyms::KEY_Left)), Some(&[Action::Focus(Direction::Left)][..]));
+        assert_eq!(
+            b.get(&mods(true, false, false), sym(keysyms::KEY_Return)),
+            Some(&[Action::Spawn("foot".into())][..])
+        );
+        assert_eq!(
+            b.get(&mods(true, false, false), sym(keysyms::KEY_Left)),
+            Some(&[Action::Focus(Direction::Left)][..])
+        );
         // Shift+3 comes unshifted, as 3.
         assert_eq!(b.get(&mods(true, false, true), sym(keysyms::KEY_3)), Some(&[Action::MoveToWorkspace(2, true)][..]));
         // Other modifiers, or none, go to the client.
         assert_eq!(b.get(&mods(false, true, false), sym(keysyms::KEY_Return)), None);
         assert_eq!(b.get(&mods(false, false, false), sym(keysyms::KEY_Return)), None);
-        assert_eq!(b.get(&ModifiersState { alt: true, ctrl: true, ..Default::default() }, sym(keysyms::KEY_Return)), None);
+        assert_eq!(
+            b.get(&ModifiersState { alt: true, ctrl: true, ..Default::default() }, sym(keysyms::KEY_Return)),
+            None
+        );
         let drm = load("{}", Flags { backend: Some(Backend::Drm), ..Default::default() }).unwrap();
         assert_eq!(drm.modifier, Modifier::Super);
         assert!(drm.bindings.get(&mods(false, true, false), sym(keysyms::KEY_Return)).is_some());
@@ -885,7 +960,10 @@ mod options {
         let sup = mods(false, true, false);
         assert_eq!(b.get(&sup, sym(keysyms::KEY_Return)), Some(&[Action::Spawn("foot".into())][..]));
         assert_eq!(b.get(&sup, sym(keysyms::KEY_w)), None, "unbound, whatever the spelling");
-        assert_eq!(b.get(&mods(false, true, true), sym(keysyms::KEY_q)), Some(&[Action::Close, Action::Focus(Direction::Left)][..]));
+        assert_eq!(
+            b.get(&mods(false, true, true), sym(keysyms::KEY_q)),
+            Some(&[Action::Close, Action::Focus(Direction::Left)][..])
+        );
         let ctrl_alt = ModifiersState { ctrl: true, alt: true, ..Default::default() };
         assert_eq!(b.get(&ctrl_alt, sym(keysyms::KEY_Delete)), Some(&[Action::Quit][..]));
         assert!(b.get(&sup, sym(keysyms::KEY_1)).is_some(), "the defaults stay");
@@ -924,7 +1002,10 @@ mod options {
         let mute = wm::input::bindings::pressed(&mods(false, false, false), sym(keysyms::KEY_XF86AudioMute));
         let combo = wm::input::bindings::pressed(&mods(true, false, true), sym(keysyms::KEY_P));
         assert!(c.locked_bindings.contains(&mute) && c.locked_bindings.contains(&combo));
-        assert!(!c.locked_bindings.contains(&wm::input::bindings::pressed(&mods(true, false, false), sym(keysyms::KEY_Return))));
+        assert!(
+            !c.locked_bindings
+                .contains(&wm::input::bindings::pressed(&mods(true, false, false), sym(keysyms::KEY_Return)))
+        );
     }
 }
 
@@ -965,46 +1046,73 @@ mod input {
 
     #[test]
     fn keyboards_keep_seats_and_sources_separate() {
-        use smithay::{backend::input::{InputTime, KeyState}, input::keyboard::{KeyboardSource, Keysym, keysyms}, reexports::{calloop::EventLoop, wayland_server::Display}};
+        use smithay::{
+            backend::input::{InputTime, KeyState},
+            input::keyboard::{KeyboardSource, Keysym, keysyms},
+            reexports::{calloop::EventLoop, wayland_server::Display},
+        };
         use wm::{Backend, Config, state::State};
         if !isolated("input::keyboards_keep_seats_and_sources_separate") {
             return;
         }
         let mut event_loop = EventLoop::try_new().unwrap();
-        let mut state = State::new(&mut event_loop, Display::new().unwrap(), Config { backend: Backend::Drm, ..Default::default() });
+        let mut state = State::new(
+            &mut event_loop,
+            Display::new().unwrap(),
+            Config { backend: Backend::Drm, ..Default::default() },
+        );
         let keyboard = state.seats[0].seat.get_keyboard().unwrap();
         let key = |sym| keyboard.keycode_for_keysym(Keysym::new(sym)).unwrap();
         let source = KeyboardSource::new_auxiliary();
         let other = KeyboardSource::new_auxiliary();
         let time = InputTime::from_millis(1);
-        let (ctrl, alt, f1, a) = (key(keysyms::KEY_Control_L), key(keysyms::KEY_Alt_L), key(keysyms::KEY_F1), key(keysyms::KEY_a));
-        for code in [ctrl, alt] { assert_eq!(state.keyboard_input(0, source, code, KeyState::Pressed, time), None); }
+        let (ctrl, alt, f1, a) =
+            (key(keysyms::KEY_Control_L), key(keysyms::KEY_Alt_L), key(keysyms::KEY_F1), key(keysyms::KEY_a));
+        for code in [ctrl, alt] {
+            assert_eq!(state.keyboard_input(0, source, code, KeyState::Pressed, time), None);
+        }
         assert_eq!(state.keyboard_input(0, source, f1, KeyState::Pressed, time), Some(1));
         assert!(state.seats[0].intercepted_keys.contains(&f1));
-        for code in [ctrl, alt, f1] { assert_eq!(state.keyboard_input(0, source, code, KeyState::Released, time), None); }
+        for code in [ctrl, alt, f1] {
+            assert_eq!(state.keyboard_input(0, source, code, KeyState::Released, time), None);
+        }
         assert!(state.seats[0].intercepted_keys.is_empty());
         assert!(keyboard.pressed_keys().is_empty());
-        for device in [source, other] { state.keyboard_input(0, device, a, KeyState::Pressed, time); }
+        for device in [source, other] {
+            state.keyboard_input(0, device, a, KeyState::Pressed, time);
+        }
         keyboard.release_source(&mut state, source);
         assert!(keyboard.pressed_keys().contains(&a));
         assert!(state.seats[1].seat.get_keyboard().unwrap().pressed_keys().is_empty());
         keyboard.release_source(&mut state, other);
         assert!(keyboard.pressed_keys().is_empty());
         state.config.backend = Backend::Winit;
-        for code in [ctrl, alt, f1] { assert_eq!(state.keyboard_input(1, source, code, KeyState::Pressed, time), None); }
+        for code in [ctrl, alt, f1] {
+            assert_eq!(state.keyboard_input(1, source, code, KeyState::Pressed, time), None);
+        }
         assert!(state.seats[1].intercepted_keys.is_empty());
     }
 
     #[test]
     fn screens_go_in_the_configs_order_and_panels_turn_off_with_the_lid() {
         use smithay::reexports::{calloop::EventLoop, wayland_server::Display};
-        use wm::{Backend, Config, screens, state::{State, new_output}};
+        use wm::{
+            Backend, Config, screens,
+            state::{State, new_output},
+        };
         if !isolated("input::screens_go_in_the_configs_order_and_panels_turn_off_with_the_lid") {
             return;
         }
-        let order = screens::parse(&serde_json::json!([{"match": "HDMI-A-1"}, {"match": "eDP-1"}, {"match": "DP-9", "off": true}])).unwrap();
+        let order = screens::parse(
+            &serde_json::json!([{"match": "HDMI-A-1"}, {"match": "eDP-1"}, {"match": "DP-9", "off": true}]),
+        )
+        .unwrap();
         let mut event_loop = EventLoop::try_new().unwrap();
-        let mut state = State::new(&mut event_loop, Display::new().unwrap(), Config { backend: Backend::Drm, screens: order, ..Default::default() });
+        let mut state = State::new(
+            &mut event_loop,
+            Display::new().unwrap(),
+            Config { backend: Backend::Drm, screens: order, ..Default::default() },
+        );
         let panel = state.add_screen(new_output("card1-eDP-1", "panel", "1", (1366, 768).into()));
         let other = state.add_screen(new_output("card1-DP-2", "other", "2", (800, 600).into()));
         let tv = state.add_screen(new_output("card1-HDMI-A-1", "tv", "3", (1920, 1080).into()));
@@ -1022,7 +1130,11 @@ mod input {
     #[test]
     fn dedicated_ai_workspace_is_shared_without_moving_the_agent() {
         use smithay::reexports::{calloop::EventLoop, wayland_server::Display};
-        use wm::{Config, input::Action, state::{State, new_output}};
+        use wm::{
+            Config,
+            input::Action,
+            state::{State, new_output},
+        };
         if !isolated("input::dedicated_ai_workspace_is_shared_without_moving_the_agent") {
             return;
         }
@@ -1066,25 +1178,42 @@ mod input {
         std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", test, "--nocapture"])
-            .env("WM_TEST_INPUT_CHILD", "1").env("XDG_RUNTIME_DIR", &runtime).output().unwrap();
+            .env("WM_TEST_INPUT_CHILD", "1")
+            .env("XDG_RUNTIME_DIR", &runtime)
+            .output()
+            .unwrap();
         std::fs::remove_dir_all(runtime).unwrap();
-        assert!(output.status.success(), "{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
         false
     }
 
     #[test]
     fn bindings_run_for_the_pressing_seat() {
-        use smithay::{backend::input::{InputTime, KeyState}, input::keyboard::{KeyboardSource, Keysym, keysyms}, reexports::{calloop::EventLoop, wayland_server::Display}};
+        use smithay::{
+            backend::input::{InputTime, KeyState},
+            input::keyboard::{KeyboardSource, Keysym, keysyms},
+            reexports::{calloop::EventLoop, wayland_server::Display},
+        };
         use wm::{Flags, state::State};
         if !isolated("input::bindings_run_for_the_pressing_seat") {
             return;
         }
-        let config = super::load(r#"{"bindings":{"Mod+Shift+2":"animations off","Mod+a":"animations toggle"}}"#, Flags::default()).unwrap();
+        let config = super::load(
+            r#"{"bindings":{"Mod+Shift+2":"animations off","Mod+a":"animations toggle"}}"#,
+            Flags::default(),
+        )
+        .unwrap();
         let mut event_loop = EventLoop::try_new().unwrap();
         let mut state = State::new(&mut event_loop, Display::new().unwrap(), config);
         let keyboard = state.seats[1].seat.get_keyboard().unwrap();
         let key = |sym| keyboard.keycode_for_keysym(Keysym::new(sym)).unwrap();
-        let (alt, shift, two, a) = (key(keysyms::KEY_Alt_L), key(keysyms::KEY_Shift_L), key(keysyms::KEY_2), key(keysyms::KEY_a));
+        let (alt, shift, two, a) =
+            (key(keysyms::KEY_Alt_L), key(keysyms::KEY_Shift_L), key(keysyms::KEY_2), key(keysyms::KEY_a));
         let time = InputTime::from_millis(1);
         let source = KeyboardSource::MAIN;
         let press = |state: &mut State, seat, codes: &[_], how| {
@@ -1124,9 +1253,14 @@ mod input {
     }
 }
 
-
 mod dmabuf {
-    use smithay::{backend::{allocator::{Format, Fourcc, Modifier}, drm::DrmNode}, reexports::{rustix::fs::makedev, wayland_server::Display}};
+    use smithay::{
+        backend::{
+            allocator::{Format, Fourcc, Modifier},
+            drm::DrmNode,
+        },
+        reexports::{rustix::fs::makedev, wayland_server::Display},
+    };
     use wm::{backend::dmabuf::DmabufSupport, state::State};
 
     #[test]

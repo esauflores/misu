@@ -15,8 +15,15 @@ use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
     globals::{GlobalListContents, registry_queue_init},
     protocol::{
-        wl_buffer::WlBuffer, wl_compositor::WlCompositor, wl_keyboard::{self, WlKeyboard}, wl_output::WlOutput,
-        wl_registry::WlRegistry, wl_seat::WlSeat, wl_shm::{self, WlShm}, wl_shm_pool::WlShmPool, wl_surface::WlSurface,
+        wl_buffer::WlBuffer,
+        wl_compositor::WlCompositor,
+        wl_keyboard::{self, WlKeyboard},
+        wl_output::WlOutput,
+        wl_registry::WlRegistry,
+        wl_seat::WlSeat,
+        wl_shm::{self, WlShm},
+        wl_shm_pool::WlShmPool,
+        wl_surface::WlSurface,
     },
 };
 use wayland_protocols::ext::session_lock::v1::client::{
@@ -113,7 +120,14 @@ impl Locker {
 }
 
 impl Dispatch<ExtSessionLockV1, ()> for Data {
-    fn event(data: &mut Self, _: &ExtSessionLockV1, event: ext_session_lock_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        data: &mut Self,
+        _: &ExtSessionLockV1,
+        event: ext_session_lock_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
             ext_session_lock_v1::Event::Locked => data.seen.locked = true,
             ext_session_lock_v1::Event::Finished => data.seen.finished = true,
@@ -151,7 +165,14 @@ impl Dispatch<ExtSessionLockSurfaceV1, WlSurface> for Data {
 }
 
 impl Dispatch<WlKeyboard, usize> for Data {
-    fn event(data: &mut Self, _: &WlKeyboard, event: wl_keyboard::Event, seat: &usize, _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        data: &mut Self,
+        _: &WlKeyboard,
+        event: wl_keyboard::Event,
+        seat: &usize,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
             wl_keyboard::Event::Enter { surface, .. } if data.surfaces.contains(&surface) => {
                 if !data.seen.keyboards.contains(seat) {
@@ -165,11 +186,27 @@ impl Dispatch<WlKeyboard, usize> for Data {
 }
 
 impl Dispatch<WlRegistry, GlobalListContents> for Data {
-    fn event(_: &mut Self, _: &WlRegistry, _: wayland_client::protocol::wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &WlRegistry,
+        _: wayland_client::protocol::wl_registry::Event,
+        _: &GlobalListContents,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<WlSeat, usize> for Data {
-    fn event(_: &mut Self, _: &WlSeat, _: wayland_client::protocol::wl_seat::Event, _: &usize, _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &WlSeat,
+        _: wayland_client::protocol::wl_seat::Event,
+        _: &usize,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 delegate_noop!(Data: ignore WlCompositor);

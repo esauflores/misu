@@ -11,7 +11,7 @@ use std::time::Duration;
 use smithay::{
     backend::input::{Axis, AxisSource, ButtonState, InputTime, KeyState},
     input::{
-        keyboard::{Keycode, Keysym, KeyboardSource, xkb},
+        keyboard::{KeyboardSource, Keycode, Keysym, xkb},
         pointer::AxisFrame,
     },
     reexports::calloop::timer::{TimeoutAction, Timer},
@@ -55,7 +55,12 @@ pub fn parse_combo(combo: &str, modifier: Modifier) -> Result<(Vec<Keysym>, Keys
     let key = combo.rsplit('+').next().unwrap_or_default().trim();
     let sym = xkb::keysym_from_name(key, xkb::KEYSYM_NO_FLAGS);
     let sym = if sym.raw() == 0 { Keysym::new(lower) } else { sym };
-    let held = [(mods.ctrl, Keysym::Control_L), (mods.shift, Keysym::Shift_L), (mods.alt, Keysym::Alt_L), (mods.logo, Keysym::Super_L)];
+    let held = [
+        (mods.ctrl, Keysym::Control_L),
+        (mods.shift, Keysym::Shift_L),
+        (mods.alt, Keysym::Alt_L),
+        (mods.logo, Keysym::Super_L),
+    ];
     Ok((held.into_iter().filter_map(|(on, sym)| on.then_some(sym)).collect(), sym))
 }
 
@@ -102,7 +107,9 @@ impl State {
         let (mods, sym) = parse_combo(combo, self.config.modifier)?;
         let mut keys = Vec::new();
         for sym in mods.into_iter().chain([sym]) {
-            let (code, _) = self.key_for(seat, sym).ok_or(format!("key {combo:?}: the layout has no {}", xkb::keysym_get_name(sym)))?;
+            let (code, _) = self
+                .key_for(seat, sym)
+                .ok_or(format!("key {combo:?}: the layout has no {}", xkb::keysym_get_name(sym)))?;
             keys.push(code);
         }
         self.send_chord(seat, &keys);
@@ -165,7 +172,13 @@ impl State {
     /// `drag X1 Y1 X2 Y2`: press, move there in steps a few ms apart (an
     /// app sees motion that arrives with the release as no drag at all),
     /// release; then `done` with the outcome. wm goes on meanwhile.
-    pub fn send_drag(&mut self, seat: usize, from: (f64, f64), to: (f64, f64), done: impl FnOnce(Result<(), String>) + 'static) {
+    pub fn send_drag(
+        &mut self,
+        seat: usize,
+        from: (f64, f64),
+        to: (f64, f64),
+        done: impl FnOnce(Result<(), String>) + 'static,
+    ) {
         self.pointer_moved(seat, from.into(), InputTime::now());
         self.remote_button(seat, BTN_LEFT, ButtonState::Pressed);
         let mut step = 0;
@@ -213,11 +226,7 @@ impl State {
 
     /// `focus-window ID`.
     pub fn focus_window_id(&mut self, seat: usize, id: u64) -> Result<(), String> {
-        let window = self
-            .windows()
-            .find(|w| window_id(w) == id)
-            .cloned()
-            .ok_or(format!("no window {id}"))?;
+        let window = self.windows().find(|w| window_id(w) == id).cloned().ok_or(format!("no window {id}"))?;
         if self.workspace_of(&window).is_some_and(|ws| !self.can_visit(seat, ws)) {
             return Err("seat 1 is assigned to workspace 0".into());
         }

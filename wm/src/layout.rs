@@ -82,7 +82,11 @@ impl Tile for Window {
 
 /// A toplevel's full-screen state, on or off.
 pub fn set_fullscreen_state(states: &mut ToplevelStateSet, on: bool) {
-    if on { states.set(xdg_toplevel::State::Fullscreen) } else { states.unset(xdg_toplevel::State::Fullscreen) };
+    if on {
+        states.set(xdg_toplevel::State::Fullscreen)
+    } else {
+        states.unset(xdg_toplevel::State::Fullscreen)
+    };
 }
 
 struct Column<W> {
@@ -117,7 +121,13 @@ pub struct Workspace<W: Tile = Window> {
 
 impl<W: Tile> Workspace<W> {
     pub fn new(size: Size<i32, Logical>) -> Self {
-        Self { area: Rectangle::from_size(size), screen: size, columns: Vec::new(), floats: Vec::new(), views: Vec::new() }
+        Self {
+            area: Rectangle::from_size(size),
+            screen: size,
+            columns: Vec::new(),
+            floats: Vec::new(),
+            views: Vec::new(),
+        }
     }
 
     pub fn size(&self) -> Size<i32, Logical> {

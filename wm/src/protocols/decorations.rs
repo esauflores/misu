@@ -31,10 +31,7 @@ use smithay::{
     desktop::{PopupManager, Window},
     reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode,
     utils::{Buffer as BufferCoords, Logical, Physical, Point, Rectangle, Scale, Transform, user_data::UserDataMap},
-    wayland::shell::xdg::{
-        ToplevelSurface,
-        decoration::XdgDecorationHandler,
-    },
+    wayland::shell::xdg::{ToplevelSurface, decoration::XdgDecorationHandler},
 };
 
 use crate::state::State;
@@ -78,8 +75,13 @@ impl Colors {
 /// `"#rrggbb"` or `"#rrggbbaa"`.
 fn color(value: &Value) -> Result<[f32; 4], String> {
     let text = value.as_str().ok_or("a color is a \"#rrggbb\" string")?;
-    let hex = text.strip_prefix('#').filter(|h| matches!(h.len(), 6 | 8) && h.is_ascii()).ok_or(format!("bad color {text:?}"))?;
-    let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).map(|b| b as f32 / 255.0).map_err(|_| format!("bad color {text:?}"));
+    let hex = text
+        .strip_prefix('#')
+        .filter(|h| matches!(h.len(), 6 | 8) && h.is_ascii())
+        .ok_or(format!("bad color {text:?}"))?;
+    let byte = |i: usize| {
+        u8::from_str_radix(&hex[i..i + 2], 16).map(|b| b as f32 / 255.0).map_err(|_| format!("bad color {text:?}"))
+    };
     Ok([byte(0)?, byte(2)?, byte(4)?, if hex.len() == 8 { byte(6)? } else { 1.0 }])
 }
 
@@ -94,7 +96,13 @@ type BorderKey = (Rectangle<i32, Logical>, [u32; 4], u32);
 impl State {
     /// `window`'s border, its geometry at `geo` on screen: a ring `BORDER`
     /// px wide round its rounded corners. None without shaders.
-    pub fn border_of(&self, renderer: &mut GlesRenderer, window: &Window, geo: Rectangle<i32, Logical>, alpha: f32) -> Option<PixelShaderElement> {
+    pub fn border_of(
+        &self,
+        renderer: &mut GlesRenderer,
+        window: &Window,
+        geo: Rectangle<i32, Logical>,
+        alpha: f32,
+    ) -> Option<PixelShaderElement> {
         let shaders = shaders(renderer)?;
         // A window an agent seat (not seat 0, the user) launched is always in
         // that seat's color, so agents' windows stand out from the user's
@@ -110,7 +118,8 @@ impl State {
             (None, None) => self.config.colors.inactive,
         };
         let (loc, size) = (geo.loc, geo.size);
-        let area = Rectangle::new(loc - Point::from((BORDER, BORDER)), (size.w + 2 * BORDER, size.h + 2 * BORDER).into());
+        let area =
+            Rectangle::new(loc - Point::from((BORDER, BORDER)), (size.w + 2 * BORDER, size.h + 2 * BORDER).into());
         let key = (area, color.map(f32::to_bits), alpha.to_bits());
         let border = window.user_data().get_or_insert_threadsafe(Border::default);
         let mut cached = border.0.lock().unwrap();
@@ -284,8 +293,20 @@ impl Rounded {
             let (k, c) = (elem.1 as f64 / geo.1 as f64, (elem.0 - geo.0) as f64 / geo.1 as f64);
             ((s * k) as f32, (t * k + c) as f32)
         };
-        let (sx, tx) = axis(false, buf.w as f64, (src.loc.x, src.size.w), (elem.loc.x, elem.size.w), (self.geo.loc.x, self.geo.size.w));
-        let (sy, ty) = axis(inverted, buf.h as f64, (src.loc.y, src.size.h), (elem.loc.y, elem.size.h), (self.geo.loc.y, self.geo.size.h));
+        let (sx, tx) = axis(
+            false,
+            buf.w as f64,
+            (src.loc.x, src.size.w),
+            (elem.loc.x, elem.size.w),
+            (self.geo.loc.x, self.geo.size.w),
+        );
+        let (sy, ty) = axis(
+            inverted,
+            buf.h as f64,
+            (src.loc.y, src.size.h),
+            (elem.loc.y, elem.size.h),
+            (self.geo.loc.y, self.geo.size.h),
+        );
         // Column major.
         let matrix = [sx, 0.0, 0.0, 0.0, sy, 0.0, tx, ty, 1.0];
         vec![
@@ -299,8 +320,13 @@ impl Rounded {
     fn corners(&self) -> [Rectangle<i32, Logical>; 4] {
         let Rectangle { loc, size } = self.geo;
         let r = RADIUS;
-        [(loc.x, loc.y), (loc.x + size.w - r, loc.y), (loc.x, loc.y + size.h - r), (loc.x + size.w - r, loc.y + size.h - r)]
-            .map(|at| Rectangle::new(at.into(), (r, r).into()))
+        [
+            (loc.x, loc.y),
+            (loc.x + size.w - r, loc.y),
+            (loc.x, loc.y + size.h - r),
+            (loc.x + size.w - r, loc.y + size.h - r),
+        ]
+        .map(|at| Rectangle::new(at.into(), (r, r).into()))
     }
 }
 
@@ -391,18 +417,32 @@ pub fn window_surfaces(
     let popups = PopupManager::popups_for_surface(surface)
         .flat_map(|(popup, offset)| {
             let offset = (window.geometry().loc + offset - popup.geometry().loc).to_physical(1);
-            render_elements_from_surface_tree(renderer, popup.wl_surface(), at + offset, scale, alpha, Kind::Unspecified)
+            render_elements_from_surface_tree(
+                renderer,
+                popup.wl_surface(),
+                at + offset,
+                scale,
+                alpha,
+                Kind::Unspecified,
+            )
         })
         .map(WindowElement::Surface)
         .collect();
     let program = if square { None } else { shaders(renderer).map(|s| s.clip) };
-    let own = render_elements_from_surface_tree::<_, WaylandSurfaceRenderElement<_>>(renderer, surface, at, scale, alpha, Kind::Unspecified)
-        .into_iter()
-        .map(|inner| match (&program, inner.transform()) {
-            (Some(program), Transform::Normal) => WindowElement::Rounded(Rounded { inner, program: program.clone(), geo }),
-            _ => WindowElement::Surface(inner),
-        })
-        .collect();
+    let own = render_elements_from_surface_tree::<_, WaylandSurfaceRenderElement<_>>(
+        renderer,
+        surface,
+        at,
+        scale,
+        alpha,
+        Kind::Unspecified,
+    )
+    .into_iter()
+    .map(|inner| match (&program, inner.transform()) {
+        (Some(program), Transform::Normal) => WindowElement::Rounded(Rounded { inner, program: program.clone(), geo }),
+        _ => WindowElement::Surface(inner),
+    })
+    .collect();
     (popups, own)
 }
 

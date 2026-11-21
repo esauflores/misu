@@ -18,7 +18,9 @@ use smithay::{
             Bind, ExportMem, Offscreen,
             damage::OutputDamageTracker,
             element::{
-                AsRenderElements, memory::MemoryRenderBufferRenderElement, surface::WaylandSurfaceRenderElement,
+                AsRenderElements,
+                memory::MemoryRenderBufferRenderElement,
+                surface::WaylandSurfaceRenderElement,
                 utils::{CropRenderElement, RescaleRenderElement},
             },
             gles::{GlesRenderer, GlesTexture},
@@ -99,7 +101,13 @@ impl State {
     /// screen-remove`) nothing but the background.
     /// `capture`: for a screenshot or screen capture, so without the
     /// config's `uncaptured_layers`.
-    pub fn screen_elements(&mut self, renderer: &mut GlesRenderer, id: ScreenId, capture: bool, now: Instant) -> Vec<ShotElement> {
+    pub fn screen_elements(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        id: ScreenId,
+        capture: bool,
+        now: Instant,
+    ) -> Vec<ShotElement> {
         let Some((ws, viewer)) = self.shown_on(id) else { return Vec::new() };
         if self.is_locked() {
             return self.lock_elements(renderer, id);
@@ -137,7 +145,14 @@ impl State {
                 .filter(|l| !(covered && l.layer() == Layer::Top))
                 .filter(|l| !capture || !self.config.uncaptured_layers.iter().any(|n| n == l.namespace()))
                 .filter_map(|l| map.layer_geometry(l).map(|geo| (geo.loc, l)))
-                .flat_map(|(loc, l)| l.render_elements::<WaylandSurfaceRenderElement<_>>(renderer, loc.to_physical(1), Scale::from(1.0), 1.0))
+                .flat_map(|(loc, l)| {
+                    l.render_elements::<WaylandSurfaceRenderElement<_>>(
+                        renderer,
+                        loc.to_physical(1),
+                        Scale::from(1.0),
+                        1.0,
+                    )
+                })
                 .map(ShotElement::Surface)
                 .collect()
         };
@@ -156,7 +171,15 @@ impl State {
 
     /// The windows of `ws` and their borders as `viewer` sees them, `dy`
     /// lower; one that just opened fades in and grows to its size.
-    fn window_elements(&mut self, renderer: &mut GlesRenderer, ws: WorkspaceId, viewer: usize, dy: i32, covered: bool, now: Instant) -> Vec<ShotElement> {
+    fn window_elements(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        ws: WorkspaceId,
+        viewer: usize,
+        dy: i32,
+        covered: bool,
+        now: Instant,
+    ) -> Vec<ShotElement> {
         let mut elements = Vec::new();
         let workspace = &self.workspaces[&ws];
         let placed: Vec<_> = workspace
@@ -197,7 +220,8 @@ impl State {
             // Only for a window in the area: a neighbor's border would lie
             // in the gap at its edge.
             if !fullscreen && geo.overlaps(self.workspaces[&ws].area()) {
-                elements.extend(self.border_of(renderer, &window, geo, alpha).and_then(|b| grow(WindowElement::Border(b))));
+                elements
+                    .extend(self.border_of(renderer, &window, geo, alpha).and_then(|b| grow(WindowElement::Border(b))));
             }
             elements.extend(own.into_iter().filter_map(grow));
         }
@@ -216,7 +240,11 @@ fn opening(window: &Window, now: Instant) -> f64 {
 }
 
 /// `elements` drawn off screen at `size`: RGBA rows, top first.
-pub fn render_rgba(renderer: &mut GlesRenderer, size: Size<i32, Physical>, elements: &[ShotElement]) -> Result<Vec<u8>, String> {
+pub fn render_rgba(
+    renderer: &mut GlesRenderer,
+    size: Size<i32, Physical>,
+    elements: &[ShotElement],
+) -> Result<Vec<u8>, String> {
     fn error(what: &'static str) -> impl Fn(smithay::backend::renderer::gles::GlesError) -> String {
         move |err| format!("{what}: {err}")
     }
@@ -297,4 +325,3 @@ fn write_png(path: &Path, width: u32, height: u32, pixels: &[u8]) -> Result<(), 
     let mut writer = encoder.write_header().map_err(|err| err.to_string())?;
     writer.write_image_data(pixels).map_err(|err| err.to_string())
 }
-

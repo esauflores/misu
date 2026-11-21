@@ -5,25 +5,26 @@
 use smithay::{
     backend::renderer::utils::on_commit_buffer_handler,
     desktop::{
-        layer_map_for_output, PopupKeyboardGrab, PopupKind, PopupPointerGrab, PopupUngrabStrategy, Window, find_popup_root_surface,
-        get_popup_toplevel_coords,
+        PopupKeyboardGrab, PopupKind, PopupPointerGrab, PopupUngrabStrategy, Window, find_popup_root_surface,
+        get_popup_toplevel_coords, layer_map_for_output,
     },
     input::{
         Seat, SeatHandler, SeatState,
         dnd::{DnDGrab, DndGrabHandler, GrabType, Source},
         pointer::{CursorImageStatus, Focus},
     },
-    reexports::{
-        wayland_server::{
-            Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
-            backend::ClientId,
-            protocol::{wl_buffer, wl_output::WlOutput, wl_seat, wl_surface::WlSurface},
-        },
+    reexports::wayland_server::{
+        Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
+        backend::ClientId,
+        protocol::{wl_buffer, wl_output::WlOutput, wl_seat, wl_surface::WlSurface},
     },
     utils::{Rectangle, Serial},
     wayland::{
         buffer::BufferHandler,
-        compositor::{CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes, BufferAssignment, add_blocker, add_pre_commit_hook, get_parent, is_sync_subsurface, with_states},
+        compositor::{
+            BufferAssignment, CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes,
+            add_blocker, add_pre_commit_hook, get_parent, is_sync_subsurface, with_states,
+        },
         dmabuf::get_dmabuf,
         idle_notify::{IdleNotifierHandler, IdleNotifierState},
         output::OutputHandler,
@@ -122,20 +123,22 @@ impl CompositorHandler for State {
         // Follow Smithay Anvil/niri: wait through calloop, never in the renderer.
         add_pre_commit_hook::<Self, _>(surface, |state, _, surface| {
             let dmabuf = with_states(surface, |data| {
-                data.cached_state.get::<SurfaceAttributes>().pending().buffer.as_ref()
-                    .and_then(|buffer| match buffer {
-                        BufferAssignment::NewBuffer(buffer) => get_dmabuf(buffer).cloned().ok(),
-                        _ => None,
-                    })
+                data.cached_state.get::<SurfaceAttributes>().pending().buffer.as_ref().and_then(|buffer| match buffer {
+                    BufferAssignment::NewBuffer(buffer) => get_dmabuf(buffer).cloned().ok(),
+                    _ => None,
+                })
             });
             if let Some(dmabuf) = dmabuf
                 && let Ok((blocker, source)) = dmabuf.generate_blocker(smithay::reexports::calloop::Interest::READ)
                 && let Some(client) = surface.client()
-                && state.loop_handle.insert_source(source, move |_, _, state| {
-                    let dh = state.display_handle.clone();
-                    state.client_compositor_state(&client).blocker_cleared(state, &dh);
-                    Ok(())
-                }).is_ok()
+                && state
+                    .loop_handle
+                    .insert_source(source, move |_, _, state| {
+                        let dh = state.display_handle.clone();
+                        state.client_compositor_state(&client).blocker_cleared(state, &dh);
+                        Ok(())
+                    })
+                    .is_ok()
             {
                 add_blocker(surface, blocker);
             }
@@ -285,7 +288,9 @@ impl XdgShellHandler for State {
             keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
         }
         if let Some(pointer) = seat.get_pointer() {
-            if pointer.is_grabbed() && !(pointer.has_grab(serial) || pointer.has_grab(earlier.unwrap_or_else(|| grab.serial()))) {
+            if pointer.is_grabbed()
+                && !(pointer.has_grab(serial) || pointer.has_grab(earlier.unwrap_or_else(|| grab.serial())))
+            {
                 grab.ungrab(PopupUngrabStrategy::All);
                 return;
             }
@@ -400,7 +405,8 @@ where
 /// `client` or for seat 0 (any seat, for a client none launched). smithay keeps a seat
 /// global's seat private but prints its name, `seat<N>` (see `Seats::add`).
 fn seat_visible<U: 'static>(client: &Client, data: &U) -> bool {
-    let Some(seat) = (data as &dyn std::any::Any).downcast_ref::<smithay::wayland::seat::SeatGlobalData<State>>() else {
+    let Some(seat) = (data as &dyn std::any::Any).downcast_ref::<smithay::wayland::seat::SeatGlobalData<State>>()
+    else {
         return true;
     };
     let Some(Some(home)) = client.get_data::<ClientState>().and_then(|c| c.seat.get()).copied() else {

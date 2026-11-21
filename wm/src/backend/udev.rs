@@ -18,14 +18,11 @@ use smithay::{
         },
         egl::{EGLContext, EGLDisplay},
         input::{
-            ButtonState, Event, InputEvent, InputTime, KeyState, KeyboardKeyEvent, PointerButtonEvent, Switch, SwitchState,
-            SwitchToggleEvent,
+            ButtonState, Event, InputEvent, InputTime, KeyState, KeyboardKeyEvent, PointerButtonEvent, Switch,
+            SwitchState, SwitchToggleEvent,
         },
         libinput::{LibinputInputBackend, LibinputSessionInterface},
-        renderer::{
-            ImportDma,
-            gles::GlesRenderer,
-        },
+        renderer::{ImportDma, gles::GlesRenderer},
         session::{Event as SessionEvent, Session, libseat::LibSeatSession},
         udev::{UdevBackend, UdevEvent},
     },
@@ -158,9 +155,7 @@ pub fn init(event_loop: &mut EventLoop<'static, State>, state: &mut State) -> Re
     let (session, notifier) = LibSeatSession::new()?;
     let udev = UdevBackend::new(session.seat())?;
     let mut input = Libinput::new_with_udev(LibinputSessionInterface::from(session.clone()));
-    input
-        .udev_assign_seat(&session.seat())
-        .map_err(|_| "could not assign libinput session seat")?;
+    input.udev_assign_seat(&session.seat()).map_err(|_| "could not assign libinput session seat")?;
     let active = session.is_active();
     if !active {
         input.suspend();
@@ -178,66 +173,61 @@ pub fn init(event_loop: &mut EventLoop<'static, State>, state: &mut State) -> Re
         screen_generation: 0,
         callback_output: crate::state::new_output("unseen", "callbacks", "", (1280, 720).into()),
     }));
-    let mut backend = Backend {
-        hardware: hardware.clone(),
-        tokens: Vec::new(),
-    };
+    let mut backend = Backend { hardware: hardware.clone(), tokens: Vec::new() };
     let hw = hardware.clone();
     let shared = hardware.clone();
-    backend
-        .tokens
-        .push(event_loop.handle().insert_source(notifier, move |event, _, state| {
-            let mut hw = hw.borrow_mut();
-            match event {
-                SessionEvent::PauseSession => {
-                    tracing::info!("session paused");
-                    hw.active = false;
-                    hw.input.suspend();
-                    let devices = std::mem::take(&mut hw.input_devices);
-                    for device in devices.into_values() {
-                        device.release(state);
-                    }
-                    for gpu in hw.gpus.values_mut() {
-                        gpu.drm.pause();
-                    }
+    backend.tokens.push(event_loop.handle().insert_source(notifier, move |event, _, state| {
+        let mut hw = hw.borrow_mut();
+        match event {
+            SessionEvent::PauseSession => {
+                tracing::info!("session paused");
+                hw.active = false;
+                hw.input.suspend();
+                let devices = std::mem::take(&mut hw.input_devices);
+                for device in devices.into_values() {
+                    device.release(state);
                 }
-                SessionEvent::ActivateSession => {
-                    tracing::info!("session resumed");
-                    if let Err(err) = hw.input.resume() {
-                        tracing::warn!(?err, "libinput resume failed");
-                    }
-                    hw.active = true;
-                    for gpu in hw.gpus.values_mut() {
-                        if let Err(err) = gpu.drm.activate(true) {
-                            tracing::warn!(?err, "DRM resume failed");
-                            continue;
-                        }
-                        for surface in gpu.surfaces.values_mut() {
-                            surface.pending = false;
-                            // activate(true) disabled scanout: discard any page flip
-                            // whose completion was lost while the VT was inactive.
-                            if let Err(err) = surface.compositor.clear() {
-                                tracing::warn!(?err, "output clear failed");
-                            }
-                            if let Err(err) = surface.compositor.reset_state() {
-                                tracing::warn!(?err, "output reset failed");
-                            }
-                            surface.compositor.reset_buffers();
-                            surface.next_frame = Instant::now();
-                            surface.draw_at = None;
-                            surface.queued_at = None;
-                        }
-                    }
-                    let devices = hw.devices.clone();
-                    for (id, path) in devices {
-                        if let Err(err) = hw.add_gpu(id, &path, state, shared.clone()) {
-                            tracing::warn!(?err, "GPU resume failed");
-                        }
-                    }
-                    hw.rescan(state);
+                for gpu in hw.gpus.values_mut() {
+                    gpu.drm.pause();
                 }
             }
-        })?);
+            SessionEvent::ActivateSession => {
+                tracing::info!("session resumed");
+                if let Err(err) = hw.input.resume() {
+                    tracing::warn!(?err, "libinput resume failed");
+                }
+                hw.active = true;
+                for gpu in hw.gpus.values_mut() {
+                    if let Err(err) = gpu.drm.activate(true) {
+                        tracing::warn!(?err, "DRM resume failed");
+                        continue;
+                    }
+                    for surface in gpu.surfaces.values_mut() {
+                        surface.pending = false;
+                        // activate(true) disabled scanout: discard any page flip
+                        // whose completion was lost while the VT was inactive.
+                        if let Err(err) = surface.compositor.clear() {
+                            tracing::warn!(?err, "output clear failed");
+                        }
+                        if let Err(err) = surface.compositor.reset_state() {
+                            tracing::warn!(?err, "output reset failed");
+                        }
+                        surface.compositor.reset_buffers();
+                        surface.next_frame = Instant::now();
+                        surface.draw_at = None;
+                        surface.queued_at = None;
+                    }
+                }
+                let devices = hw.devices.clone();
+                for (id, path) in devices {
+                    if let Err(err) = hw.add_gpu(id, &path, state, shared.clone()) {
+                        tracing::warn!(?err, "GPU resume failed");
+                    }
+                }
+                hw.rescan(state);
+            }
+        }
+    })?);
     let hw = hardware.clone();
     backend.tokens.push(event_loop.handle().insert_source(
         LibinputInputBackend::new(input),
@@ -266,57 +256,51 @@ pub fn init(event_loop: &mut EventLoop<'static, State>, state: &mut State) -> Re
         }
     }
     let hw = hardware.clone();
-    backend
-        .tokens
-        .push(event_loop.handle().insert_source(udev, move |event, _, state| {
-            let mut backend = hw.borrow_mut();
-            match event {
-                UdevEvent::Added { device_id, path } => {
-                    backend.devices.insert(device_id, path.clone());
-                    if let Err(err) = backend.add_gpu(device_id, &path, state, hw.clone()) {
-                        tracing::warn!(?err, "GPU hotplug failed");
-                    }
-                }
-                UdevEvent::Changed { .. } => backend.rescan(state),
-                UdevEvent::Removed { device_id } => {
-                    backend.devices.remove(&device_id);
-                    backend.remove_gpu(device_id, state);
+    backend.tokens.push(event_loop.handle().insert_source(udev, move |event, _, state| {
+        let mut backend = hw.borrow_mut();
+        match event {
+            UdevEvent::Added { device_id, path } => {
+                backend.devices.insert(device_id, path.clone());
+                if let Err(err) = backend.add_gpu(device_id, &path, state, hw.clone()) {
+                    tracing::warn!(?err, "GPU hotplug failed");
                 }
             }
-        })?);
+            UdevEvent::Changed { .. } => backend.rescan(state),
+            UdevEvent::Removed { device_id } => {
+                backend.devices.remove(&device_id);
+                backend.remove_gpu(device_id, state);
+            }
+        }
+    })?);
     // Poll damage at each output's refresh rate, never queueing unchanged
     // content or drawing over an outstanding page flip. The short timer also
     // paces callbacks for clients on workspaces no output currently shows.
-    backend.tokens.push(
-        event_loop
-            .handle()
-            .insert_source(Timer::immediate(), move |_, _, state| {
-                let mut hw = hardware.borrow_mut();
-                if !hw.active {
-                    state.fail_shots("the session is paused (another VT)");
-                    return TimeoutAction::ToDuration(Duration::from_millis(16));
-                }
-                if hw.input_generation != state.input_generation {
-                    hw.input_generation = state.input_generation;
-                    for input in hw.input_devices.values_mut() {
-                        state.config.input.apply(&mut input.device);
-                    }
-                }
-                if hw.screen_generation != state.screen_generation {
-                    hw.screen_generation = state.screen_generation;
-                    hw.rescan(state);
-                }
-                hw.render(state);
-                let next = hw
-                    .gpus
-                    .values()
-                    .flat_map(|gpu| gpu.surfaces.values())
-                    .filter(|surface| !surface.pending)
-                    .map(|surface| surface.next_frame)
-                    .fold(hw.callbacks_at, Instant::min);
-                TimeoutAction::ToInstant(next.max(Instant::now() + Duration::from_millis(1)))
-            })?,
-    );
+    backend.tokens.push(event_loop.handle().insert_source(Timer::immediate(), move |_, _, state| {
+        let mut hw = hardware.borrow_mut();
+        if !hw.active {
+            state.fail_shots("the session is paused (another VT)");
+            return TimeoutAction::ToDuration(Duration::from_millis(16));
+        }
+        if hw.input_generation != state.input_generation {
+            hw.input_generation = state.input_generation;
+            for input in hw.input_devices.values_mut() {
+                state.config.input.apply(&mut input.device);
+            }
+        }
+        if hw.screen_generation != state.screen_generation {
+            hw.screen_generation = state.screen_generation;
+            hw.rescan(state);
+        }
+        hw.render(state);
+        let next = hw
+            .gpus
+            .values()
+            .flat_map(|gpu| gpu.surfaces.values())
+            .filter(|surface| !surface.pending)
+            .map(|surface| surface.next_frame)
+            .fold(hw.callbacks_at, Instant::min);
+        TimeoutAction::ToInstant(next.max(Instant::now() + Duration::from_millis(1)))
+    })?);
     Ok(backend)
 }
 
@@ -329,9 +313,7 @@ impl PhysicalInput {
             state.keyboard_input(self.seat, self.source, key, KeyState::Released, InputTime::now());
         }
         let pressed = keyboard.pressed_keys();
-        state.seats[self.seat]
-            .intercepted_keys
-            .retain(|key| pressed.contains(key));
+        state.seats[self.seat].intercepted_keys.retain(|key| pressed.contains(key));
         for button in self.buttons {
             state.pointer_button(self.seat, button, ButtonState::Released, InputTime::now());
         }
@@ -369,10 +351,7 @@ impl Hardware {
                 tracing::info!(device = %device.name(), seat = removed.seat, "input disconnected");
                 // Another mouse on this seat may still hold the same button.
                 removed.buttons.retain(|button| {
-                    !self
-                        .input_devices
-                        .values()
-                        .any(|d| d.seat == removed.seat && d.buttons.contains(button))
+                    !self.input_devices.values().any(|d| d.seat == removed.seat && d.buttons.contains(button))
                 });
                 removed.release(state);
             }
@@ -411,11 +390,7 @@ impl Hardware {
             InputEvent::PointerButton { event } => {
                 let button = event.button_code();
                 let pressed = event.state() == ButtonState::Pressed;
-                let changed = if pressed {
-                    data.buttons.insert(button)
-                } else {
-                    data.buttons.remove(&button)
-                };
+                let changed = if pressed { data.buttons.insert(button) } else { data.buttons.remove(&button) };
                 if changed
                     && !self
                         .input_devices
@@ -442,13 +417,8 @@ impl Hardware {
             .property_value("ID_PATH")
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_else(|| parent.syspath().to_string_lossy().into_owned());
-        let fd = self
-            .session
-            .open(path, OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK)?;
-        let device = SessionDevice {
-            fd: Some(fd),
-            session: self.session.clone(),
-        };
+        let fd = self.session.open(path, OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK)?;
+        let device = SessionDevice { fd: Some(fd), session: self.session.clone() };
         let fd = DrmDeviceFd::new(DeviceFd::from(device.fd.as_ref().unwrap().try_clone()?));
         let started = Instant::now();
         // Keep lit screens on: turning a laptop panel off makes it wait out
@@ -486,10 +456,16 @@ impl Hardware {
                             let period = output
                                 .as_ref()
                                 .and_then(|output| output.current_mode())
-                                .map_or(Duration::from_millis(16), |mode| Duration::from_secs_f64(1000.0 / mode.refresh.max(1) as f64));
+                                .map_or(Duration::from_millis(16), |mode| {
+                                    Duration::from_secs_f64(1000.0 / mode.refresh.max(1) as f64)
+                                });
                             // A frame queued before the refresh after the last
                             // flip was meant for it: a gap of more is a miss.
-                            let aimed = surface.queued_at.take().zip(surface.flipped_at).is_some_and(|(queued, flipped)| queued < flipped + period);
+                            let aimed = surface
+                                .queued_at
+                                .take()
+                                .zip(surface.flipped_at)
+                                .is_some_and(|(queued, flipped)| queued < flipped + period);
                             if aimed && let Some(gap) = gap {
                                 surface.clock.shown(gap > 1);
                             }
@@ -554,7 +530,9 @@ impl Hardware {
     }
 
     fn remove_gpu(&mut self, id: u64, state: &mut State) {
-        if state.dmabuf.device == Some(id) { state.disable_dmabuf(); }
+        if state.dmabuf.device == Some(id) {
+            state.disable_dmabuf();
+        }
         if let Some(gpu) = self.gpus.remove(&id) {
             self.handle.remove(gpu.token);
             for surface in gpu.surfaces.values() {
@@ -595,7 +573,12 @@ impl Hardware {
                 let refresh = output.current_mode().map_or(60_000, |mode| mode.refresh).max(1);
                 surface.next_frame = now + Duration::from_secs_f64(1000.0 / refresh as f64);
                 let elements = state.screen_elements(&mut gpu.renderer, surface.screen, false, now);
-                let frame = match surface.compositor.render_frame(&mut gpu.renderer, &elements, BACKGROUND, FrameFlags::empty()) {
+                let frame = match surface.compositor.render_frame(
+                    &mut gpu.renderer,
+                    &elements,
+                    BACKGROUND,
+                    FrameFlags::empty(),
+                ) {
                     Ok(frame) => frame,
                     Err(err) => {
                         tracing::warn!(?err, "DRM render failed");
@@ -628,7 +611,8 @@ impl Hardware {
             }
         }
         // Screenshots, on the GPU that clients' buffers are on.
-        let id = state.dmabuf.device.filter(|id| self.gpus.contains_key(id)).or_else(|| self.gpus.keys().next().copied());
+        let id =
+            state.dmabuf.device.filter(|id| self.gpus.contains_key(id)).or_else(|| self.gpus.keys().next().copied());
         match id.and_then(|id| self.gpus.get_mut(&id)) {
             Some(gpu) => state.take_shots(&mut gpu.renderer),
             None => state.fail_shots("no GPU to draw with"),
@@ -683,9 +667,7 @@ impl Gpu {
             .surfaces
             .iter()
             .filter(|(crtc, surface)| {
-                !connectors
-                    .iter()
-                    .any(|(info, mapped)| mapped == *crtc && info.handle() == surface.connector)
+                !connectors.iter().any(|(info, mapped)| mapped == *crtc && info.handle() == surface.connector)
             })
             .map(|(&crtc, _)| crtc)
             .collect();
@@ -725,7 +707,8 @@ impl Gpu {
                 .copied()
                 .filter(|&connector| {
                     let encoder = self.drm.get_connector(connector, false).ok().and_then(|info| info.current_encoder());
-                    encoder.and_then(|encoder| self.drm.get_encoder(encoder).ok()).and_then(|info| info.crtc()) == Some(crtc)
+                    encoder.and_then(|encoder| self.drm.get_encoder(encoder).ok()).and_then(|info| info.crtc())
+                        == Some(crtc)
                 })
                 .collect();
             match self.drm.create_surface(crtc, mode, &lit) {
@@ -761,7 +744,8 @@ impl Gpu {
             .copied()
             .ok_or("connector has no mode")?;
         let names = self.names(&connector);
-        let wanted = crate::screens::find(&state.config.screens, &names.name, &names.identity).and_then(|i| state.config.screens[i].mode);
+        let wanted = crate::screens::find(&state.config.screens, &names.name, &names.identity)
+            .and_then(|i| state.config.screens[i].mode);
         let modes: Vec<(i32, i32, i32)> = connector
             .modes()
             .iter()

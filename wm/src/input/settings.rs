@@ -15,7 +15,10 @@
 //! A pointer option left out keeps libinput's default.
 
 use serde_json::{Map, Value};
-use smithay::{input::keyboard::XkbConfig, reexports::input::{self as libinput, DeviceCapability}};
+use smithay::{
+    input::keyboard::XkbConfig,
+    reexports::input::{self as libinput, DeviceCapability},
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct InputConfig {
@@ -136,7 +139,11 @@ impl Keyboard {
         for (key, value) in object(value, "keyboard")? {
             let text = || value.as_str().map(String::from).ok_or(format!("keyboard {key} must be a string"));
             let number = || {
-                value.as_i64().filter(|&n| (1..=10_000).contains(&n)).map(|n| n as i32).ok_or(format!("keyboard {key} must be a positive number"))
+                value
+                    .as_i64()
+                    .filter(|&n| (1..=10_000).contains(&n))
+                    .map(|n| n as i32)
+                    .ok_or(format!("keyboard {key} must be a positive number"))
             };
             match key.as_str() {
                 "layout" => new.layout = text()?,
@@ -179,8 +186,12 @@ impl Pointer {
                     })
                 }
                 "accel_speed" => {
-                    new.accel_speed =
-                        Some(value.as_f64().filter(|s| (-1.0..=1.0).contains(s)).ok_or(format!("{name} accel_speed must be from -1 to 1"))?)
+                    new.accel_speed = Some(
+                        value
+                            .as_f64()
+                            .filter(|s| (-1.0..=1.0).contains(s))
+                            .ok_or(format!("{name} accel_speed must be from -1 to 1"))?,
+                    )
                 }
                 _ => return Err(format!("{name}: unknown key {key:?}")),
             }

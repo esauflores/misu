@@ -35,17 +35,15 @@ use std::{
 use smithay::{
     backend::renderer::utils::with_renderer_surface_state,
     desktop::{
-        LayerSurface, PopupGrab, PopupManager, Space, Window, WindowSurfaceType, find_popup_root_surface, layer_map_for_output,
-        space::SpaceElement,
+        LayerSurface, PopupGrab, PopupManager, Space, Window, WindowSurfaceType, find_popup_root_surface,
+        layer_map_for_output, space::SpaceElement,
     },
     input::{Seat, SeatState, keyboard::Keycode, pointer::CursorImageStatus},
     output::{Mode as OutputMode, Output, PhysicalProperties, Subpixel},
     reexports::{
         calloop::{EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction, generic::Generic},
         wayland_protocols::xdg::shell::server::xdg_toplevel,
-        wayland_server::{
-            Display, DisplayHandle, Resource, backend::ClientData, protocol::wl_surface::WlSurface,
-        },
+        wayland_server::{Display, DisplayHandle, Resource, backend::ClientData, protocol::wl_surface::WlSurface},
     },
     utils::{Logical, Physical, Point, Rectangle, SERIAL_COUNTER, Serial, Size},
     wayland::{
@@ -302,7 +300,8 @@ impl State {
         if workspaces.is_empty() {
             let shown: Vec<WorkspaceId> = self.shown().map(|(_, w, _)| w).collect();
             let unseen = self.seats.list.iter().map(|s| s.workspace).find(|w| {
-                Some(*w) != self.ai_workspace && !shown.contains(w)
+                Some(*w) != self.ai_workspace
+                    && !shown.contains(w)
                     && self.screen_of(*w).is_some_and(|s| self.connected.contains(&s))
             });
             let ws = match unseen {
@@ -336,7 +335,8 @@ impl State {
     /// Whether the monitor at output `name` with `identity` should be off:
     /// the config says so, or it is a laptop panel with the lid closed.
     pub fn screen_off(&self, name: &str, identity: &str) -> bool {
-        let configured = crate::screens::find(&self.config.screens, name, identity).is_some_and(|i| self.config.screens[i].off);
+        let configured =
+            crate::screens::find(&self.config.screens, name, identity).is_some_and(|i| self.config.screens[i].off);
         configured || (self.lid_closed && crate::screens::is_internal(name))
     }
 
@@ -390,9 +390,8 @@ impl State {
         }
         for id in self.connected.clone() {
             if self.screens[&id].viewer.is_none() {
-                let seat = (0..self.seats.list.len()).find(|&s| {
-                    !self.is_shown(s) && self.screens[&id].workspaces.contains(&self.seats[s].workspace)
-                });
+                let seat = (0..self.seats.list.len())
+                    .find(|&s| !self.is_shown(s) && self.screens[&id].workspaces.contains(&self.seats[s].workspace));
                 self.screens.get_mut(&id).unwrap().viewer = seat;
             }
         }
@@ -726,7 +725,10 @@ impl State {
         self.ws(ws).add(window.clone(), after.as_ref(), now, animate);
         self.focus(seat, Some(window.clone()), true);
         // Asked for before it showed (see `fullscreen_request`).
-        if window.toplevel().is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen))) {
+        if window
+            .toplevel()
+            .is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen)))
+        {
             self.set_fullscreen(&window, Some(true), Some(seat));
         }
     }
@@ -804,7 +806,10 @@ impl State {
     /// window that is already visible.
     pub fn focus(&mut self, seat: usize, window: Option<Window>, reveal: bool) {
         let now = Instant::now();
-        if reveal && let Some(w) = &window && let Some(ws) = self.workspace_of(w) {
+        if reveal
+            && let Some(w) = &window
+            && let Some(ws) = self.workspace_of(w)
+        {
             self.reveal(seat, ws, w, now);
         }
         // A window that closed isn't one to go back to.
@@ -871,7 +876,10 @@ impl State {
     fn update_activation(&self) {
         for window in self.windows() {
             let focused = self.focusing(window).next().is_some();
-            if window.set_activated(focused) && let Some(t) = window.toplevel() && t.is_initial_configure_sent() {
+            if window.set_activated(focused)
+                && let Some(t) = window.toplevel()
+                && t.is_initial_configure_sent()
+            {
                 t.send_pending_configure();
             }
         }
@@ -880,7 +888,9 @@ impl State {
     /// Back to the window `seat` focused before this one, on whichever
     /// workspace; again, and it's back here.
     pub fn focus_previous(&mut self, seat: usize) {
-        let Some(previous) = self.seats[seat].previous.clone().filter(|w| self.workspace_of(w).is_some()) else { return };
+        let Some(previous) = self.seats[seat].previous.clone().filter(|w| self.workspace_of(w).is_some()) else {
+            return;
+        };
         let from = self.seats[seat].focus.clone();
         self.activate(seat, &previous);
         // Going there may have passed by that workspace's own focus.
@@ -961,7 +971,11 @@ impl State {
         self.settle_viewers();
         let ws = &self.workspaces[&target];
         // The window it had there, if it is still there; else the first.
-        let focus = [self.seats[seat].focus.clone(), back].into_iter().flatten().find(|w| ws.contains(w)).or_else(|| ws.first());
+        let focus = [self.seats[seat].focus.clone(), back]
+            .into_iter()
+            .flatten()
+            .find(|w| ws.contains(w))
+            .or_else(|| ws.first());
         self.focus(seat, focus, false);
     }
 
@@ -1072,10 +1086,9 @@ impl State {
     pub fn update_space(&mut self, now: Instant) {
         for id in self.screens.keys().copied().collect::<Vec<_>>() {
             let placed: Vec<(Window, Point<i32, Logical>)> = match self.shown_on(id) {
-                Some((ws, viewer)) => self.workspaces[&ws]
-                    .positions(viewer.unwrap_or(NOBODY), now)
-                    .map(|(w, p)| (w.clone(), p))
-                    .collect(),
+                Some((ws, viewer)) => {
+                    self.workspaces[&ws].positions(viewer.unwrap_or(NOBODY), now).map(|(w, p)| (w.clone(), p)).collect()
+                }
                 None => Vec::new(),
             };
             let space = &mut self.screens.get_mut(&id).unwrap().space;
@@ -1210,7 +1223,12 @@ pub struct Seats {
 
 impl Seats {
     /// A new seat, on `workspace`.
-    pub fn add(&mut self, dh: &DisplayHandle, workspace: WorkspaceId, keyboard: &crate::input::settings::Keyboard) -> usize {
+    pub fn add(
+        &mut self,
+        dh: &DisplayHandle,
+        workspace: WorkspaceId,
+        keyboard: &crate::input::settings::Keyboard,
+    ) -> usize {
         let index = self.list.len();
         let mut seat = self.state.new_wl_seat(dh, format!("seat{index}"));
         let added = seat.add_keyboard(keyboard.xkb(), keyboard.repeat_delay, keyboard.repeat_rate);

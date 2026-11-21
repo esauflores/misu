@@ -36,7 +36,10 @@ pub fn parse(value: &Value) -> Result<Vec<ScreenConfig>, String> {
             let mut screen = ScreenConfig::default();
             for (key, value) in map {
                 match key.as_str() {
-                    "match" => screen.matches = value.as_str().filter(|s| !s.is_empty()).ok_or("screen match must be a string")?.into(),
+                    "match" => {
+                        screen.matches =
+                            value.as_str().filter(|s| !s.is_empty()).ok_or("screen match must be a string")?.into()
+                    }
                     "mode" => screen.mode = Some(mode(value.as_str().ok_or("screen mode must be a string")?)?),
                     "off" => screen.off = value.as_bool().ok_or("screen off must be true or false")?,
                     _ => return Err(format!("screen: unknown key {key:?}")),
@@ -78,7 +81,9 @@ pub fn find(list: &[ScreenConfig], name: &str, identity: &str) -> Option<usize> 
 
 /// Whether output `name` is a laptop's built-in panel.
 pub fn is_internal(name: &str) -> bool {
-    ["eDP", "LVDS", "DSI"].iter().any(|kind| name.contains(&format!("-{kind}-")) || name.starts_with(&format!("{kind}-")))
+    ["eDP", "LVDS", "DSI"]
+        .iter()
+        .any(|kind| name.contains(&format!("-{kind}-")) || name.starts_with(&format!("{kind}-")))
 }
 
 /// Which of `modes` (width, height, refresh mHz) to use for `wanted`: the
@@ -99,7 +104,8 @@ mod tests {
 
     #[test]
     fn parses_screens() {
-        let list = parse(&json!([{"match": "eDP-1", "mode": "1366x768@60.059Hz"}, {"match": "HDMI-A-1", "off": true}])).unwrap();
+        let list = parse(&json!([{"match": "eDP-1", "mode": "1366x768@60.059Hz"}, {"match": "HDMI-A-1", "off": true}]))
+            .unwrap();
         assert_eq!(list[0].mode, Some((1366, 768, Some(60_059))));
         assert!(list[1].off);
         assert_eq!(parse(&json!([{"match": "x", "mode": "1366x768"}])).unwrap()[0].mode, Some((1366, 768, None)));

@@ -23,7 +23,10 @@ use smithay::{
     output::Output,
     reexports::{
         wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1::ExtSessionLockV1,
-        wayland_server::{Resource, protocol::{wl_output::WlOutput, wl_surface::WlSurface}},
+        wayland_server::{
+            Resource,
+            protocol::{wl_output::WlOutput, wl_surface::WlSurface},
+        },
     },
     utils::{Logical, Point, SERIAL_COUNTER, Scale},
     wayland::session_lock::{LockSurface, SessionLockHandler, SessionLockManagerState, SessionLocker},
@@ -68,7 +71,11 @@ impl State {
     }
 
     /// The lock surface under `pos` on `seat`'s screen.
-    pub fn lock_surface_under(&self, seat: usize, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
+    pub fn lock_surface_under(
+        &self,
+        seat: usize,
+        pos: Point<f64, Logical>,
+    ) -> Option<(WlSurface, Point<f64, Logical>)> {
         let surface = self.seat_lock_surface(seat)?;
         smithay::desktop::utils::under_from_surface_tree(surface, pos, (0, 0), smithay::desktop::WindowSurfaceType::ALL)
             .map(|(s, p)| (s, p.to_f64()))

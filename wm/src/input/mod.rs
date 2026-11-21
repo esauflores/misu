@@ -13,10 +13,10 @@ use smithay::{
         KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
     },
     input::{
-        keyboard::{FilterResult, Keycode, KeyboardSource, Keysym, ModifiersState, keysyms},
+        keyboard::{FilterResult, KeyboardSource, Keycode, Keysym, ModifiersState, keysyms},
         pointer::{self as gesture, AxisFrame, ButtonEvent, CursorImageStatus, MotionEvent},
     },
-    utils::{Logical, Point, Size, SERIAL_COUNTER},
+    utils::{Logical, Point, SERIAL_COUNTER, Size},
     wayland::shell::wlr_layer::{KeyboardInteractivity, Layer},
 };
 
@@ -124,29 +124,51 @@ impl State {
         let serial = SERIAL_COUNTER.next_serial();
         match event {
             InputEvent::GestureSwipeBegin { event } => {
-                pointer.gesture_swipe_begin(self, &gesture::GestureSwipeBeginEvent { serial, time: Event::time(&event), fingers: event.fingers() });
+                pointer.gesture_swipe_begin(
+                    self,
+                    &gesture::GestureSwipeBeginEvent { serial, time: Event::time(&event), fingers: event.fingers() },
+                );
             }
             InputEvent::GestureSwipeUpdate { event } => {
-                pointer.gesture_swipe_update(self, &gesture::GestureSwipeUpdateEvent { time: Event::time(&event), delta: event.delta() });
+                pointer.gesture_swipe_update(
+                    self,
+                    &gesture::GestureSwipeUpdateEvent { time: Event::time(&event), delta: event.delta() },
+                );
             }
             InputEvent::GestureSwipeEnd { event } => {
-                pointer.gesture_swipe_end(self, &gesture::GestureSwipeEndEvent { serial, time: Event::time(&event), cancelled: event.cancelled() });
+                pointer.gesture_swipe_end(
+                    self,
+                    &gesture::GestureSwipeEndEvent { serial, time: Event::time(&event), cancelled: event.cancelled() },
+                );
             }
             InputEvent::GesturePinchBegin { event } => {
-                pointer.gesture_pinch_begin(self, &gesture::GesturePinchBeginEvent { serial, time: Event::time(&event), fingers: event.fingers() });
+                pointer.gesture_pinch_begin(
+                    self,
+                    &gesture::GesturePinchBeginEvent { serial, time: Event::time(&event), fingers: event.fingers() },
+                );
             }
             InputEvent::GesturePinchUpdate { event } => {
-                let (time, delta, scale, rotation) = (Event::time(&event), event.delta(), event.scale(), event.rotation());
+                let (time, delta, scale, rotation) =
+                    (Event::time(&event), event.delta(), event.scale(), event.rotation());
                 pointer.gesture_pinch_update(self, &gesture::GesturePinchUpdateEvent { time, delta, scale, rotation });
             }
             InputEvent::GesturePinchEnd { event } => {
-                pointer.gesture_pinch_end(self, &gesture::GesturePinchEndEvent { serial, time: Event::time(&event), cancelled: event.cancelled() });
+                pointer.gesture_pinch_end(
+                    self,
+                    &gesture::GesturePinchEndEvent { serial, time: Event::time(&event), cancelled: event.cancelled() },
+                );
             }
             InputEvent::GestureHoldBegin { event } => {
-                pointer.gesture_hold_begin(self, &gesture::GestureHoldBeginEvent { serial, time: Event::time(&event), fingers: event.fingers() });
+                pointer.gesture_hold_begin(
+                    self,
+                    &gesture::GestureHoldBeginEvent { serial, time: Event::time(&event), fingers: event.fingers() },
+                );
             }
             InputEvent::GestureHoldEnd { event } => {
-                pointer.gesture_hold_end(self, &gesture::GestureHoldEndEvent { serial, time: Event::time(&event), cancelled: event.cancelled() });
+                pointer.gesture_hold_end(
+                    self,
+                    &gesture::GestureHoldEndEvent { serial, time: Event::time(&event), cancelled: event.cancelled() },
+                );
             }
             _ => {}
         }
@@ -159,7 +181,9 @@ impl State {
     /// scroll (the e2e run's notches).
     pub(crate) fn pointer_axis(&mut self, seat: usize, frame: AxisFrame, time: InputTime) {
         let pointer = self.seats[seat].seat.get_pointer().unwrap();
-        if !pointer.is_grabbed() && self.surface_under(seat, pointer.current_location()) != self.seats[seat].pointer_under {
+        if !pointer.is_grabbed()
+            && self.surface_under(seat, pointer.current_location()) != self.seats[seat].pointer_under
+        {
             self.pointer_motion(seat, pointer.current_location(), time);
         }
         pointer.axis(self, frame);
@@ -167,36 +191,57 @@ impl State {
     }
 
     /// Returns a requested VT switch for the DRM backend to execute.
-    pub fn keyboard_input(&mut self, seat: usize, source: KeyboardSource, keycode: Keycode, key_state: KeyState, time: InputTime) -> Option<i32> {
+    pub fn keyboard_input(
+        &mut self,
+        seat: usize,
+        source: KeyboardSource,
+        keycode: Keycode,
+        key_state: KeyState,
+        time: InputTime,
+    ) -> Option<i32> {
         self.seat_active(seat);
         if key_state == KeyState::Pressed {
-            let to = self.seats[seat].seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| f.client()).map(|c| c.id());
+            let to = self.seats[seat]
+                .seat
+                .get_keyboard()
+                .and_then(|k| k.current_focus())
+                .and_then(|f| f.client())
+                .map(|c| c.id());
             self.seats.list[seat].pressed = Some((std::time::Instant::now(), to));
         }
         let backend = self.config.backend;
         let keyboard = self.seats[seat].seat.get_keyboard().unwrap();
-        let action = keyboard.input_from_source(source, self, keycode, key_state, SERIAL_COUNTER.next_serial(), time, |state, mods, handle| {
-            // Remember intercepted presses so releases stay intercepted even
-            // when Ctrl/Alt was released before the function key.
-            if key_state == KeyState::Released && state.seats[seat].intercepted_keys.remove(&keycode) {
-                return FilterResult::Intercept(KeyboardAction::Suppress);
-            }
-            // Shift+digits give symbols, so match on the unshifted key.
-            let sym = handle.raw_latin_sym_or_raw_current_sym().unwrap_or(handle.modified_sym());
-            if key_state == KeyState::Pressed {
-                if let Some(vt) = virtual_terminal(backend, mods, sym) {
-                    state.seats[seat].intercepted_keys.insert(keycode);
-                    return FilterResult::Intercept(KeyboardAction::ChangeVt(vt));
+        let action = keyboard.input_from_source(
+            source,
+            self,
+            keycode,
+            key_state,
+            SERIAL_COUNTER.next_serial(),
+            time,
+            |state, mods, handle| {
+                // Remember intercepted presses so releases stay intercepted even
+                // when Ctrl/Alt was released before the function key.
+                if key_state == KeyState::Released && state.seats[seat].intercepted_keys.remove(&keycode) {
+                    return FilterResult::Intercept(KeyboardAction::Suppress);
                 }
-                let allowed = !state.is_locked() || state.config.locked_bindings.contains(&crate::input::bindings::pressed(mods, sym));
-                if allowed && let Some(actions) = state.config.bindings.get(mods, sym) {
-                    let actions = actions.to_vec();
-                    state.seats[seat].intercepted_keys.insert(keycode);
-                    return FilterResult::Intercept(KeyboardAction::Run(actions));
+                // Shift+digits give symbols, so match on the unshifted key.
+                let sym = handle.raw_latin_sym_or_raw_current_sym().unwrap_or(handle.modified_sym());
+                if key_state == KeyState::Pressed {
+                    if let Some(vt) = virtual_terminal(backend, mods, sym) {
+                        state.seats[seat].intercepted_keys.insert(keycode);
+                        return FilterResult::Intercept(KeyboardAction::ChangeVt(vt));
+                    }
+                    let allowed = !state.is_locked()
+                        || state.config.locked_bindings.contains(&crate::input::bindings::pressed(mods, sym));
+                    if allowed && let Some(actions) = state.config.bindings.get(mods, sym) {
+                        let actions = actions.to_vec();
+                        state.seats[seat].intercepted_keys.insert(keycode);
+                        return FilterResult::Intercept(KeyboardAction::Run(actions));
+                    }
                 }
-            }
-            FilterResult::Forward
-        });
+                FilterResult::Forward
+            },
+        );
         match action {
             Some(KeyboardAction::Run(actions)) => {
                 for action in actions {

@@ -33,8 +33,11 @@ impl App {
     /// Process `pid`'s, if it has a command line (kernel threads don't).
     pub fn of_pid(pid: u32) -> Option<App> {
         let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
-        let command: Vec<String> =
-            cmdline.split(|&b| b == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
+        let command: Vec<String> = cmdline
+            .split(|&b| b == 0)
+            .filter(|a| !a.is_empty())
+            .map(|a| String::from_utf8_lossy(a).into_owned())
+            .collect();
         let cwd = std::fs::read_link(format!("/proc/{pid}/cwd")).unwrap_or_default();
         (!command.is_empty()).then_some(App { command, cwd })
     }
@@ -67,7 +70,8 @@ impl Entry {
     }
 
     pub fn from_json(v: &Value) -> Option<Entry> {
-        let command: Vec<String> = v["command"].as_array()?.iter().map(|a| a.as_str().map(String::from)).collect::<Option<_>>()?;
+        let command: Vec<String> =
+            v["command"].as_array()?.iter().map(|a| a.as_str().map(String::from)).collect::<Option<_>>()?;
         if command.is_empty() {
             return None;
         }
@@ -187,7 +191,12 @@ impl State {
                     }
                     seen.push(client.id());
                     let seat = data.seat.get().copied().flatten().unwrap_or(0);
-                    let place = Place { screen: s.identity.clone(), number, column, fullscreen: workspace.is_fullscreen(window) };
+                    let place = Place {
+                        screen: s.identity.clone(),
+                        number,
+                        column,
+                        fullscreen: workspace.is_fullscreen(window),
+                    };
                     entries.push(Entry { app: app.clone(), seat, place });
                 }
             }

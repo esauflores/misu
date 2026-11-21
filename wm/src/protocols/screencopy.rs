@@ -102,12 +102,24 @@ impl Dispatch2<ZwlrScreencopyManagerV1, State> for ManagerData {
             zwlr_screencopy_manager_v1::Request::CaptureOutput { frame, overlay_cursor, output } => {
                 (frame, overlay_cursor != 0, output, None)
             }
-            zwlr_screencopy_manager_v1::Request::CaptureOutputRegion { frame, overlay_cursor, output, x, y, width, height } => {
-                (frame, overlay_cursor != 0, output, Some(Rectangle::<i32, Physical>::new((x, y).into(), (width, height).into())))
-            }
+            zwlr_screencopy_manager_v1::Request::CaptureOutputRegion {
+                frame,
+                overlay_cursor,
+                output,
+                x,
+                y,
+                width,
+                height,
+            } => (
+                frame,
+                overlay_cursor != 0,
+                output,
+                Some(Rectangle::<i32, Physical>::new((x, y).into(), (width, height).into())),
+            ),
             _ => return,
         };
-        let screen = Output::from_resource(&output).and_then(|o| state.screens.values().find(|s| s.output == o).map(|s| s.id));
+        let screen =
+            Output::from_resource(&output).and_then(|o| state.screens.values().find(|s| s.output == o).map(|s| s.id));
         let whole = screen.map(|id| {
             let size = state.screen_size(id);
             Rectangle::<i32, Physical>::from_size((size.w.max(1), size.h.max(1)).into())
@@ -119,12 +131,15 @@ impl Dispatch2<ZwlrScreencopyManagerV1, State> for ManagerData {
             (None, Some(_)) => None,
         };
         let (Some(screen), Some(region)) = (screen, region.filter(|r| r.size.w > 0 && r.size.h > 0)) else {
-            let frame = data_init.init(frame, FrameData {
-                screen: ScreenId(u32::MAX),
-                region: Rectangle::default(),
-                cursor,
-                copied: AtomicBool::new(true),
-            });
+            let frame = data_init.init(
+                frame,
+                FrameData {
+                    screen: ScreenId(u32::MAX),
+                    region: Rectangle::default(),
+                    cursor,
+                    copied: AtomicBool::new(true),
+                },
+            );
             frame.failed();
             return;
         };
@@ -168,7 +183,8 @@ impl State {
         }
         let now = Instant::now();
         // Clients gone take their damage trackers with them.
-        let alive: Vec<ClientId> = self.screencopy.pending.iter().filter_map(|p| p.frame.client().map(|c| c.id())).collect();
+        let alive: Vec<ClientId> =
+            self.screencopy.pending.iter().filter_map(|p| p.frame.client().map(|c| c.id())).collect();
         if self.screencopy.damage.len() > 32 {
             self.screencopy.damage.retain(|(client, _, _), _| alive.contains(client));
         }
@@ -192,7 +208,11 @@ impl State {
             let Some(client) = p.frame.client() else { continue };
             let key = (client.id(), screen.0, [region.loc.x, region.loc.y, region.size.w, region.size.h]);
             let fresh = !self.screencopy.damage.contains_key(&key);
-            let tracker = self.screencopy.damage.entry(key).or_insert_with(|| OutputDamageTracker::new(size, 1.0, Transform::Normal));
+            let tracker = self
+                .screencopy
+                .damage
+                .entry(key)
+                .or_insert_with(|| OutputDamageTracker::new(size, 1.0, Transform::Normal));
             let changed: Vec<Rectangle<i32, Physical>> = match tracker.damage_output(1, &elements) {
                 Ok((Some(damage), _)) => damage.iter().filter_map(|r| r.intersection(region)).collect(),
                 _ => Vec::new(),

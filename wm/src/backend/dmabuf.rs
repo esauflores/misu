@@ -2,13 +2,19 @@
 //! deferred to the backend's next frame so a paused session can keep clients
 //! waiting until its renderer becomes available again.
 
+use crate::state::State;
 use smithay::{
-    backend::{allocator::{Format, dmabuf::Dmabuf}, drm::DrmNode},
-    reexports::{calloop::timer::{Timer, TimeoutAction}, wayland_server::DisplayHandle},
+    backend::{
+        allocator::{Format, dmabuf::Dmabuf},
+        drm::DrmNode,
+    },
+    reexports::{
+        calloop::timer::{TimeoutAction, Timer},
+        wayland_server::DisplayHandle,
+    },
     wayland::dmabuf::{DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
 };
 use std::time::Duration;
-use crate::state::State;
 
 pub struct DmabufSupport {
     pub state: DmabufState,
@@ -26,10 +32,20 @@ impl Default for DmabufSupport {
 }
 
 impl DmabufSupport {
-    pub fn enable(&mut self, display: &DisplayHandle, device: u64, node: Option<DrmNode>, formats: impl IntoIterator<Item = Format>) -> Result<Option<DmabufGlobal>, Box<dyn std::error::Error>> {
-        if self.global.is_some() { return Ok(self.global); }
+    pub fn enable(
+        &mut self,
+        display: &DisplayHandle,
+        device: u64,
+        node: Option<DrmNode>,
+        formats: impl IntoIterator<Item = Format>,
+    ) -> Result<Option<DmabufGlobal>, Box<dyn std::error::Error>> {
+        if self.global.is_some() {
+            return Ok(self.global);
+        }
         let formats: Vec<_> = formats.into_iter().collect();
-        if formats.is_empty() { return Ok(None); }
+        if formats.is_empty() {
+            return Ok(None);
+        }
         self.global = Some(if let Some(node) = node {
             let feedback = DmabufFeedbackBuilder::new(node.dev_id(), formats).build()?;
             self.state.create_global_with_default_feedback::<State>(display, &feedback)
@@ -53,7 +69,11 @@ impl DmabufSupport {
     pub fn process_imports(&mut self, mut import: impl FnMut(&Dmabuf) -> bool) {
         for (dmabuf, notifier) in self.pending.drain(..) {
             if import(&dmabuf) {
-                if dmabuf.node().is_none() && let Some(node) = self.node { dmabuf.set_node(node); }
+                if dmabuf.node().is_none()
+                    && let Some(node) = self.node
+                {
+                    dmabuf.set_node(node);
+                }
                 tracing::trace!("dmabuf import accepted");
                 let _ = notifier.successful::<State>();
             } else {
@@ -68,15 +88,21 @@ impl State {
     pub fn disable_dmabuf(&mut self) {
         let Some(global) = self.dmabuf.disable(&self.display_handle) else { return };
         // Retain the disabled global briefly for clients racing registry removal.
-        if let Err(err) = self.loop_handle.insert_source(Timer::from_duration(Duration::from_secs(10)), move |_, _, state| {
-            state.dmabuf.state.destroy_global::<State>(&state.display_handle, global);
-            TimeoutAction::Drop
-        }) { tracing::warn!(?err, "dmabuf global cleanup timer failed"); }
+        if let Err(err) =
+            self.loop_handle.insert_source(Timer::from_duration(Duration::from_secs(10)), move |_, _, state| {
+                state.dmabuf.state.destroy_global::<State>(&state.display_handle, global);
+                TimeoutAction::Drop
+            })
+        {
+            tracing::warn!(?err, "dmabuf global cleanup timer failed");
+        }
     }
 }
 
 impl DmabufHandler for State {
-    fn dmabuf_state(&mut self) -> &mut DmabufState { &mut self.dmabuf.state }
+    fn dmabuf_state(&mut self) -> &mut DmabufState {
+        &mut self.dmabuf.state
+    }
 
     fn dmabuf_imported(&mut self, global: &DmabufGlobal, dmabuf: Dmabuf, notifier: ImportNotifier) {
         if self.dmabuf.global.as_ref() == Some(global) {

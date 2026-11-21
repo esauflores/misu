@@ -40,7 +40,13 @@ impl WlrLayerShellHandler for State {
 
     /// On the screen it asks for, else the screen of the seat that launched
     /// it, else of the seat the host drives.
-    fn new_layer_surface(&mut self, surface: WlrLayerSurface, output: Option<WlOutput>, _layer: Layer, namespace: String) {
+    fn new_layer_surface(
+        &mut self,
+        surface: WlrLayerSurface,
+        output: Option<WlOutput>,
+        _layer: Layer,
+        namespace: String,
+    ) {
         let output = output.as_ref().and_then(Output::from_resource).or_else(|| {
             let seat = self.launcher_of(surface.wl_surface()).unwrap_or(self.seats.active);
             self.screen_for(seat).map(|id| self.screens[&id].output.clone())
@@ -100,10 +106,7 @@ impl State {
             && matches!(layer.layer(), Layer::Top | Layer::Overlay)
             && !self.seats.list.iter().any(|s| s.layer_focus.as_ref() == Some(&layer))
         {
-            let seat = self
-                .launcher_of(surface)
-                .or_else(|| self.screens[&id].viewer)
-                .unwrap_or(self.seats.active);
+            let seat = self.launcher_of(surface).or_else(|| self.screens[&id].viewer).unwrap_or(self.seats.active);
             self.focus_layer(seat, Some(layer));
         }
         true

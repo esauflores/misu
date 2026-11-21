@@ -53,7 +53,13 @@ impl Default for Cursors {
     fn default() -> Self {
         let name = std::env::var("XCURSOR_THEME").unwrap_or_else(|_| "default".into());
         let size = std::env::var("XCURSOR_SIZE").ok().and_then(|s| s.parse().ok()).unwrap_or(24);
-        Self { theme: CursorTheme::load(&name), size, images: HashMap::new(), buffers: HashMap::new(), start: Instant::now() }
+        Self {
+            theme: CursorTheme::load(&name),
+            size,
+            images: HashMap::new(),
+            buffers: HashMap::new(),
+            start: Instant::now(),
+        }
     }
 }
 
@@ -136,7 +142,13 @@ impl State {
     /// The pointers of the seats on workspace `shown`, as seat `viewer`
     /// sees it: each over what it points at in the viewer's view. Another
     /// seat's shows once it has been used.
-    pub fn pointers_of(&mut self, renderer: &mut GlesRenderer, shown: WorkspaceId, viewer: usize, now: Instant) -> Vec<ShotElement> {
+    pub fn pointers_of(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        shown: WorkspaceId,
+        viewer: usize,
+        now: Instant,
+    ) -> Vec<ShotElement> {
         let ws = &self.workspaces[&shown];
         let viewer_view = ws.view(viewer, now);
         let seats: Vec<(usize, Point<f64, Logical>, CursorImageStatus)> = self
@@ -158,14 +170,21 @@ impl State {
     /// are on it, with no view to scroll.
     pub fn screen_pointers(&mut self, renderer: &mut GlesRenderer, id: crate::state::ScreenId) -> Vec<ShotElement> {
         let seats: Vec<(usize, Point<f64, Logical>, CursorImageStatus)> = (0..self.seats.list.len())
-            .filter(|&i| self.screen_for(i) == Some(id) && (self.seats[i].pointer_used || self.shown_on(id).and_then(|(_, v)| v) == Some(i)))
+            .filter(|&i| {
+                self.screen_for(i) == Some(id)
+                    && (self.seats[i].pointer_used || self.shown_on(id).and_then(|(_, v)| v) == Some(i))
+            })
             .map(|i| (i, self.seats[i].seat.get_pointer().unwrap().current_location(), self.seats[i].cursor.clone()))
             .collect();
         self.pointer_elements(renderer, seats)
     }
 
     /// Each `(seat, at, status)`'s pointer drawn as its status says.
-    fn pointer_elements(&mut self, renderer: &mut GlesRenderer, seats: Vec<(usize, Point<f64, Logical>, CursorImageStatus)>) -> Vec<ShotElement> {
+    fn pointer_elements(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        seats: Vec<(usize, Point<f64, Logical>, CursorImageStatus)>,
+    ) -> Vec<ShotElement> {
         let mut elements = Vec::new();
         for (index, at, status) in seats {
             let at = at.to_i32_round::<i32>();
@@ -190,9 +209,15 @@ impl State {
                     let tint = (index > 0).then(|| self.config.colors.seat(index));
                     if let Some((buffer, hotspot)) = self.cursors.get(icon, tint) {
                         let loc = (at - hotspot).to_f64().to_physical(1.0);
-                        if let Ok(element) =
-                            MemoryRenderBufferRenderElement::from_buffer(renderer, loc, &buffer, None, None, None, Kind::Cursor)
-                        {
+                        if let Ok(element) = MemoryRenderBufferRenderElement::from_buffer(
+                            renderer,
+                            loc,
+                            &buffer,
+                            None,
+                            None,
+                            None,
+                            Kind::Cursor,
+                        ) {
                             elements.push(ShotElement::Cursor(element));
                         }
                     }
@@ -200,5 +225,5 @@ impl State {
             }
         }
         elements
-}
+    }
 }

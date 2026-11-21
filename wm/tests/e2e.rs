@@ -28,8 +28,7 @@ mod locker;
 const TIMEOUT: Duration = Duration::from_secs(15);
 
 fn on_path(program: &str) -> bool {
-    std::env::var_os("PATH")
-        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
+    std::env::var_os("PATH").is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
 }
 
 /// Kills its process group when dropped, so a failing test leaves nothing.
@@ -96,11 +95,21 @@ impl Wm {
 /// The window seat `s` focuses, as the tree has it.
 fn focused_window(tree: &Value, s: usize) -> Option<Value> {
     let id = focus(tree, s)?;
-    tree["workspaces"].as_array()?.iter().flat_map(|w| w["windows"].as_array().unwrap()).find(|w| w["id"] == id).cloned()
+    tree["workspaces"]
+        .as_array()?
+        .iter()
+        .flat_map(|w| w["windows"].as_array().unwrap())
+        .find(|w| w["id"] == id)
+        .cloned()
 }
 
 fn titled(tree: &Value, title: &str) -> Option<Value> {
-    tree["workspaces"].as_array()?.iter().flat_map(|ws| ws["windows"].as_array().unwrap().iter()).find(|w| w["title"] == title).cloned()
+    tree["workspaces"]
+        .as_array()?
+        .iter()
+        .flat_map(|ws| ws["windows"].as_array().unwrap().iter())
+        .find(|w| w["title"] == title)
+        .cloned()
 }
 
 /// Whether python3 has GTK 4, for the steps with GTK apps.
@@ -338,12 +347,20 @@ fn nested_in_headless_cage() {
     // of an otherwise empty workspace. Seat 0's is the screen's.
     let png = dir.join("seat1.png");
     let reply = wm.msg(&format!("seat 1 screenshot {}", png.display()));
-    assert_eq!((reply["result"]["width"].as_i64(), reply["result"]["height"].as_i64()), (Some(out_w), tree["screens"][0]["height"].as_i64()));
+    assert_eq!(
+        (reply["result"]["width"].as_i64(), reply["result"]["height"].as_i64()),
+        (Some(out_w), tree["screens"][0]["height"].as_i64())
+    );
     let (w, pixels) = read_png(&png);
     let at = |x: usize, y: usize| &pixels[(y * w + x) * 4..(y * w + x) * 4 + 4];
     let window = &windows(&tree, 2)[0];
     let (cx, cy) = center(&tree, 1, window);
-    assert_ne!(at(cx as usize, cy as usize), at(w - 4, cy as usize), "the window is drawn: {:?}", at(cx as usize, cy as usize));
+    assert_ne!(
+        at(cx as usize, cy as usize),
+        at(w - 4, cy as usize),
+        "the window is drawn: {:?}",
+        at(cx as usize, cy as usize)
+    );
     // No title bar of its own (server-side decorations): wm's border, in
     // seat 1's color, just outside it.
     let edge = at(window["x"].as_u64().unwrap() as usize - 1, cy as usize);
@@ -353,7 +370,8 @@ fn nested_in_headless_cage() {
     assert!(beside.iter().zip(background).all(|(&a, b)| a.abs_diff(b) <= 2), "the background beside it: {beside:?}");
     // Rounded: its very corner (the bottom right: seat 1's pointer is at
     // the top left) is cut away, border and all.
-    let corner_at = |key: &str, size: &str| (window[key].as_u64().unwrap() + window[size].as_u64().unwrap() - 1) as usize;
+    let corner_at =
+        |key: &str, size: &str| (window[key].as_u64().unwrap() + window[size].as_u64().unwrap() - 1) as usize;
     let corner = at(corner_at("x", "width"), corner_at("y", "height"));
     assert!(corner.iter().zip(background).all(|(&a, b)| a.abs_diff(b) <= 2), "a rounded corner: {corner:?}");
     // Until seat 1 uses its pointer, nobody else sees it: it visits seat
@@ -695,7 +713,8 @@ fn session_restore(dir: &Path, runtime: &Path, host_display: &str) {
     let tree = wait_for("the apps back", || {
         let tree = wm.tree();
         let counts = [1, 2, 3].map(|n| windows(&tree, n).len());
-        (counts == [2, 1, 1] && [1, 2, 3].iter().all(|&n| windows(&tree, n).iter().all(|w| w["configured"] == true))).then_some(tree)
+        (counts == [2, 1, 1] && [1, 2, 3].iter().all(|&n| windows(&tree, n).iter().all(|w| w["configured"] == true)))
+            .then_some(tree)
     });
     assert_eq!(windows(&tree, 3)[0]["fullscreen"], true);
     assert_eq!(number(&tree, 0), 1, "the user's seat is where it starts");
@@ -910,7 +929,8 @@ fn grim_captures(wm: &Wm, dir: &Path, tree: &Value) {
     assert_eq!((w as i64, h as i64), (screen["width"].as_i64().unwrap(), screen["height"].as_i64().unwrap()));
     // All but seat 0's pointer (grim leaves it out) and a blinking cursor.
     let (_, rgba) = read_png(&dir.join("seat0.png"));
-    let differ = rgb.as_chunks::<3>().0.iter().zip(rgba.as_chunks::<4>().0).filter(|(a, b)| !near(&a[..], &b[..3])).count();
+    let differ =
+        rgb.as_chunks::<3>().0.iter().zip(rgba.as_chunks::<4>().0).filter(|(a, b)| !near(&a[..], &b[..3])).count();
     assert!(differ < w * h / 100, "grim and wm's screenshot agree: {differ} pixels differ");
 
     // Seat 1's window, off screen, alone at its own size.
@@ -1099,7 +1119,11 @@ fn x11_apps(wm: &Wm, dir: &Path) {
         let (parent, dialog) = (titled(&tree, "e2e-x11")?, titled(&tree, "e2e-x11-dialog")?);
         (dialog["width"].as_i64()? > 0).then_some((parent, dialog))
     });
-    assert_eq!((parent["floating"].as_bool(), dialog["floating"].as_bool()), (Some(false), Some(true)), "{parent} {dialog}");
+    assert_eq!(
+        (parent["floating"].as_bool(), dialog["floating"].as_bool()),
+        (Some(false), Some(true)),
+        "{parent} {dialog}"
+    );
     assert_eq!(parent["workspace"], dialog["workspace"]);
     assert_eq!(focus(&wm.tree(), 0), dialog["id"].as_u64(), "the dialog has seat 0's focus");
     wm.msg(&format!("seat 0 screenshot {}", dir.join("x11.png").display()));
@@ -1135,10 +1159,14 @@ fn chromium_scale(wm: &Wm, dir: &Path) {
     let png = dir.join("chromium.png");
     let (window, corner) = wait_for("Chromium's magenta page out to its window's corner", || {
         let tree = wm.tree();
-        let window = focused_window(&tree, 0).filter(|w| w["app_id"].as_str().is_some_and(|a| a.contains(browser.split('-').next().unwrap())))?;
+        let window = focused_window(&tree, 0)
+            .filter(|w| w["app_id"].as_str().is_some_and(|a| a.contains(browser.split('-').next().unwrap())))?;
         wm.msg(&format!("seat 0 screenshot {}", png.display()));
         let (w, pixels) = read_png(&png);
-        let (x, y) = ((window["x"].as_u64()? + window["width"].as_u64()? - 10) as usize, (window["y"].as_u64()? + window["height"].as_u64()? - 10) as usize);
+        let (x, y) = (
+            (window["x"].as_u64()? + window["width"].as_u64()? - 10) as usize,
+            (window["y"].as_u64()? + window["height"].as_u64()? - 10) as usize,
+        );
         let corner = pixels[(y * w + x) * 4..(y * w + x) * 4 + 3].to_vec();
         (corner[0] > 200 && corner[1] < 60 && corner[2] > 200).then_some((window, corner))
     });
@@ -1168,7 +1196,8 @@ fn chromium_scale(wm: &Wm, dir: &Path) {
     let id = window["id"].clone();
     wait_for("Chromium's window to go", || {
         let tree = wm.tree();
-        (!tree["workspaces"].as_array()?.iter().flat_map(|w| w["windows"].as_array().unwrap()).any(|w| w["id"] == id)).then_some(())
+        (!tree["workspaces"].as_array()?.iter().flat_map(|w| w["windows"].as_array().unwrap()).any(|w| w["id"] == id))
+            .then_some(())
     });
 }
 
@@ -1226,12 +1255,7 @@ fn clipboards(wm: &Wm) {
     let tree = wm.tree();
     let name = |s: usize| seat(&tree, s)["name"].as_str().unwrap().to_string();
     let run = |program: &str, args: &[&str]| {
-        let out = wm.client(program)
-            .args(args)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .unwrap();
+        let out = wm.client(program).args(args).stdin(Stdio::null()).stderr(Stdio::null()).output().unwrap();
         (out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned())
     };
     let (seat0, seat1) = (name(0), name(1));
@@ -1288,7 +1312,11 @@ fn idle_per_seat(wm: &Wm, dir: &Path) {
         x = if x == 10.0 { 20.0 } else { 10.0 };
         sleep(Duration::from_millis(200));
     }
-    assert!(idle0.0.try_wait().unwrap().is_none(), "swayidle runs on wm: {}", fs::read_to_string(file("swayidle0.log")).unwrap());
+    assert!(
+        idle0.0.try_wait().unwrap().is_none(),
+        "swayidle runs on wm: {}",
+        fs::read_to_string(file("swayidle0.log")).unwrap()
+    );
     assert!(file("idle0").exists(), "seat 0 went idle");
     assert!(!file("idle1").exists(), "seat 1 stayed active");
     wm.msg("seat 0 pointer 30 30");
@@ -1415,8 +1443,16 @@ open(sys.argv[1], "w").write(str(len(Gdk.Display.get_default().list_seats())))
     for (s, expected) in [(0, "1"), (1, "2")] {
         let out = dir.join(format!("seats-{s}"));
         let _ = fs::remove_file(&out);
-        spawn_tracked(wm, s, dir, &format!("seats-{s}"), &format!("env GDK_BACKEND=wayland python3 {} {}", script.display(), out.display()));
-        let seen = wait_for(&format!("the seats seat {s}'s app sees"), || fs::read_to_string(&out).ok().filter(|n| !n.is_empty()));
+        spawn_tracked(
+            wm,
+            s,
+            dir,
+            &format!("seats-{s}"),
+            &format!("env GDK_BACKEND=wayland python3 {} {}", script.display(), out.display()),
+        );
+        let seen = wait_for(&format!("the seats seat {s}'s app sees"), || {
+            fs::read_to_string(&out).ok().filter(|n| !n.is_empty())
+        });
         assert_eq!(seen, expected, "seats seen by an app seat {s} launched");
     }
 }

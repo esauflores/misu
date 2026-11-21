@@ -230,7 +230,13 @@ impl State {
         }
     }
 
-    fn target_elements(&mut self, renderer: &mut GlesRenderer, target: &Target, pointers: bool, now: Instant) -> Vec<ShotElement> {
+    fn target_elements(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        target: &Target,
+        pointers: bool,
+        now: Instant,
+    ) -> Vec<ShotElement> {
         match target {
             Target::Screen(id) => {
                 let elements = self.screen_elements(renderer, *id, true, now);

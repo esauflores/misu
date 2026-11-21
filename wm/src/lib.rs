@@ -112,7 +112,8 @@ pub enum Command {
     Msg(Vec<String>),
 }
 
-pub const USAGE: &str = "usage: wm [--backend winit|drm] [--config FILE] [--mod alt|super] [--seats N] [-c|--command CMD]
+pub const USAGE: &str =
+    "usage: wm [--backend winit|drm] [--config FILE] [--mod alt|super] [--seats N] [-c|--command CMD]
           [--session FILE [--restore]]
        wm msg [seat N] COMMAND…   (see `wm msg help`)
 The config file (JSON, default ~/.config/wm/config.json):
@@ -169,7 +170,23 @@ impl Config {
             }
             None => Map::new(),
         };
-        if let Some(key) = file.keys().find(|k| !["modifier", "seats", "ai_workspace", "startup", "devices", "bindings", "colors", "xwayland", "input", "screens", "locked_bindings", "uncaptured_layers"].contains(&k.as_str())) {
+        if let Some(key) = file.keys().find(|k| {
+            ![
+                "modifier",
+                "seats",
+                "ai_workspace",
+                "startup",
+                "devices",
+                "bindings",
+                "colors",
+                "xwayland",
+                "input",
+                "screens",
+                "locked_bindings",
+                "uncaptured_layers",
+            ]
+            .contains(&k.as_str())
+        }) {
             return Err(format!("unknown config key {key:?}"));
         }
 
@@ -216,7 +233,9 @@ impl Config {
             None => {}
             Some(Value::Object(map)) => {
                 for (name, seat) in map {
-                    let seat = seat.as_u64().and_then(|seat| usize::try_from(seat).ok())
+                    let seat = seat
+                        .as_u64()
+                        .and_then(|seat| usize::try_from(seat).ok())
                         .filter(|&seat| seat < seats)
                         .ok_or_else(|| format!("device {name:?} needs a seat index below {seats}"))?;
                     if name.trim().is_empty() {
@@ -279,7 +298,24 @@ impl Config {
             Some(value) => screens::parse(value)?,
         };
 
-        Ok(Config { backend, modifier, seats, ai_workspace, command: flags.command.clone(), startup, devices, bindings, colors, xwayland, input, locked_bindings, screens, uncaptured_layers, path, flags })
+        Ok(Config {
+            backend,
+            modifier,
+            seats,
+            ai_workspace,
+            command: flags.command.clone(),
+            startup,
+            devices,
+            bindings,
+            colors,
+            xwayland,
+            input,
+            locked_bindings,
+            screens,
+            uncaptured_layers,
+            path,
+            flags,
+        })
     }
 
     pub fn from_args(args: impl IntoIterator<Item = String>) -> Result<Command, String> {
@@ -291,11 +327,13 @@ impl Config {
         while let Some(arg) = args.next() {
             let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value\n{USAGE}"));
             match arg.as_str() {
-                "--backend" => flags.backend = Some(match value()?.as_str() {
-                    "winit" => Backend::Winit,
-                    "drm" => Backend::Drm,
-                    other => return Err(format!("unknown backend {other}\n{USAGE}")),
-                }),
+                "--backend" => {
+                    flags.backend = Some(match value()?.as_str() {
+                        "winit" => Backend::Winit,
+                        "drm" => Backend::Drm,
+                        other => return Err(format!("unknown backend {other}\n{USAGE}")),
+                    })
+                }
                 "--config" => flags.config = Some(PathBuf::from(value()?)).filter(|p| !p.as_os_str().is_empty()),
                 "--mod" => flags.modifier = Some(modifier(&value()?).map_err(|err| format!("{err}\n{USAGE}"))?),
                 "--seats" => match value()?.parse() {

@@ -89,10 +89,11 @@ impl State {
             }
             tracing::warn!("xwayland-satellite exited ({status}); starting it again");
             let display = display.clone();
-            let _ = state.loop_handle.insert_source(Timer::from_duration(Duration::from_secs(1)), move |_, _, state| {
-                state.run_satellite(display.clone());
-                TimeoutAction::Drop
-            });
+            let _ =
+                state.loop_handle.insert_source(Timer::from_duration(Duration::from_secs(1)), move |_, _, state| {
+                    state.run_satellite(display.clone());
+                    TimeoutAction::Drop
+                });
         });
         if let Err(err) = inserted {
             tracing::warn!("couldn't watch xwayland-satellite: {err}");
