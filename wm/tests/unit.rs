@@ -1371,6 +1371,24 @@ mod session {
     }
 
     #[test]
+    fn a_joined_command_line_is_split() {
+        let owned = |c: &[&str]| c.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // Brave's rewritten /proc cmdline, and the session file it left.
+        let joined = owned(&["/opt/brave-origin-bin/brave --force-device-scale-factor=0.9"]);
+        let split = owned(&["/opt/brave-origin-bin/brave", "--force-device-scale-factor=0.9"]);
+        assert_eq!(wm::session::unjoin(joined.clone()), split);
+        let text = json!([{"command": joined, "cwd": "/", "seat": 0, "screen": "s", "number": 1, "column": 0}]);
+        assert_eq!(parse(&text.to_string())[0].app.command, split);
+        // Real argument lists, and a lone path with a space that exists, stay.
+        assert_eq!(wm::session::unjoin(owned(&["brave", "--user-data-dir=/x y"])), owned(&["brave", "--user-data-dir=/x y"]));
+        let dir = std::env::temp_dir().join("wm unjoin test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let lone = vec![dir.to_string_lossy().into_owned()];
+        assert_eq!(wm::session::unjoin(lone.clone()), lone);
+        std::fs::remove_dir(&dir).unwrap();
+    }
+
+    #[test]
     fn a_process_command_line() {
         let app = App::of_pid(std::process::id()).unwrap();
         assert!(app.command[0].contains("unit"), "{:?}", app.command);

@@ -39,7 +39,21 @@ impl App {
             .map(|a| String::from_utf8_lossy(a).into_owned())
             .collect();
         let cwd = std::fs::read_link(format!("/proc/{pid}/cwd")).unwrap_or_default();
+        let command = unjoin(command);
         (!command.is_empty()).then_some(App { command, cwd })
+    }
+}
+
+/// Chromium-based apps (Brave) rewrite their `/proc` command line as one
+/// string, arguments joined by spaces, so a lone word with spaces that names
+/// no file is split back into them. An argument with its own spaces is lost
+/// that way, but the app starts again.
+pub fn unjoin(command: Vec<String>) -> Vec<String> {
+    match command.as_slice() {
+        [joined] if joined.contains(' ') && !std::path::Path::new(joined).exists() => {
+            joined.split_whitespace().map(String::from).collect()
+        }
+        _ => command,
     }
 }
 
@@ -72,6 +86,8 @@ impl Entry {
     pub fn from_json(v: &Value) -> Option<Entry> {
         let command: Vec<String> =
             v["command"].as_array()?.iter().map(|a| a.as_str().map(String::from)).collect::<Option<_>>()?;
+        // Files written before `unjoin` hold Brave's joined line.
+        let command = unjoin(command);
         if command.is_empty() {
             return None;
         }

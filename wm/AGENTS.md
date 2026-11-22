@@ -139,7 +139,7 @@ mise install                                   # Rust, pinned in mise.toml
 
 ## Status
 
-Tests: 66 unit plus the e2e run; clippy clean.
+Tests: 68 unit plus the e2e run; clippy clean.
 
 wm replaced scroll in six steps, each tested in Misu's KVM VM
 (`/opt/misu/test/vm.sh`, see Misu's `AGENTS.md`) before the next: the
