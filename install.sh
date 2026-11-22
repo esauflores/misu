@@ -29,8 +29,11 @@ if (( ! ${#selected[@]} )); then selected=("${MODULES[@]}"); fi
 
 if (( ! DRY_RUN && EUID != 0 )); then echo "Run via sudo: sudo $0 $*" >&2; exit 1; fi
 
-target_user=${SUDO_USER:-$USER}
-if [[ $target_user == root ]]; then echo "Run via sudo from your user account, not as root." >&2; exit 1; fi
+# sudo sets SUDO_USER; pkexec (how agents get root on the host) sets PKEXEC_UID.
+if [[ -n ${SUDO_USER:-} ]]; then target_user=$SUDO_USER
+elif [[ -n ${PKEXEC_UID:-} ]]; then target_user=$(id -nu "$PKEXEC_UID")
+else target_user=$USER; fi
+if [[ $target_user == root ]]; then echo "Run via sudo or pkexec from your user account, not as root." >&2; exit 1; fi
 
 # Every user's links point into the checkout, so it lives at one stable path
 # (a symlink to it is fine; pwd -P resolves it).
@@ -46,7 +49,12 @@ user_uid=$(id -u "$target_user")
 run() { printf '+ '; printf '%q ' "$@"; printf '\n'; (( DRY_RUN )) || "$@"; }
 as_user() { if (( DRY_RUN )); then printf '+ sudo -u %q ' "$target_user"; printf '%q ' "$@"; printf '\n'; else sudo -u "$target_user" "$@"; fi; }
 user_bus() { as_user env XDG_RUNTIME_DIR="/run/user/$user_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$user_uid/bus" "$@"; }
-link() { as_user install -d "$(dirname "$2")"; as_user ln -sfn "$1" "$2"; }
+# A real directory where the link goes is the user's: ln would nest the link
+# inside it, so stop and say so instead (-T makes ln refuse too).
+link() {
+  if [[ -d $2 && ! -L $2 ]]; then echo "$2 is a directory, not Misu's link; move it away and re-run." >&2; return 1; fi
+  as_user install -d "$(dirname "$2")"; as_user ln -sfnT "$1" "$2"
+}
 
 # Remove a link only if it points into this checkout, so user files are left alone.
 unlink_ours() { if [[ -L $1 && $(readlink "$1") == "$ROOT"/* ]]; then as_user rm "$1"; fi; }
@@ -92,27 +100,41 @@ fi
 # yay runs as the user and calls sudo for pacman itself, which would ask for the
 # password again on every call. For this run only, the user may run pacman
 # through sudo without one; the rule goes when the script exits, however it does.
+# Any pacman means root (pacman -U of a crafted package), so remote code the
+# modules run as the user goes through without_sudo.
 sudoers=/etc/sudoers.d/zz-misu-install
-if (( DRY_RUN )); then echo "+ allow $target_user password-less sudo pacman until the install ends ($sudoers)"
-else
-  trap 'rm -f "$sudoers"' EXIT
-  trap 'exit 130' INT TERM
-  rule=$(mktemp)
+allow_pacman() {
+  if (( DRY_RUN )); then echo "+ allow $target_user password-less sudo pacman ($sudoers)"; return; fi
   printf '%s ALL=(root) NOPASSWD: /usr/bin/pacman\n' "$target_user" >"$rule"
   visudo -cqf "$rule"
   install -m440 "$rule" "$sudoers"
-  rm -f "$rule"
+}
+# Run a command with the rule gone and the user's cached sudo ticket (from
+# typing `sudo ./install.sh` in this terminal) dropped, then put the rule back.
+without_sudo() {
+  local status=0
+  run rm -f "$sudoers"; as_user sudo -K
+  "$@" || status=$?
+  allow_pacman
+  return "$status"
+}
+if (( ! DRY_RUN )); then
+  rule=$(mktemp)
+  trap 'rm -f "$sudoers" "$rule"' EXIT
+  trap 'exit 130' INT TERM
 fi
+allow_pacman
 
 # yay installs every module's packages, so bootstrap it and sync once up front.
 if ! command -v yay >/dev/null; then
   if (( DRY_RUN )); then echo '+ bootstrap yay from the AUR';
   else
     run pacman -S --needed --noconfirm base-devel git
-    run rm -rf "$home/yay"
-    as_user git clone https://aur.archlinux.org/yay.git "$home/yay"
-    as_user bash -lc "cd '$home/yay' && makepkg -si --noconfirm"
-    run rm -rf "$home/yay"
+    # A fresh directory of the user's, so nothing of theirs is in the way or removed.
+    build=$(as_user mktemp -d)
+    as_user git clone https://aur.archlinux.org/yay.git "$build/yay"
+    as_user bash -lc "cd '$build/yay' && makepkg -si --noconfirm"
+    run rm -rf "$build"
   fi
 fi
 

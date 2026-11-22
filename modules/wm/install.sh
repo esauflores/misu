@@ -18,7 +18,8 @@ echo "+ install $M/wm/misu.desktop -> /usr/share/wayland-sessions/misu.desktop (
 (( DRY_RUN )) || sed "s|@SESSION@|$M/wm/bin/misu-session|g" "$M/wm/misu.desktop" | install -Dm644 /dev/stdin /usr/share/wayland-sessions/misu.desktop
 
 # Build as the user; put build artifacts outside the shared checkout (9p).
-as_user env CARGO_TARGET_DIR="$home/.cache/misu-wm-build" cargo build --release --locked --manifest-path "$ROOT/wm/Cargo.toml"
+# Crates' build scripts are code from the network, so without_sudo.
+without_sudo as_user env CARGO_TARGET_DIR="$home/.cache/misu-wm-build" cargo build --release --locked --manifest-path "$ROOT/wm/Cargo.toml"
 run install -Dm755 "$home/.cache/misu-wm-build/release/wm" /usr/local/bin/wm
 
 # Retire the old compositor configuration and virtual-input setup.
