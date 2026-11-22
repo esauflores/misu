@@ -39,8 +39,12 @@ if [[ ${1:-} == --iso ]]; then
   # Downloads to .part and resumes it; a stalled transfer (under 1 KB/s for a
   # minute) retries instead of hanging. RICE_VM_MIRROR picks a closer mirror.
   mirror=${RICE_VM_MIRROR:-https://geo.mirror.pkgbuild.com}/iso/latest
+  # A failure that comes back at once (no network, 404) waits a little; ten
+  # in a row give up.
+  tries=0
   until [[ -f $iso ]]; do
-    curl -fL -C - --speed-limit 1024 --speed-time 60 -o "$iso.part" "$mirror/archlinux-x86_64.iso" || continue
+    if (( ++tries > 10 )); then echo "ISO download failed $((tries - 1)) times; giving up" >&2; exit 1; fi
+    curl -fL -C - --speed-limit 1024 --speed-time 60 -o "$iso.part" "$mirror/archlinux-x86_64.iso" || { sleep 5; continue; }
     sum=$(curl -fsS "$mirror/sha256sums.txt" | awk '$2 == "archlinux-x86_64.iso" { print $1 }')
     if [[ $(sha256sum "$iso.part" | cut -d' ' -f1) == "$sum" ]]; then mv "$iso.part" "$iso"
     else echo 'ISO checksum mismatch; downloading again' >&2; rm -f "$iso.part"; fi
