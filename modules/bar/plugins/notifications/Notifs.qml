@@ -70,10 +70,11 @@ Singleton {
         }
     }
 
-    function timeLabel(n) {
+    // `now` is the caller's clock, so a binding re-reads the label as it ticks.
+    function timeLabel(n, now) {
         const t = n ? root.arrivals[n.id] : 0;
         if (!t) return "";
-        const s = Math.floor((Date.now() - t) / 1000);
+        const s = Math.floor(((now ?? Date.now()) - t) / 1000);
         if (s < 60) return "now";
         if (s < 3600) return Math.floor(s / 60) + "m";
         if (s < 86400) return Math.floor(s / 3600) + "h";

@@ -268,8 +268,20 @@ PopoutBody {
         visible: root.timed
 
         property real phase: 0
-        property real drawFrac: root.scrubbing ? root.scrubFrac : root.frac
-        Behavior on drawFrac { enabled: !root.scrubbing; NumberAnimation { duration: 480; easing.type: Easing.Linear } }
+        readonly property real targetFrac: root.scrubbing ? root.scrubFrac : root.frac
+        // drawFrac is stepped by the wave's tick below, not a Behavior: an
+        // animation would repaint the Canvas every vsync while playing.
+        property real drawFrac: targetFrac
+        property real glideFrom: 0
+        property real glideAt: 0
+        onTargetFracChanged: {
+            if (root.scrubbing || !waveTick.running) {
+                drawFrac = targetFrac;
+                return;
+            }
+            glideFrom = drawFrac;
+            glideAt = Date.now();
+        }
         onDrawFracChanged: requestPaint()
 
         MouseArea {
@@ -325,12 +337,17 @@ PopoutBody {
     }
 
     // ~30 fps is plenty for a 3px wiggle; FrameAnimation repainted every vsync.
+    // It also glides drawFrac to each 500 ms poll over 480 ms.
     Timer {
+        id: waveTick
         interval: 33
         repeat: true
         running: root.open && root.playing
         onTriggered: {
-            seek.phase = Date.now() / 400;
+            const now = Date.now();
+            if (seek.drawFrac !== seek.targetFrac)
+                seek.drawFrac = seek.glideFrom + (seek.targetFrac - seek.glideFrom) * Math.min(1, (now - seek.glideAt) / 480);
+            seek.phase = now / 400;
             seek.requestPaint();
         }
     }

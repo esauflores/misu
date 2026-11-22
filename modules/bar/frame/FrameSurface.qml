@@ -1,4 +1,7 @@
 pragma ComponentBehavior: Bound
+// `transitions:` below replaces Popout's instead of appending after them
+// (the first match wins); default-property children still append.
+pragma ListPropertyAssignBehavior: ReplaceIfNotDefault
 
 import QtQuick
 import QtQuick.Controls

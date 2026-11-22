@@ -46,10 +46,15 @@ PopoutBody {
     }
     readonly property real listMax: 380 * root.s
 
+    // the clock for the "now"/"5m" labels: set on open, ticking only while open.
+    property real now: Date.now()
+    Timer { interval: 30000; repeat: true; running: root.open; onTriggered: root.now = Date.now() }
+
     onOpenChanged: {
-        if (root.open)
+        if (root.open) {
+            root.now = Date.now();
             Notifs.markSeen();
-        else
+        } else
             root.expanded = ({});
     }
     // a notification arriving while the card is up counts as seen.
@@ -248,7 +253,7 @@ PopoutBody {
                         spacing: 4 * root.s
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: Notifs.timeLabel(g.entries[0])
+                            text: Notifs.timeLabel(g.entries[0], root.now)
                             color: Theme.cardInkDim
                             font.family: Theme.fontPrimary
                             font.pixelSize: Theme.h6 * root.s
@@ -332,7 +337,7 @@ PopoutBody {
                         anchors.verticalCenter: summary.verticalCenter
                         visible: e.index > 0
                         width: visible ? implicitWidth : 0
-                        text: Notifs.timeLabel(e.n)
+                        text: Notifs.timeLabel(e.n, root.now)
                         color: Theme.cardInkDim
                         font.family: Theme.fontPrimary
                         font.pixelSize: Theme.h6 * root.s
