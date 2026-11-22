@@ -5,8 +5,8 @@
 
 : "${home:?}"  # set by install.sh
 
-# Archify's skill copies (Claude Code and Codex), while mise's npx is still there.
-as_user env HOME="$home" bash -c 'cd && mise exec -- npx -y skills@latest remove archify --global --yes' || true
+# The skills' copies (Archify, fast-anything and the workflow skills) (Claude Code and Codex), while mise's npx is still there.
+as_user env HOME="$home" bash -c 'cd && mise exec -- npx -y skills@latest remove archify fast-anything systematic-debugging verification-before-completion grill-me grilling handoff writing-for-agents --global --yes' || true
 unlink_ours "$home/.config/herdr/config.toml"
 unlink_ours "$home/.config/mimeapps.list"
 unlink_ours "$home/.config/mpv/mpv.conf"

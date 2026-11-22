@@ -10,6 +10,10 @@ bitwarden = "latest"
 # AI CLIs: Claude Code and Codex as their native binaries
 claude = "latest"
 codex = "latest"
+# fast-anything: profiles an app and has an agent port its hot functions to
+# Rust, checked against recorded calls (builds with the wm module's cargo)
+# Off until 0.5.0 clears minimum_release_age (24h) on 2026-11-23 05:17:
+# "npm:@el4cteo/fast-anything" = "latest"
 # Shell history search (Ctrl+R)
 atuin = "latest"
 # GitHub CLI

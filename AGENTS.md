@@ -97,7 +97,7 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   only browser), Zed (replaced VS Code; on Wayland, 0.9 font sizes, defaults merged into
   its settings, matugen theme `Misu`), Loupe and mpv (image, video and audio
   defaults; mpv keeps the last frame), Iotas, QGIS, Tailscale,
-  Docker with Compose (socket-activated, user in the `docker` group, published ports kept behind ufw by `ufw-docker`), `test/vm.sh`'s QEMU, AI CLIs (Codex unrestricted, like Claude Code) and the Archify skill (diagrams and explainers) for Claude Code and Codex
+  Docker with Compose (socket-activated, user in the `docker` group, published ports kept behind ufw by `ufw-docker`), `test/vm.sh`'s QEMU, AI CLIs (Codex unrestricted, like Claude Code), the Archify skill (diagrams and explainers), fast-anything (its CLI and skill: hot functions ported to Rust, checked on recorded calls), and workflow skills (systematic-debugging, verification-before-completion, grill-me, handoff, writing-for-agents) for Claude Code and Codex
 
 When you add a package or an installed file, put it in its module's
 `packages.txt` or `install.sh`, undo it in `uninstall.sh`, and check both with
