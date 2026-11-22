@@ -380,6 +380,22 @@ mod layout {
         assert_eq!(dialog_size(area, size(0, 0), size(400, 0)), size(400, 576));
         // Fixed size (min == max) keeps its own.
         assert_eq!(dialog_size(area, size(300, 150), size(300, 150)), size(300, 150));
+        // But never past the area less its gaps (Steam's offers window).
+        assert_eq!(dialog_size(area, size(706, 830), size(706, 830)), size(706, 768 - 2 * GAP));
+        assert_eq!(dialog_size(area, size(2000, 0), size(0, 0)), size(1316 - 2 * GAP, 576));
+    }
+
+    #[test]
+    fn a_float_taller_than_the_area_shows_its_top() {
+        let now = Instant::now();
+        let (mut ws, _) = workspace(1, now);
+        // An app that kept a size taller than the screen: its top in the
+        // area, not centered off both edges.
+        let tall = fake(9);
+        tall.configure((300, OUT.1 + 60).into(), false);
+        ws.add_float(tall, None);
+        let (_, rect) = ws.targets().find(|(w, _)| w.id == 9).unwrap();
+        assert_eq!(rect.loc.y, GAP);
     }
 
     #[test]

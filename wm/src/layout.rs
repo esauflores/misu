@@ -40,10 +40,14 @@ pub fn fixed_size(min: Size<i32, Logical>, max: Size<i32, Logical>) -> bool {
 }
 
 /// A dialog's size: 3/4 of the screen's area each way, within the size range
-/// it allows (`min`, `max`; 0 for no limit), so a fixed-size one keeps its own.
+/// it allows (`min`, `max`; 0 for no limit), so a fixed-size one keeps its own;
+/// never past the area less its gaps, whatever its minimum (Steam's offers
+/// window asks for 830 px of height on a 768 px screen).
 pub fn dialog_size(area: Size<i32, Logical>, min: Size<i32, Logical>, max: Size<i32, Logical>) -> Size<i32, Logical> {
-    let fit = |want: i32, min: i32, max: i32| if max > 0 { want.min(max) } else { want }.max(min);
-    (fit(area.w * 3 / 4, min.w, max.w), fit(area.h * 3 / 4, min.h, max.h)).into()
+    let fit = |want: i32, min: i32, max: i32, room: i32| {
+        if max > 0 { want.min(max) } else { want }.max(min).min((room - 2 * GAP).max(1))
+    };
+    (fit(area.w * 3 / 4, min.w, max.w, area.w), fit(area.h * 3 / 4, min.h, max.h, area.h)).into()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -390,7 +394,11 @@ impl<W: Tile> Workspace<W> {
             let under = float.parent.as_ref().and_then(|p| placed.iter().find(|(w, _)| *w == p)).map(|(_, r)| *r);
             let under = under.unwrap_or(self.area);
             let size = float.window.size();
-            let loc = under.loc + Point::from(((under.size.w - size.w) / 2, (under.size.h - size.h) / 2));
+            let mut loc = under.loc + Point::from(((under.size.w - size.w) / 2, (under.size.h - size.h) / 2));
+            // Inside the area top to bottom (along, the view scrolls to it);
+            // one taller than it, if the app kept that size, shows its top.
+            let (top, bottom) = (self.area.loc.y + GAP, self.area.loc.y + self.area.size.h - GAP);
+            loc.y = loc.y.min(bottom - size.h).max(top);
             placed.push((&float.window, Rectangle::new(loc, size)));
         }
         placed

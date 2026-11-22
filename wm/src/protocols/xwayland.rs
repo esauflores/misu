@@ -9,8 +9,11 @@
 //! wm restarts). Off with `"xwayland": false` in the config file, or when
 //! `xwayland-satellite` isn't on PATH.
 //!
-//! X11 has one seat: satellite's windows open on the seat that started it
-//! (the one the host drives), and only one seat's input reaches X11 apps.
+//! X11 has one seat, seat 0 (the host's): satellite is recorded as seat 0's
+//! client, so it sees only seat 0's wl_seat, its windows open there, and
+//! only seat 0's input reaches X11 apps. Satellite takes the clipboard from
+//! the last wl_seat it is given; seeing them all, it took seat 1's, and
+//! what seat 0 copied never pasted into an X11 app.
 
 use std::{
     path::Path,
@@ -72,6 +75,8 @@ impl State {
                 return;
             }
         };
+        // Before it connects (the loop hasn't run since): seat 0's client.
+        self.note_spawn(child.id(), 0);
         let started = Instant::now();
         // Waited on in a thread (which also reaps it); its exit comes back
         // to the loop.

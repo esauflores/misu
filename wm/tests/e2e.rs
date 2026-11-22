@@ -1126,6 +1126,35 @@ fn x11_apps(wm: &Wm, dir: &Path) {
     );
     assert_eq!(parent["workspace"], dialog["workspace"]);
     assert_eq!(focus(&wm.tree(), 0), dialog["id"].as_u64(), "the dialog has seat 0's focus");
+    // What seat 0 copies pastes into X11 apps: satellite takes the clipboard
+    // from the last wl_seat it sees, which was seat 1's.
+    if on_path("wl-copy") {
+        let copied = wm.client("wl-copy").args(["--seat", "seat0", "e2e-clip"]).status().unwrap();
+        assert!(copied.success());
+        let read = r#"import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gtk, Gdk, GLib
+Gtk.init()
+loop = GLib.MainLoop()
+def done(clipboard, result):
+    try: print(clipboard.read_text_finish(result) or "")
+    except GLib.Error: print("")
+    loop.quit()
+Gdk.Display.get_default().get_clipboard().read_text_async(None, done)
+loop.run()
+"#;
+        wait_for("seat 0's clipboard in an X11 app", || {
+            let out = Command::new("python3")
+                .args(["-c", read])
+                .env("GDK_BACKEND", "x11")
+                .env("DISPLAY", display)
+                .output()
+                .ok()?;
+            (String::from_utf8_lossy(&out.stdout).trim() == "e2e-clip").then_some(())
+        });
+    } else {
+        eprintln!("X11 clipboard: skipped, needs wl-copy");
+    }
     wm.msg(&format!("seat 0 screenshot {}", dir.join("x11.png").display()));
     kill(&pid);
     wait_for("the X11 windows to go", || {
