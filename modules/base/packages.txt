@@ -6,6 +6,9 @@ yay
 # Network, Bluetooth, power, audio
 networkmanager
 iwd
+# Wi-Fi's regulatory database (regulatory.db): without it cfg80211 falls back to
+# the world domain's narrow channels and low power
+wireless-regdb
 bluez
 bluez-utils
 upower

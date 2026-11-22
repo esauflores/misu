@@ -24,18 +24,22 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
 ```
 
 - `base`: build tools, yay, jq, network, Bluetooth, power, PipeWire, Quickshell,
-  fonts, XDG user folders (`xdg-user-dirs`), zram swap, a ufw firewall
-  (incoming denied but from `tailscale0`), fwupd, paccache's and reflector's
-  timers, man pages, archive, transfer, drive and hardware tools.
+  fonts, XDG user folders (`xdg-user-dirs`), Wi-Fi's regulatory database, zram
+  swap, a ufw firewall (incoming denied but from `tailscale0`), fwupd,
+  paccache's and reflector's timers, man pages, archive, transfer, drive and
+  hardware tools.
   Its uninstall keeps everything.
 - `intel`: Intel graphics drivers (mesa, Vulkan, VA-API), microcode and firmware,
   Intel's only (archinstall's every-vendor `linux-firmware` is removed)
-- `boot`: Limine as the boot loader (the old one stays on the ESP as a
-  fallback). Boots straight in; a key press in the first second shows the menu.
-  Entries per kernel and btrfs snapshot come from `limine-mkinitcpio-hook` and
-  `limine-snapper-sync`; Misu owns only the globals at the top of `limine.conf`.
-  Snapper's `root` config is written directly (snap-pac snapshots only, newest
-  10 kept) around archinstall's `@.snapshots`.
+- `boot`: Limine as the boot loader. Boots straight in; a key press in the
+  first second shows the menu. Entries per kernel (each with a fallback
+  initramfs) and btrfs snapshot come from `limine-mkinitcpio-hook` and
+  `limine-snapper-sync`; they are the fallbacks, since the old loader's kernels
+  on the ESP are no longer updated. Misu owns only the globals at the top of
+  `limine.conf`. Snapper's `root` config is written directly (snap-pac
+  snapshots only, newest 30 kept plus 10 important: `boot/snap-pac.ini` marks
+  kernel, firmware, microcode, mesa, systemd and Limine updates) around
+  archinstall's `@.snapshots`.
 - `greeter`: a Quickshell login screen (username and password) under Cage on
   greetd. Uses `bar`'s Space Grotesk font and `theme`'s wallpaper; it starts
   `modules/wm/bin/misu-session` straight from the checkout.

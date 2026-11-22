@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # boot: Limine as the boot loader, booting straight in (menu on a key press),
 # with entries for every kernel and btrfs snapshot, and Snapper taking those
-# snapshots around every package transaction. The previous boot loader stays on
-# the ESP as a fallback.
+# snapshots around every package transaction. The way back from a bad update is
+# Limine's own entries (each kernel's fallback initramfs, the snapshots): once
+# limine-mkinitcpio-hook takes over, nothing writes the previous loader's
+# kernels to the ESP any more, and the next kernel update deletes them.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" "${d##*/}" "$@"; }
 
 # The generated entries need a kernel command line, so write it before the
@@ -47,12 +49,21 @@ else
 fi
 run limine-update
 
+# snap-pac marks a transaction important by the packages in it, and its stock
+# config names none. Keep the packaged file for uninstall.
+if [[ -f /etc/snap-pac.ini && ! -f /etc/snap-pac.ini.pre-misu ]] && ! cmp -s "$M/boot/snap-pac.ini" /etc/snap-pac.ini; then
+  run cp /etc/snap-pac.ini /etc/snap-pac.ini.pre-misu
+fi
+run install -Dm644 "$M/boot/snap-pac.ini" /etc/snap-pac.ini
+
 # Snapper's root config, written directly: archinstall already mounts the
 # @.snapshots subvolume at /.snapshots, which `snapper create-config` refuses.
 # Snapshots come from snap-pac only (no hourly timeline). Each pacman run makes
-# a pre/post pair; the newest 10 snapshots are kept (5 pairs), plus 5 important
-# ones (snap-pac marks kernel updates important). The limits are
-# re-applied on every run, so changing them here reaches existing installs.
+# a pre/post pair, and one Misu install is a dozen runs, so the newest 30 are
+# kept (15 pairs), plus 10 important ones (snap-pac.ini's packages) under their
+# own limit. Without qgroups SPACE_LIMIT doesn't apply; FREE_LIMIT still drops
+# the oldest when the filesystem is under 20% free. The limits are re-applied on
+# every run, so changing them here reaches existing installs.
 # Skipped where / isn't btrfs.
 if [[ ! -f /etc/snapper/configs/root && $(findmnt -no FSTYPE /) == btrfs ]]; then
   if (( DRY_RUN )); then echo "+ write /etc/snapper/configs/root and register it"
@@ -66,6 +77,6 @@ if [[ ! -f /etc/snapper/configs/root && $(findmnt -no FSTYPE /) == btrfs ]]; the
   fi
 fi
 if [[ -f /etc/snapper/configs/root || $DRY_RUN == 1 ]]; then
-  run snapper -c root set-config NUMBER_LIMIT=10 NUMBER_LIMIT_IMPORTANT=5 TIMELINE_CREATE=no
+  run snapper -c root set-config NUMBER_LIMIT=30 NUMBER_LIMIT_IMPORTANT=10 TIMELINE_CREATE=no
   run systemctl enable --now snapper-cleanup.timer limine-snapper-sync.service
 fi
