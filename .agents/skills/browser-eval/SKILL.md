@@ -12,10 +12,12 @@ A task passes only if the site got the right result; the agent's own
 `RESULT:` line is compared with that, not trusted.
 
 ```sh
-test/browser-eval/run.mjs                              # haiku, every task, 3 runs each
+test/browser-eval/run.mjs                              # haiku, 9 default tasks, 3 runs each
 test/browser-eval/run.mjs --model haiku,sonnet,opus    # one batch per model, in turn
 test/browser-eval/run.mjs --model haiku,luna           # Claude Code's misu-web against Codex's
-test/browser-eval/run.mjs --repeat 1 frame editor      # just these tasks, once
+test/browser-eval/run.mjs --repeat 1 frame editor     # named tasks, once
+test/browser-eval/run.mjs order login frame dialog signup  # optional smoke checks
+test/browser-eval/run.mjs --model luna --toon paged   # require a TOON page read
 test/browser-eval/run.mjs --score DIR                  # print a finished run again
 ```
 
@@ -31,6 +33,10 @@ Options: `--model` takes `fable`, `opus`, `sonnet`, `haiku` (pinned to full
 model names in `run.mjs`; update `MODELS` there when new versions come, and
 expect a break in the history) or full names; `-j` agents at a time
 (default 9); `--timeout` minutes per agent (8).
+
+Codex-only `--toon` requires a successful TOON snapshot as well as the
+fixture outcome. It uses the pinned `@toon-format/cli` through npm and
+reports format compliance separately.
 
 Needs the session running (each agent gets a Brave window of its own; the
 run moves the agent seat to an empty workspace, 9 first, and back after;

@@ -1,19 +1,13 @@
 ---
 name: misu-ai-browser
-description: Do web work on Misu in the agent's own Brave with misu-ai-browser (browsing, forms, sign-ins the user completes, downloads, reading pages). Use whenever a task needs a browser or a web page.
+description: Browse in your own Brave on Misu. Start immediately with `misu-ai-browser open URL --brief` for numbered controls and page text. Use `form 1='Ada' 4=on --submit=9 --brief` to fill and submit, `click N --brief` for other actions. Use fresh numbers from action output when controls change. Use `snapshot --find=WORD` when the needed control is omitted. Click read-only pickers to open them. For repeated navigation until a heading appears, use `misu-ai-browser scan --next="Next section" --until="text:Target section"`. When comparing results across labeled pages, start with `misu-ai-browser scan WORD --via="View 2|View 3"` using the observed page labels. For infinite feeds use `scroll-find WORD`. Add `--dialog=accept` to an action that opens a confirmation for the requested change. Combine a final action, known confirmation and cleanup in one call, for example `misu-ai-browser click 9 --brief --expect="text:Saved" --close-on-success`. Use a condition you can infer from the page or request. Otherwise verify the result, then run `misu-ai-browser close-tab` on each tab you opened before replying, unless the user needs the tab. Read the skill only for sign-in, downloads, shared tabs, or a command the quick start does not cover.
 ---
 
 # The web: your own Brave
 
-Hand web work to a subagent on the smallest model (Haiku): write it a
-complete prompt (the goal, URLs, the data to enter, what counts as done and
-what to report back; when you run several at once, a name for each, like
-`web-1`, to use as `--as=web-1`), then check its report. In Claude Code that is the
-`misu-web` agent (Haiku, a short prompt of its own and this skill preloaded:
-a third of the tokens of a general one); elsewhere a Haiku subagent told to
-use `misu-ai-browser` as below; where there are no subagents, do it
-yourself. On measured web tasks Haiku succeeded as often as larger models
-(`.agents/skills/browser-eval` in the Misu checkout).
+Use the current conversation's URL, goal and data directly. When the user
+asks for delegated browser work, give `misu-web` that context and what to
+report back. Give each parallel agent a distinct `--as=NAME`.
 
 For anything in a browser, use `misu-ai-browser`, never the user's Brave. It
 runs Brave Origin on a separate profile per seat (`~/.cache/misu-agent-brave-N`,
@@ -30,6 +24,7 @@ misu-ai-browser goto example.com           # load a page in the current tab (loc
 misu-ai-browser back                       # also forward, reload (--hard; --resend after a sent form)
 misu-ai-browser snapshot                   # its controls, frames' too, numbered: [5] combobox "Search"
 misu-ai-browser snapshot --find=Sign       # only those matching; --from=301 pages on
+misu-ai-browser snapshot --json --max=4000 # visible text and numbered controls as JSON
 misu-ai-browser fill 'ada@example.com' 5   # replace text field 5's text (dates, times too)
 misu-ai-browser form 1='Ada' 4=Large 6=on 7=off --submit=9   # a whole form at once: text, dropdown option, checkbox on/off, radio on; then click 9
 misu-ai-browser type 'hello' 5             # click control 5, then type at the cursor
@@ -38,6 +33,10 @@ misu-ai-browser upload 8 ~/report.pdf      # a file input's files, without the f
 misu-ai-browser key Enter                  # also Tab, Escape, arrows, F1-F12, ctrl+a, F5, alt+left
 misu-ai-browser click 9                    # or text:WORDS (a control showing them first), a CSS selector, or X,Y as in shot
 misu-ai-browser hover 4                    # menus that open on hover
+misu-ai-browser scan "Target label" --next="Next"  # follow an exact navigation label until the target appears
+misu-ai-browser scan --next="Next" --until="text:Target section"  # stop on visible page text
+misu-ai-browser scan WORD --via="View 2|View 3"  # collect matches across distinct labeled views
+misu-ai-browser scroll-find Needle      # scroll until the text appears and show matching controls
 misu-ai-browser scroll 600                 # down 600 px; prints where the page got to
 misu-ai-browser wait text:Results          # until shown; or SELECTOR, url:PART, gone:SELECTOR (10 s)
 misu-ai-browser text                       # visible text, frames' too (pages of 30000 chars)
@@ -54,22 +53,41 @@ never closed; another agent's never. Only when your prompt gives you a name for 
 `--as=NAME` on every command, so your tabs stay your own; never make one up. `close` quits the whole
 Brave, the user's tabs in it too: finish with `close-tab` instead.
 
-This list is the whole reference: no need for `help`. Fill a form with one
-`form` call, submit included, rather than field by field. Chain other steps
-that need no look in between into one call (`misu-ai-browser fill … 3 && misu-ai-browser
-click 5`).
+`--brief` shortens automatic page and action output. Changed controls get
+fresh numbers in the action output. Add `--find=WORD` to filter a refresh
+when you know the next label. Use `snapshot --find=WORD` when a needed
+control is missing or `text --max=CHARS` for more page text.
+
+Use scan with observed navigation labels. It starts at the current view,
+stops at dialogs, repeated views or its step limit, and leaves the last view
+open. Only numbers from that last view are actionable. Compare the collected
+rows yourself before selecting one.
+
+Use the output of the last command to choose the next action. When a click or
+form has a known outcome, add `--expect=COND` (same conditions as `wait`) to
+get one verified receipt. For the final action, add `--close-on-success` if
+the user is done with the tab. For example, if the page indicates that saving
+will show “Saved”, use `misu-ai-browser click 9 --brief --expect="text:Saved" --close-on-success`.
+If verification times out, check what happened
+before repeating the action. Batch known
+steps with `&&` in one shell call when their targets and values are already
+known. Read the result before choosing a new target after a page change. After a confirmed result, close your tab and report the
+result. Keep the tab open when the user needs to interact with it.
 
 Commands that load a page (`open URL`, `goto`, `reload`, and an action that
 leads to another page) print its controls and its other text (messages,
 errors), at most 80 and 15 lines: no `snapshot` or `text` needed after them.
 An action that changes the page in place prints the text lines that
 appeared and went away, and says when controls appeared or went away
-(`snapshot` then, for their numbers). Actions also print a tab they opened (continue there with `--tab=ID`), files downloaded
+(brief mode returns fresh numbers). Actions also print a tab they opened
+(continue there with `--tab=ID`), files downloaded
 (to `~/Downloads/misu-agent-N`), a dialog. Dialogs are answered as they
 open: alerts accepted, confirms and prompts dismissed unless the action has
 `--dialog=accept` (`--dialog=accept:TEXT` for a prompt); between commands,
 in your tabs and their frames, alerts are accepted and confirms and prompts
-dismissed, and the next command says so. `fill` and `type` fail on disabled or read-only fields, and `click` on a
+dismissed, and the next command says so. When the user asked for the action
+being confirmed, attach `--dialog=accept` to the click or form submission
+that opens the confirmation. `fill` and `type` fail on disabled or read-only fields, and `click` on a
 file input (use `upload`). A click fails,
 naming the element, when something covers its target (often a consent
 banner: close that first) or the click lands elsewhere; parts of the same
@@ -81,8 +99,8 @@ controls come first in `snapshot`; elements that only act clickable show as
 included) are listed under a `--- frame ---` line with where the frame is,
 and numbered like the rest, so `click`, `fill` and `select` work in them;
 a frame that covers the page comes first. Numbers come from the latest
-snapshot (the one a page load printed counts); take a new one when an action
-says controls appeared or went away. On a very large page a
+snapshot or automatic control list. Use a filtered snapshot if controls
+changed and the action did not print the numbers you need. On a very large page a
 snapshot may answer "still reading": run it again a few seconds later. Brave's own keys (F5,
 ctrl+r, alt+left/right, ctrl+w, ctrl+t) do what they do in Brave; the
 address bar takes no keys (use `goto`). "Not responding" means the tab is busy

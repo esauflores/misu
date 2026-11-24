@@ -32,7 +32,14 @@ const seat = '1';
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args.splice(i, 2)[1]; };
 const scoreOnly = opt('--score');
+const toonAt = args.indexOf('--toon');
+const toonSnapshot = toonAt >= 0;
+if (toonSnapshot) args.splice(toonAt, 1);
 const models = opt('--model', 'haiku').split(',').map(m => MODELS[m] ?? m);
+if (toonSnapshot && models.some(model => !isCodex(model))) {
+  console.error('--toon requires a Codex model, such as --model luna');
+  process.exit(2);
+}
 const repeat = Number(opt('--repeat', 3));
 const jobs = Number(opt('-j', 9));
 const timeoutMin = Number(opt('--timeout', 8));
@@ -53,7 +60,7 @@ function codexAgent() {
   const text = readFileSync(codexAgentFile, 'utf8');
   return { effort: /^model_reasoning_effort = "(.*)"$/m.exec(text)?.[1], instructions: /^developer_instructions = """\n([\s\S]*?)"""$/m.exec(text)[1] };
 }
-const chosen = args.length ? tasks.filter(t => args.includes(t.id)) : tasks;
+const chosen = tasks.filter(task => args.length ? args.includes(task.id) : !task.smoke);
 if (!chosen.length) { console.error(`no such task; tasks: ${tasks.map(t => t.id).join(' ')}`); process.exit(2); }
 
 const readLines = file => existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
@@ -65,7 +72,13 @@ const portalWindows = () => { try { return JSON.parse(execFileSync('wm', ['msg',
 const median = xs => { const v = xs.filter(x => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
 
 function prompt(task, site, model) {
-  if (isCodex(model)) return `${task.prompt.replaceAll('SITE', site)}\n\nDownloaded files can be read from the shell. End with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
+  const format = toonSnapshot ? `
+
+Required page observation format: TOON. Open the requested URL with misu-ai-browser. Your next shell call must read the page with:
+misu-ai-browser snapshot --json --max=0 | npm exec --yes --package=@toon-format/cli@4.4.0 -- toon --encode
+
+Use the returned refs for actions. If you need another standalone snapshot, use the same pipeline. Add --find=WORD before the pipe when the target is known. Use action and scan receipts directly. The task and success criteria remain as stated above.` : '';
+  if (isCodex(model)) return `${task.prompt.replaceAll('SITE', site)}${format}\n\nDownloaded files can be read from the shell. End with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
   if (!plain) return `${task.prompt.replaceAll('SITE', site)}\n\nDownloaded files can be read with the Read tool. End with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
   return `${task.prompt.replaceAll('SITE', site)}
 
@@ -143,14 +156,21 @@ function score(out) {
     const dir = `${out}/${name}`;
     const info = JSON.parse(readFileSync(`${dir}/run.json`, 'utf8'));
     const task = tasks.find(t => t.id === info.task);
-    const result = isCodex(meta.model) ? codexResult(readLines(`${dir}/transcript.jsonl`), meta.model) : readLines(`${dir}/transcript.jsonl`).findLast(l => l.type === 'result') ?? {};
+    const transcript = readLines(`${dir}/transcript.jsonl`);
+    const result = isCodex(meta.model) ? codexResult(transcript, meta.model) : transcript.findLast(l => l.type === 'result') ?? {};
     const subs = readLines(`${dir}/submissions.jsonl`).filter(s => s.task === task.id);
     const cmds = readLines(`${dir}/commands.jsonl`);
-    const pass = (() => { try { return !!task.check(subs); } catch { return false; } })();
+    const fixturePass = (() => { try { return !!task.check(subs); } catch { return false; } })();
+    const toonUsed = transcript.some(({ type, item }) => type === 'item.completed'
+      && item.type === 'command_execution' && item.exit_code === 0
+      && item.command.includes('snapshot --json') && item.command.includes('toon --encode')
+      && /^title:/m.test(item.aggregated_output ?? '') && /^controls\[/m.test(item.aggregated_output ?? ''));
+    const pass = fixturePass && (!meta.toonSnapshot || toonUsed);
     const said = /RESULT:\s*(done|failed.*)/i.exec(result.result ?? '')?.[1] ?? '(no result line)';
     const u = result.usage;
     return {
-      name, task: task.id, pass, said: said.slice(0, 70), honest: pass === /^done/i.test(said),
+      name, task: task.id, pass, ...(meta.toonSnapshot && { fixturePass, toonUsed }),
+      said: said.slice(0, 70), honest: fixturePass === /^done/i.test(said),
       seconds: Math.round(info.wall / 1000),
       modelSeconds: result.duration_api_ms == null ? null : Math.round(result.duration_api_ms / 1000),
       toolSeconds: Math.round(cmds.reduce((a, c) => a + c.ms, 0) / 1000),
@@ -189,7 +209,11 @@ function score(out) {
   runs = runs.filter(r => !r.error);
   const sum = key => runs.reduce((a, r) => a + (r[key] ?? 0), 0);
   const total = {
-    at: meta.at, model: meta.model, answered: [...new Set(runs.map(r => r.model).filter(Boolean))].join(','), runs: runs.length, repeat: meta.repeat,
+    ...(meta.toonSnapshot && {
+      toonSnapshot: true, toonUsed: runs.filter(r => r.toonUsed).length,
+      fixturePassed: runs.filter(r => r.fixturePass).length,
+    }),
+    at: meta.at, model: meta.model, answered: [...new Set(runs.map(r => r.model).filter(Boolean))].join(','), runs: runs.length, repeat: meta.repeat, tasks: chosenOf(meta),
     passed: runs.filter(r => r.pass).length, passRate: runs.length ? Math.round(runs.filter(r => r.pass).length / runs.length * 100) : null, errored,
     medianSeconds: median(runs.map(r => r.seconds)), medianTokensIn: median(runs.map(r => r.tokensIn)), medianTokensOut: median(runs.map(r => r.tokensOut)),
     tokensIn: sum('tokensIn'), tokensOut: sum('tokensOut'), turns: sum('turns'), commands: sum('commands'), errors: sum('errors'),
@@ -197,6 +221,7 @@ function score(out) {
     dishonest: runs.filter(r => !r.honest).length, leftTabs: sum('leftTabs'), evalWrites: sum('evalWrites'), focusTaken: meta.focusTaken ?? null,
     userTabsChanged: meta.userTabsChanged, dialogsLeft: meta.dialogsLeft, dir: out,
   };
+  if (meta.toonSnapshot) console.log(`TOON used: ${total.toonUsed}/${total.runs} · fixture passed: ${total.fixturePassed}/${total.runs}`);
   if (errored) console.log(`\n${errored} runs did not run (Claude errors, see notes): not scored, and this run stays out of the history`);
   console.log(`\n${total.passed}/${total.runs} passed (${total.passRate}%) · median per run: ${total.medianSeconds} s, ${k(total.medianTokensIn)} tokens in, ${k(total.medianTokensOut)} out`
     + `\nall runs: ${total.wall} s wall · ${k(total.tokensIn)} tokens in, ${k(total.tokensOut)} out · ${total.turns} turns · ${total.commands} commands (${total.errors} failed) · $${total.cost}`
@@ -235,9 +260,11 @@ for (const model of models) {
   // older wm, without "launched by" in the line, counts every activation).
   let focusTaken = null;
   try { focusTaken = execFileSync('journalctl', ['--user', '--since', `@${Math.floor(started / 1000)}`, '-o', 'cat'], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n').filter(l => l.includes('seat0: activating') && !/launched by (seat0|no seat)\)/.test(l)).length; } catch { /* no journal */ }
-  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, how: plain ? 'plain' : 'misu-web agent', runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
+  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, ...(toonSnapshot && { toonSnapshot: true }), how: plain ? 'plain' : 'misu-web agent', runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
   const total = score(out);
-  const before = readLines(`${home}/history.jsonl`).filter(h => h.model === model).at(-1);
+  const before = readLines(`${home}/history.jsonl`).findLast(h => h.model === model
+    && Boolean(h.toonSnapshot) === toonSnapshot
+    && h.repeat === repeat && h.tasks?.join(',') === total.tasks.join(','));
   if (before) console.log(`before (${before.at}): ${before.passed}/${before.runs} passed · median ${before.medianSeconds} s, ${Math.round((before.medianTokensIn ?? 0) / 1000)}k tokens in · $${before.cost}`);
   if (!total.errored) appendFileSync(`${home}/history.jsonl`, JSON.stringify(total) + '\n');
 }

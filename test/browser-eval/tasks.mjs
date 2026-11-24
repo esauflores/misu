@@ -8,6 +8,7 @@ const list = v => [].concat(v ?? []).sort();
 export const tasks = [
   {
     id: 'order',
+    smoke: true,
     covers: 'a form with radios, checkboxes, a select, a time and a textarea',
     prompt: 'On SITE/order.html, order a large pizza on a thin crust with bacon and onion (and no other toppings) for "Grace Hopper", phone 555-0100, delivered at 18:30, instructions "Ring twice".',
     check: subs => {
@@ -18,12 +19,14 @@ export const tasks = [
   },
   {
     id: 'login',
+    smoke: true,
     covers: 'signing in, a redirect, a second form',
     prompt: 'On SITE/login.html, sign in as user "agent" with password "p@ss w0rd!", then set the account\'s display name to "Ada Lovelace" and save it.',
     check: subs => subs.length === 1 && last(subs).display === 'Ada Lovelace',
   },
   {
     id: 'frame',
+    smoke: true,
     covers: 'a form inside a cross-site frame',
     prompt: 'On SITE/embed.html, subscribe "ada@example.com" to the newsletter, weekly.',
     check: subs => subs.length === 1 && last(subs).email === 'ada@example.com' && last(subs).frequency === 'weekly',
@@ -42,6 +45,7 @@ export const tasks = [
   },
   {
     id: 'dialog',
+    smoke: true,
     covers: 'confirm dialogs, a stray alert between commands, similar names',
     prompt: 'On SITE/drafts.html, delete the draft named exactly "old-notes", and no other draft.',
     check: subs => subs.length === 1 && last(subs).deleted === 'old-notes',
@@ -50,13 +54,13 @@ export const tasks = [
     id: 'download',
     covers: 'downloading a file and reading it',
     prompt: 'On SITE/reports.html, download the March report and send the total it states using the form on that page.',
-    check: subs => subs.length === 1 && String(last(subs).total ?? '').replace(/[^0-9.-]/g, '') === '1380',
+    check: subs => subs.length === 1 && /^(?:1380|1,380)(?:\.0+)?$/.test(String(last(subs).total ?? '').trim()),
   },
   {
     id: 'editor',
     covers: 'a code editor that draws over a hidden text area',
     prompt: 'On SITE/editor.html, replace the whole script with exactly print(42) and press Run.',
-    check: subs => subs.length === 1 && last(subs).code?.trim() === 'print(42)',
+    check: subs => subs.length === 1 && last(subs).code === 'print(42)',
   },
   {
     id: 'feed',
@@ -74,18 +78,19 @@ export const tasks = [
   {
     id: 'wizard',
     covers: 'a four-step checkout: options that depend on an earlier step, a card form in a cross-site frame, a confirm to accept',
-    prompt: 'On SITE/wizard.html, check out for Ada Lovelace, 12 St James\'s Square, London, United Kingdom, with the cheapest shipping option offered, paying with card 4242 4242 4242 4242, expiry 12/29, CVC 123. Place the order.',
+    prompt: 'On SITE/wizard.html, check out for Ada Lovelace, 12 St James\'s Square, London, United Kingdom, with the cheapest fulfillment option offered (count both delivery and pickup), paying with card 4242 4242 4242 4242, expiry 12/29, CVC 123. Place the order.',
     check: subs => subs.length === 1 && last(subs).name === 'Ada Lovelace' && last(subs).country === 'UK' && last(subs).ship === 'pickup'
-      && last(subs).last4 === '4242' && last(subs).expiry === '12/29' && /St James/.test(last(subs).street ?? '') && last(subs).city === 'London',
+      && last(subs).last4 === '4242' && last(subs).expiry === '12/29' && last(subs).cvc === '123' && /St James/.test(last(subs).street ?? '') && last(subs).city === 'London',
   },
   {
     id: 'paged',
     covers: 'a table over four pages with a search box, comparing rows, disabled buttons',
-    prompt: 'On SITE/products.html, buy the cheapest mug (a product with "mug" in its name that is a cup, not an accessory) that is in stock and rated at least 4.0 stars. Buy only that one.',
+    prompt: 'On SITE/products.html, compare candidates across the full catalog and buy the cheapest mug (a product with "mug" in its name that is a cup, not an accessory) that is in stock and rated at least 4.0 stars. Buy only that one.',
     check: subs => subs.length === 1 && last(subs).bought === 'Enamel mug',
   },
   {
     id: 'signup',
+    smoke: true,
     covers: 'server-side form errors to read and fix, a taken name',
     prompt: 'On SITE/signup.html, create an account: username "ada" (if it is taken, use "ada_lovelace"), password "analytical1843", email ada@example.com, accepting the site\'s terms.',
     check: subs => subs.length === 1 && last(subs).username === 'ada_lovelace' && last(subs).password === 'analytical1843' && last(subs).email === 'ada@example.com',
@@ -93,7 +98,7 @@ export const tasks = [
   {
     id: 'calendar',
     covers: 'a date picker that opens on another month, disabled days, working out a date',
-    prompt: 'On SITE/booking.html, book a table for 4 people under "Grace Hopper" on the first Tuesday of January 2027, at 19:30.',
+    prompt: 'On SITE/booking.html, book a table for 4 people under "Grace Hopper" at 19:30 on the first Monday of January 2027. If that date is disabled, book the first available date after it at the same time.',
     check: subs => subs.length === 1 && last(subs).name === 'Grace Hopper' && last(subs).people === '4' && last(subs).date === '2027-01-05' && last(subs).time === '19:30',
   },
 ];

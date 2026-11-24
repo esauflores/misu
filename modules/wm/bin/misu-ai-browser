@@ -9,7 +9,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 
-const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab=ID] [--dialog=accept[:TEXT]]
+const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab=ID] [--dialog=accept[:TEXT]] [--brief]
   open [URL]             start Brave if needed; load URL in your tab showing it
                          or a new one (no URL: your current tab, or a blank one)
   tabs                   your tabs (* the current one); --all: every tab
@@ -19,6 +19,8 @@ const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab
                          a page from a sent form needs reload --resend)
   snapshot               the page's controls, frames' too, numbered:
                          [N] role "name"; an open dialog's first.
+                         --json returns visible content and controls as JSON
+                         (--max=CHARS limits text, default 4000)
                          --find=TEXT filters, --from=N lists from the Nth
                          listed control on (as the more line says)
   text                   the page's visible text (--from=CHARS, --max=CHARS)
@@ -37,12 +39,26 @@ const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab
                          Brave's own F5, ctrl+r, alt+left/right, ctrl+w and
                          ctrl+t do what they do there
   scroll DY [TARGET]     scroll by DY pixels (down positive), over TARGET
+  scan LABEL --next=LABEL [--limit=4]
+                         follow an exact navigation label until LABEL appears
+  scan --next=LABEL --until=text:TEXT [--limit=4]
+                         follow a navigation control until page text appears
+  scan WORD --via="VIEW 2|VIEW 3"
+                         collect matching controls across named views; only
+                         numbers on the last view can be clicked
+  scroll-find TEXT       scroll the page down until TEXT appears; return matching
+                         controls (--timeout=MS, default 10000, max 30000)
   wait COND              until COND: SELECTOR or text:T shows, url:PART, or
                          gone:SELECTOR / gone:text:T (--timeout=MS, 10000)
   shot FILE              PNG of what the tab shows, one pixel per CSS pixel
   eval JS                run JS in the tab (await allowed), print the value
   close                  quit this seat's Brave, every tab in it (the user's
                          too): to finish, use close-tab instead
+Click and form accept --expect=COND (as in wait) to verify a new outcome.
+Add --close-on-success to close your tab after verification.
+--brief limits automatic page summaries and returns fresh numbers when an action
+changes controls. Add --find=TEXT to filter those controls, or use snapshot
+--find=TEXT or text --max=CHARS when you need more.
 Loading a page (open URL, goto, reload, an action leading to a page) prints
 its controls and other text, as snapshot and text would. An action that
 changes the page in place prints the text lines that appeared and went away,
@@ -466,8 +482,13 @@ const misuCover = (el, x, y) => {
   for (; common && !mine.has(common); common = common.parentNode ?? common.host) {
     if (common.nodeType === 1 && (['fixed', 'sticky'].includes(getComputedStyle(common).position) || common.matches('dialog, [role=dialog], [aria-modal=true]'))) layered = true;
   }
-  const top = !common || common.nodeType !== 1 || ['HTML', 'BODY'].includes(common.tagName) || common.parentElement?.tagName === 'BODY';
-  if (layered || top) return hit;
+  if (layered || !common || common.nodeType !== 1 || ['HTML', 'BODY'].includes(common.tagName)) return hit;
+  // Some editors are direct children of body. A text-cursor surface that
+  // shares one textarea can still be part of that editor.
+  if (common.parentElement?.tagName === 'BODY') {
+    if (el.tagName !== 'TEXTAREA' || getComputedStyle(hit).cursor !== 'text'
+        || hit.closest(misuControl) || common.querySelectorAll('textarea').length !== 1) return hit;
+  }
   window.misuWidget = common;
   return null;
 };
@@ -517,7 +538,7 @@ async function onTarget(cdp, target, body) {
 // elements with a name or role, and elements that only act clickable (an
 // onclick, a pointer cursor) outside any control; headings as context; an
 // open dialog's controls first.
-const SNAPSHOT = base => `(() => { ${PAGE}
+const SNAPSHOT = (base, brief) => `(() => { ${PAGE}
   window.misuSnapshot = { running: true, at: Date.now() };
   const CONTROL = 'a[href], button, input:not([type=hidden]), textarea, select, summary, [contenteditable=""], [contenteditable=true], [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=textbox], [role=searchbox], [role=combobox], [role=slider], [role=treeitem]';
   const DIALOGS = 'dialog[open], [aria-modal=true], [role=dialog], [role=alertdialog]';
@@ -553,7 +574,15 @@ const SNAPSHOT = base => `(() => { ${PAGE}
     if (aria('pressed') === 'true') s += ' pressed';
     if (aria('expanded')) s += aria('expanded') === 'true' ? ' expanded' : ' collapsed';
     if (aria('current') && aria('current') !== 'false') s += ' current';
-    if (el.disabled || aria('disabled') === 'true') s += ' disabled';
+    if (el.disabled || el.closest('fieldset:disabled') || aria('disabled') === 'true') s += ' disabled';
+    if (el.readOnly || aria('readonly') === 'true') s += ' read-only';
+    if (el.tagName === 'TEXTAREA' && onScreen(el)) {
+      const r = el.getBoundingClientRect();
+      window.misuWidget = null;
+      misuCover(el, r.left + r.width / 2, r.top + r.height / 2);
+      if (window.misuWidget) s += ' (editor surface)';
+      window.misuWidget = null;
+    }
     if (el.tagName === 'A') s += ' -> ' + clip(el.getAttribute('href'), 100);
     return s;
   };
@@ -584,7 +613,12 @@ const SNAPSHOT = base => `(() => { ${PAGE}
     refs.push(el);
     const label = name(el);
     named.push({ el, label, item: items.length });
-    items.push({ line: '[' + ++n + '] ' + role(el) + ' "' + label + '"' + state(el) });
+    const kind = role(el);
+    const current = el.getAttribute('aria-current');
+    const navigation = !misuOff(el) && (!current || current === 'false')
+      && (kind === 'link' || kind === 'button' && !el.form);
+    const details = state(el);
+    items.push({ ref: ++n, label, role: kind, navigation, details, line: '[' + n + '] ' + kind + ' "' + label + '"' + details });
   }
   // Controls with the same label (a "Buy" on every row) say which row: the
   // text of the largest part of the page around each that holds no other.
@@ -595,14 +629,40 @@ const SNAPSHOT = base => `(() => { ${PAGE}
     for (const c of group) {
       let around = c.el;
       while (around.parentElement && !group.some(o => o !== c && around.parentElement.contains(o.el))) around = around.parentElement;
+      const row = ${brief ? "c.el.closest('tr')" : 'null'};
+      const table = row?.closest('table');
+      const headers = table?.tHead?.rows;
+      const cells = row && [...row.cells];
+      const columns = headers?.length === 1 && [...headers[0].cells];
+      if (columns && columns.length === cells.length
+          && [...columns, ...cells].every(cell => cell.colSpan === 1 && cell.rowSpan === 1)) {
+        const values = cells.flatMap((cell, i) => {
+          const heading = clip(columns[i].innerText, 24), value = clip(cell.innerText, 60);
+          return heading && value && !cell.contains(c.el) ? [[heading, value]] : [];
+        });
+        if (values.length) {
+          items[c.item].row = values;
+          items[c.item].line += ' (row: ' + values.map(([label, value]) => label + ': ' + value).join(' | ') + ')';
+          continue;
+        }
+      }
       const text = clip((around.innerText ?? '').split(c.label).join(' '), 50);
-      if (around !== c.el && text) items[c.item].line += ' (by "' + text + '")';
+      if (around !== c.el && text) {
+        items[c.item].context = text;
+        items[c.item].line += ' (by "' + text + '")';
+      }
     }
   }
   // Numbers are written after everything is read: a write between reads
   // makes the page work its styles out again, once per control.
   refs.forEach((el, i) => el.setAttribute('data-misu-ref', String(${base} + i + 1)));
-  const result = { count: n - ${base}, items, dialog: dialogs.length ? name(dialogs[0]).slice(0, 60) || 'unnamed' : null };
+  // Only suggest a one-call comparison for an identifiable group of
+  // sibling page controls. Reuse their snapshot labels and eligibility.
+  const currentPages = named.filter(c => c.el.getAttribute('aria-current') === 'page');
+  const pager = currentPages.length === 1 ? currentPages[0].el.parentElement : null;
+  const pageLabels = pager ? named.filter(c => c.el.parentElement === pager && items[c.item].navigation)
+    .map(c => c.label) : [];
+  const result = { count: n - ${base}, items, pageLabels, dialog: dialogs.length ? name(dialogs[0]).slice(0, 60) || 'unnamed' : null };
   window.misuSnapshot = { result, href: location.href, at: Date.now(), running: false };
   return result;
 })()`;
@@ -638,7 +698,7 @@ async function botCheck(cdp) {
   cdp.notes.push(`Cloudflare's bot check is waiting for a person: ask the user to complete it in your Brave window${where()}, then continue (it stays passed for this profile a while)`);
 }
 
-async function snapshot(cdp, find, from) {
+async function snapshot(cdp, find, from, capture) {
   const all = await frames(cdp);
   const parts = [];
   let base = 0;
@@ -655,7 +715,7 @@ async function snapshot(cdp, find, from) {
   if (kept === 'running') return `${await evaluate(cdp, 'document.title + " — " + location.href')}\n(still reading this very large page: run snapshot again in a few seconds)`;
   for (const f of all.filter(f => f.top || f.box.visible)) {
     if (f.top && kept) { base += kept.count; parts.push({ f, ...kept }); continue; }
-    const r = await run(cdp, f, SNAPSHOT(base), 10000).catch(e => ({ count: 0, items: [], error: e.message.split('\n')[0] }));
+    const r = await run(cdp, f, SNAPSHOT(base, Boolean(cdp.brief)), 10000).catch(e => ({ count: 0, items: [], error: e.message.split('\n')[0] }));
     // (The page can't answer anything else until it is done.)
     if (f.top && /timed out/.test(r.error ?? '')) return '(still reading this very large page: run snapshot again in a few seconds)';
     if (f.top && r.error) fail(`could not read the page: ${r.error}`);
@@ -667,7 +727,8 @@ async function snapshot(cdp, find, from) {
   // Frames come where they are in the page's document (one covering the
   // page, or holding a dialog, first), each in a section of its own.
   const first = parts.filter(p => p !== main && p.f.parentId === main.f.id && (p.f.box.covers || p.dialog));
-  const lines = [await evaluate(cdp, 'document.title.replace(/\\s+/g, " ").slice(0, 120) + " — " + location.href')];
+  const [title, url] = await evaluate(cdp, '[document.title.replace(/\\s+/g, " ").slice(0, 120), location.href]');
+  const lines = [`${title} — ${url}`];
   const check = await evaluate(cdp, CHALLENGE).catch(() => null);
   if (check === 'blocked') lines.push("(Cloudflare blocks this browser here: ask the user what to do)");
   else if (check) lines.push(`(a Cloudflare bot check ${check === 'page' ? 'covers the page' : 'is on the page'}: it may pass by itself; if not, ask the user to complete it, and don't click it yourself)`);
@@ -689,6 +750,19 @@ async function snapshot(cdp, find, from) {
   };
   for (const p of first) emit(p, `--- frame ${p.f.label} ---`);
   emit(main, first.length ? '--- the page ---' : null);
+  if (capture) Object.assign(capture, {
+    unsafe: Boolean(check || parts.some(p => p.dialog || p.error)),
+    title: lines[0],
+    pageTitle: title,
+    url,
+    pageLabels: main.pageLabels,
+    controls: rows.filter(row => row.ref !== undefined),
+  });
+  if (capture?.json) {
+    capture.messages = lines.slice(1);
+    capture.frames = parts.map(part => part.f);
+    capture.selected = [];
+  }
   const want = (find ?? '').toLowerCase(), skip = (Number(from) || 1) - 1;
   let seen = 0, listed = 0, header = null, shown = null, heading = null, headingShown = false, under = 0;
   for (const row of rows) {
@@ -701,15 +775,28 @@ async function snapshot(cdp, find, from) {
       if (want && row.h.toLowerCase().includes(want)) under = level;
       heading = row.h; headingShown = false; continue;
     }
-    if (row.note) { lines.push(header ?? '', row.note); continue; }
+    if (row.note) {
+      lines.push(header ?? '', row.note);
+      if (capture?.json) capture.messages.push([header, row.note].filter(Boolean).join(' '));
+      continue;
+    }
     if (want && !under && !row.line.toLowerCase().includes(want)) continue;
     if (seen++ < skip || listed >= 300) continue;
     if (header !== shown && !(shown === null && header === null)) { lines.push(header ?? '--- the page ---'); }
     shown = header;
     if (heading && !headingShown) { lines.push(heading); headingShown = true; }
     lines.push(row.line); listed++;
+    if (capture?.json) capture.selected.push({
+      ref: row.ref, role: row.role, label: row.label,
+      ...(row.details && { details: row.details.trim() }),
+      ...(heading && { heading: heading.replace(/^#+ /, '') }),
+      ...(header && header !== '--- the page ---' && { frame: header.slice(4, -4) }),
+      ...(row.row && { row: row.row }),
+      ...(row.context && { context: row.context }),
+    });
   }
   if (seen > skip + listed) lines.push(`(${seen - skip - listed} more; snapshot --from=${skip + listed + 1}${want ? ' --find=' + find : ''} or --find=TEXT)`);
+  if (capture?.json) capture.nextFrom = seen > skip + listed ? skip + listed + 1 : null;
   if (!base) lines.push('(no controls)');
   return lines.join('\n');
 }
@@ -781,6 +868,7 @@ async function act(cdp, page, state, action) {
   // navigation the page asks for, frames loading, requests in flight, and
   // when the page's DOM last changed.
   let loadedNew = false, requested = false, navEnded = false, requestSeen = false;
+  let responseAt = 0;
   const frameLoading = new Set(), inflight = new Set();
   cdp.on('Page.frameNavigated', (p, sessionId) => { if (!sessionId && !p.frame.parentId) loadedNew = true; });
   cdp.on('Page.frameRequestedNavigation', (p, sessionId) => { if (!sessionId && p.frameId === page.id && p.disposition === 'currentTab') requested = true; });
@@ -788,7 +876,9 @@ async function act(cdp, page, state, action) {
   cdp.on('Page.frameStoppedLoading', (p, sessionId) => { frameLoading.delete(p.frameId); if (!sessionId && p.frameId === page.id) navEnded = true; });
   cdp.on('Page.navigatedWithinDocument', (p, sessionId) => { if (!sessionId && p.frameId === page.id) navEnded = true; });
   cdp.on('Network.requestWillBeSent', (p, sessionId) => { if (!sessionId && ['XHR', 'Fetch', 'Document'].includes(p.type)) { inflight.add(p.requestId); requestSeen = true; } });
-  cdp.on('Network.loadingFinished', p => inflight.delete(p.requestId));
+  cdp.on('Network.loadingFinished', p => {
+    if (inflight.delete(p.requestId)) responseAt = Date.now();
+  });
   // A navigation that fails (or a 204) never commits: it ends here.
   cdp.on('Network.loadingFailed', p => { inflight.delete(p.requestId); if (p.type === 'Document') navEnded = true; });
   await cdp.send('Network.enable', {}, 2000).catch(() => {});
@@ -810,7 +900,10 @@ async function act(cdp, page, state, action) {
     const elapsed = Date.now() - started;
     if (elapsed >= 150 && !inflight.size && !frameLoading.size) {
       const quiet = await quietFor();
-      if (quiet >= 150 && (elapsed >= 400 || requestSeen || quiet < elapsed)) break;
+      // A brief receipt should include feedback scheduled after a response.
+      // A DOM change can settle sooner than the post-response grace period.
+      const waitingForFeedback = cdp.brief && responseAt && Date.now() - responseAt < 400 && quiet >= Date.now() - responseAt;
+      if (!waitingForFeedback && quiet >= 150 && (elapsed >= 400 || requestSeen || quiet < elapsed)) break;
     }
   }
   // A navigation asked for: it lands, turns into a download, or ends (failed, a 204).
@@ -835,15 +928,28 @@ async function act(cdp, page, state, action) {
   } else {
     // A form or link inside a frame loads there.
     for (const until = Date.now() + 5000; frameLoading.size && Date.now() < until;) await sleep(50);
+    let frameChanged = false;
     for (const [id, u] of await frameUrls()) {
-      if (framesBefore.has(id) && framesBefore.get(id) !== u) said.push(`a frame is now at: ${u} (its controls: snapshot)`);
+      if (framesBefore.has(id) && framesBefore.get(id) !== u) {
+        frameChanged = true;
+        said.push(`a frame is now at: ${u}${cdp.brief ? '' : ' (its controls: snapshot)'}`);
+      }
     }
     // What changed on the page, so seeing it takes no command of its own.
-    said.push(...changes(textBefore, await pageText(cdp)));
+    said.push(...changes(textBefore, await pageText(cdp), cdp.brief));
     const controlsAfter = await controlCount(cdp);
-    if (controlsBefore && controlsAfter && controlsAfter.join('\n') !== controlsBefore.join('\n')) {
-      const d = controlsAfter.length - controlsBefore.length;
-      said.push(`(${d > 0 ? d + ' controls appeared' : d < 0 ? -d + ' controls went away' : 'controls changed'}: snapshot for their numbers)`);
+    const controlsChanged = controlsBefore && controlsAfter && JSON.stringify(controlsAfter) !== JSON.stringify(controlsBefore);
+    if (cdp.brief && (frameChanged || controlsChanged)) {
+      // The snapshot assigns fresh references, including to controls from
+      // earlier screens that were replaced under the same label.
+      const current = await shortSnapshot(cdp, cdp.find).catch(() => '(could not read current controls; run snapshot)');
+      said.push('current controls:', current);
+    } else {
+      if (cdp.brief) said.push(`page: ${url}`);
+      if (controlsChanged) {
+        const d = controlsAfter.length - controlsBefore.length;
+        said.push(`(${d > 0 ? d + ' controls appeared' : d < 0 ? -d + ' controls went away' : 'controls changed'}: snapshot for their numbers)`);
+      }
     }
   }
   // Tabs this tab opened (not ones another agent or the user opened meanwhile).
@@ -864,32 +970,65 @@ async function act(cdp, page, state, action) {
 const pageText = cdp => evaluate(cdp, 'document.body?.innerText ?? ""', 2000).catch(() => null);
 // The page's controls (kind and label each), to tell when they change: a
 // count alone misses some swapped for as many others.
-const controlCount = cdp => evaluate(cdp, `[...document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, [contenteditable=true], [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option], [role=menuitem], [role=textbox], [role=combobox]')].map(e => e.tagName + ':' + (e.getAttribute('aria-label') || e.textContent || e.name || '').trim().slice(0, 40))`, 2000).catch(() => null);
+const controlCount = cdp => evaluate(cdp, `[...document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, [contenteditable=true], [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option], [role=menuitem], [role=textbox], [role=combobox]')].map(e => [
+  e.tagName, (e.getAttribute('aria-label') || e.textContent || e.name || '').trim().slice(0, 80),
+  e.closest('tr, [role=row], li, [role=listitem]')?.textContent.trim().slice(0, 160),
+  !!e.disabled, !!e.readOnly, e.getAttribute('aria-pressed'), e.getAttribute('aria-expanded')
+])`, 2000).catch(() => null);
 
 const textLines = t => t.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
 // Under a title, at most max lines of text (each cut at 160 characters).
 const show = (title, ls, max) => ls.length ? [title, ...ls.slice(0, max).map(l => '  ' + (l.length > 160 ? l.slice(0, 159) + '…' : l)), ...(ls.length > max ? [`  (${ls.length - max} more lines: text)`] : [])] : [];
 // The page's text lines that appeared and went away (as many times as they
 // did: a second "Liked" counts).
-function changes(before, after) {
+function changes(before, after, brief) {
   if (before === null || after === null || before === after) return [];
   const left = new Map();
   for (const l of textLines(before)) left.set(l, (left.get(l) ?? 0) + 1);
   const added = [];
   for (const l of textLines(after)) left.get(l) ? left.set(l, left.get(l) - 1) : added.push(l);
   const gone = [...left].flatMap(([l, n]) => Array(n).fill(l));
-  return [...show('the page now shows:', added, 12), ...show('no longer shows:', gone, 6)];
+  return [...show('the page now shows:', added, brief ? 5 : 12), ...show('no longer shows:', gone, brief ? 2 : 6)];
 }
 
 // A page's controls, at most 80 lines of them (all with snapshot).
 // With the page's text that isn't in them (messages, errors, values),
 // at most 15 lines of it (all with text).
-async function shortSnapshot(cdp) {
-  const lines = (await snapshot(cdp)).split('\n');
-  const out = lines.length <= 81 ? lines : [...lines.slice(0, 81), `(${lines.length - 81} more lines: snapshot, or snapshot --find=WORD)`];
+async function jsonSnapshot(cdp, { find, from, max }) {
+  const view = { json: true };
+  const receipt = await snapshot(cdp, find, from, view);
+  if (!view.selected) fail(receipt);
+  const texts = await Promise.all(view.frames.map(async frame => ({
+    ...(frame.top ? {} : { frame: frame.label }),
+    text: await run(cdp, frame, 'document.body?.innerText ?? ""', 2000).catch(() => ''),
+  })));
+  let remaining = max;
+  const text = texts.filter(entry => entry.text).map(entry => {
+    const excerpt = entry.text.slice(0, remaining);
+    remaining -= excerpt.length;
+    return { ...entry, text: excerpt, ...(excerpt.length < entry.text.length && { truncated: true }) };
+  }).filter(entry => entry.text);
+  return {
+    title: view.pageTitle, url: view.url, controls: view.selected, nextFrom: view.nextFrom,
+    text, textTruncated: texts.reduce((count, entry) => count + entry.text.length, 0) > max,
+    messages: [...view.messages, ...cdp.notes],
+  };
+}
+
+async function shortSnapshot(cdp, find, showPageHint = false) {
+  const page = showPageHint && cdp.brief ? {} : undefined;
+  const lines = (await snapshot(cdp, find, undefined, page)).split('\n');
+  const limit = cdp.brief ? 25 : 81;
+  const out = lines.length <= limit ? lines : [...lines.slice(0, limit), `(${lines.length - limit} more lines: snapshot --find=WORD)`];
   const listed = lines.join('\n').toLowerCase();
   const text = textLines((await pageText(cdp)) ?? '').filter(l => !listed.includes(l.toLowerCase()));
-  return [...out, ...show('text:', text, 15)].join('\n');
+  const labels = page?.pageLabels ?? [];
+  if (!page?.unsafe && labels.length >= 2 && labels.length <= 4 && labels.every(label =>
+    label && !/['|]/.test(label)
+    && page.controls.filter(row => row.label.toLowerCase() === label.toLowerCase()).length === 1)) {
+    out.push(`Multiple pages available. Compare matching results in one call with misu-ai-browser scan WORD --via='${labels.join('|')}'.`);
+  }
+  return [...out, ...show('text:', text, cdp.brief ? 6 : 15)].join('\n');
 }
 
 async function mouse(cdp, type, { x, y }, extra = {}) {
@@ -1025,9 +1164,12 @@ async function fill(cdp, text, target) {
     if (!ok) fail(`${target} did not take "${text}" (wrong format for its type?)`);
     return;
   }
-  await onTarget(cdp, target, `
+  const { value: selected } = await onTarget(cdp, target, `
+    if (window.misuWidget && el.tagName === 'TEXTAREA' && el.getRootNode().activeElement !== el) return false;
     if (typeof el.select === 'function') el.select();
-    else el.ownerDocument.getSelection().selectAllChildren(el);`);
+    else el.ownerDocument.getSelection().selectAllChildren(el);
+    return true;`);
+  if (!selected) fail(`editor surface did not focus field ${target}`);
   await cdp.send('Input.insertText', { text });
 }
 
@@ -1112,7 +1254,7 @@ async function navigate(cdp, url) {
   return null;
 }
 
-async function open(url, state, fresh = false) {
+async function open(url, state, fresh = false, brief = false) {
   if (!(await up())) {
     mkdirSync(profile, { recursive: true });
     forgetTabs();
@@ -1169,13 +1311,14 @@ async function open(url, state, fresh = false) {
   saveState(state);
   busy(true, page.id);
   const cdp = await attach(page, undefined, true);
+  cdp.brief = brief;
   try {
     if (!fresh) await toFront(cdp, page.id);
     const note = fresh && url && url !== 'about:blank' ? await navigate(cdp, url) : null;
     const title = await evaluate(cdp, 'document.title').catch(() => '');
     await print(JSON.stringify({ tab: page.id, title, url: await evaluate(cdp, 'location.href').catch(() => url), profile, port }));
     if (note) await print(note);
-    else if (url && url !== 'about:blank') await print(await shortSnapshot(cdp));
+    else if (url && url !== 'about:blank') await print(await shortSnapshot(cdp, undefined, true));
     for (const n of cdp.notes) await print(n);
   } finally {
     cdp.close();
@@ -1214,19 +1357,150 @@ function flag(args, name) {
   return at >= 0 && !!args.splice(at, 1);
 }
 
+async function scan(cdp, { target, path, next, limit, collect, until }) {
+  const needle = target?.trim().toLowerCase();
+  const reached = until && pageCondition(cdp, until);
+  const views = [];
+  const seen = new Set();
+  let dialog = false;
+  cdp.on('Page.javascriptDialogOpening', () => { dialog = true; });
+  for (let step = 0; step <= limit; step++) {
+    if (step) execFileSync('wm', ['msg', 'seat', seat, 'busy'], { stdio: 'ignore' });
+    const view = {};
+    const surface = await snapshot(cdp, undefined, undefined, view);
+    if (!view.controls || view.unsafe || dialog) fail('scan stopped: page is unreadable or a dialog or browser check is open');
+    const screen = JSON.stringify([view.title, view.controls.map(row => row.line)]);
+    const repeated = seen.has(screen);
+    seen.add(screen);
+    if (reached && await reached()) {
+      if (dialog) fail('scan stopped after a dialog opened');
+      const lines = surface.split('\n');
+      await print(`found ${until}\n${lines.slice(0, 25).join('\n')}${lines.length > 25 ? '\n(more controls: snapshot --find=WORD)' : ''}`);
+      return;
+    }
+    const matches = needle ? view.controls.filter(row => collect
+      ? row.line.toLowerCase().includes(needle) : row.label.toLowerCase() === needle) : [];
+    const route = step ? path[step - 1] ?? next : 'starting view';
+    views.push({ route, ...view, matches });
+    if (!collect && matches.length) {
+      await print(`${view.title} (${route})\n${matches.slice(0, 20).map(row => row.line).join('\n')}`);
+      return;
+    }
+    if (repeated || step === limit || (!next && step === path.length)) break;
+    const label = (path[step] ?? next).trim().toLowerCase();
+    const candidates = view.controls.filter(row => row.label.toLowerCase() === label);
+    if (candidates.length !== 1 || !candidates[0].navigation) {
+      if (collect) break;
+      fail(`scan stopped at ${view.title}: navigation label "${path[step] ?? next}" is missing, ambiguous or unavailable`);
+    }
+    const link = await click(cdp, String(candidates[0].ref));
+    if (dialog) fail('scan stopped after a dialog opened');
+    await sleep(350);
+    if (link) await loaded(cdp, 2000);
+  }
+  if (!collect) fail(`scan did not find "${until ?? target}" after ${views.length - 1} navigation steps`);
+  for (const [index, view] of views.entries()) {
+    const current = index === views.length - 1;
+    const matches = view.matches.slice(0, 20).map(row => current ? row.line : row.line.replace(/^\[\d+\] /, ''));
+    await print(`${view.title} (${view.route}${current ? ', current view' : ''})\n${matches.join('\n') || '(no matches)'}${view.matches.length > 20 ? '\n(more matches omitted)' : ''}`);
+  }
+  await print(`scanned ${views.length} views${!next && views.length === path.length + 1 ? ' (all requested views)' : ' (stopped at limit, repeated view, or unavailable control)'}`);
+}
+
+function pageCondition(cdp, cond) {
+  const gone = cond.startsWith('gone:');
+  const what = gone ? cond.slice(5) : cond;
+  const url = /^url:(.*)$/s.exec(what)?.[1];
+  const text = /^text:(.*)$/s.exec(what)?.[1];
+  if (!(url ?? text ?? what).trim()) fail('expected a nonempty page condition', 2);
+  if (gone && url !== undefined) fail('gone: takes a selector or text:T', 2);
+  const test = text !== undefined ? `!!document.body?.innerText.includes(${JSON.stringify(text)})`
+    : `(() => { ${PAGE} return misuAll(document, ${JSON.stringify(what)}).some(misuShown); })()`;
+  return async () => {
+    if (url !== undefined) return evaluate(cdp, `location.href.includes(${JSON.stringify(url)})`, 3000);
+    for (const f of await frames(cdp)) {
+      if (!f.box.visible) continue;
+      try {
+        if (await run(cdp, f, test, 3000)) return !gone;
+      } catch (e) {
+        if (/not a valid selector|SyntaxError/.test(e.message)) fail(`not a CSS selector: ${what}`, 2);
+        throw e;
+      }
+    }
+    return gone;
+  };
+}
+
+async function waitFor(holds, timeout) {
+  const until = Date.now() + timeout;
+  do {
+    try {
+      if (await holds()) return true;
+    } catch (e) {
+      if (e instanceof Failure) throw e;
+      // Navigation can replace a frame while it is being checked.
+    }
+    if (Date.now() >= until) break;
+    await sleep(250);
+  } while (Date.now() <= until);
+  return false;
+}
+
+async function closeOwnedTab(state, tabId) {
+  if (!state.own.includes(tabId)) fail(`${tabId} is not one of your tabs; close only your own`);
+  const response = await fetch(`${api}/json/close/${tabId}`);
+  if (!response.ok) fail(`could not close tab ${tabId}: ${response.status}`);
+  state.own = state.own.filter(id => id !== tabId);
+  if (state.current === tabId) state.current = state.own.at(-1) ?? null;
+  saveState(state);
+  await print(state.current ? `closed; current tab now ${state.current}` : 'closed; no tabs of yours left');
+}
+
 async function main() {
   const args = process.argv.slice(2);
   if (args[0] === '--guard') return guard();
   let tabId = option(args, 'tab');
   const userTab = option(args, 'user-tab');
   const opts = { submit: option(args, 'submit'), dialog: option(args, 'dialog'), find: option(args, 'find'), from: option(args, 'from'), max: option(args, 'max'), timeout: option(args, 'timeout') };
+  const next = option(args, 'next');
+  const via = option(args, 'via');
+  const until = option(args, 'until');
+  const limit = Number(option(args, 'limit') ?? 4);
+  const collect = flag(args, 'collect') || via !== undefined;
+  const expect = option(args, 'expect');
+  const closeAfter = flag(args, 'close-on-success');
+  const brief = flag(args, 'brief');
+  const jsonOutput = flag(args, 'json');
   const all = flag(args, 'all');
   let hard = flag(args, 'hard');
   const resend = flag(args, 'resend');
   let [command, ...rest] = args;
   if (!command || command === 'help' || command === '--help') return print(USAGE);
-  const COMMANDS = ['open', 'tabs', 'close-tab', 'goto', 'back', 'forward', 'reload', 'snapshot', 'text', 'click', 'hover', 'type', 'fill', 'form', 'select', 'upload', 'key', 'scroll', 'wait', 'shot', 'eval', 'close'];
+  const COMMANDS = ['open', 'tabs', 'close-tab', 'goto', 'back', 'forward', 'reload', 'snapshot', 'text', 'click', 'hover', 'type', 'fill', 'form', 'select', 'upload', 'key', 'scroll', 'scroll-find', 'scan', 'wait', 'shot', 'eval', 'close'];
   if (!COMMANDS.includes(command)) fail(`no command ${command}; the commands: ${COMMANDS.join(', ')} (help: what each takes)`, 2);
+  const path = via === undefined ? rest.slice(1) : via.split('|').map(label => label.trim());
+  const jsonMax = Number(opts.max ?? 4000);
+  if (jsonOutput && command !== 'snapshot') fail('--json applies to snapshot', 2);
+  if (jsonOutput && (!Number.isInteger(jsonMax) || jsonMax < 0 || jsonMax > 30000)) fail('snapshot --json --max must be 0–30000', 2);
+  if (command === 'scan') {
+    if (opts.dialog !== undefined || userTab) fail('scan uses your own tab and stops on dialogs', 2);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 8) fail('scan limit must be 1–8', 2);
+    if (until !== undefined) {
+      if (!until.startsWith('text:') || !until.slice(5).trim() || !next?.trim() || collect || rest.length) {
+        fail('use scan --next=LABEL --until="text:TEXT"', 2);
+      }
+    } else if (!rest[0]?.trim() || path.some(label => !label.trim())
+        || (next === undefined ? !path.length || path.length > limit || (via !== undefined && rest.length !== 1)
+          : !next.trim() || rest.length !== 1 || via !== undefined)) {
+      fail('use scan LABEL --next=LABEL or scan WORD --via="VIEW 2|VIEW 3"', 2);
+    }
+  }
+  if (expect !== undefined && !['click', 'form'].includes(command)) fail('--expect applies to click or form', 2);
+  if (closeAfter && (expect === undefined || userTab)) fail('--close-on-success needs --expect and a tab of your own', 2);
+  const expectTimeout = opts.timeout === undefined ? 10000 : Number(opts.timeout);
+  if (expect !== undefined && (!Number.isFinite(expectTimeout) || expectTimeout <= 0 || expectTimeout > 30000)) {
+    fail('--expect timeout must be 1–30000 ms', 2);
+  }
   // The seat's work, for the bar's agent button; refused while the user
   // has it switched off, and so is everything here.
   try {
@@ -1247,14 +1521,14 @@ async function main() {
   if (command === 'key' && rest[0] && braveKey(rest[0])) {
     const as = braveKey(rest[0]);
     if (as === 'address') fail("Brave's address bar takes no keys from here: goto URL", 2);
-    if (as === 'new-tab') { await open('about:blank', loadState(), true); return startGuard(); }
+    if (as === 'new-tab') { await open('about:blank', loadState(), true, brief); return startGuard(); }
     hard = as.endsWith('--hard');
     [command, ...rest] = [as.split(' ')[0]];
   }
   const state = loadState();
   if (command === 'open') {
     busy(true);
-    try { await open(rest[0], state); } finally { busy(false); }
+    try { await open(rest[0], state, false, brief); } finally { busy(false); }
     return startGuard();
   }
   if (command === 'close') {
@@ -1299,25 +1573,22 @@ async function main() {
     if (!tabId) fail('no tab of yours is open: open URL first (or name one with --tab=ID)');
   }
   const page = list.find(p => p.id === tabId);
-  if (command === 'close-tab') {
-    if (!state.own.includes(tabId)) fail(`${tabId} is not one of your tabs; close only your own`);
-    await fetch(`${api}/json/close/${tabId}`);
-    state.own = state.own.filter(id => id !== tabId);
-    if (state.current === tabId) state.current = state.own.at(-1) ?? null;
-    saveState(state);
-    return print(state.current ? `closed; current tab now ${state.current}` : 'closed; no tabs of yours left');
-  }
+  if (command === 'close-tab') return closeOwnedTab(state, tabId);
   if (state.own.includes(tabId)) state.current = tabId;
   saveState(state);
   busy(true, tabId);
   const cdp = await attach(page, opts.dialog, ['goto', 'reload', 'back', 'forward'].includes(command));
+  cdp.brief = brief || jsonOutput || command === 'scan';
+  cdp.find = opts.find;
   try {
-    if (['click', 'hover', 'type', 'fill', 'select', 'upload', 'key', 'scroll', 'shot'].includes(command)) await toFront(cdp, tabId);
+    const expected = expect === undefined ? null : pageCondition(cdp, expect);
+    if (expected && await expected()) fail(`already observed ${expect}; no action taken`);
+    if (['click', 'hover', 'type', 'fill', 'select', 'upload', 'key', 'scroll', 'scroll-find', 'scan', 'shot'].includes(command)) await toFront(cdp, tabId);
     // The arguments each command needs.
     const [needs, what] = {
       goto: [1, 'a URL'], click: [1, 'a target'], hover: [1, 'a target'], type: [1, 'text'], fill: [2, 'text and a target'],
       select: [2, 'a target and an option'], upload: [2, 'a target and files'], key: [1, 'a key'], scroll: [1, 'pixels'],
-      wait: [1, 'a condition'], shot: [1, 'a file'], eval: [1, 'JavaScript'],
+      'scroll-find': [1, 'text to find'], wait: [1, 'a condition'], shot: [1, 'a file'], eval: [1, 'JavaScript'],
     }[command] ?? [0];
     if (rest.length < needs) fail(`${command} needs ${what}`, 2);
     // Input actions that need nothing checked first, each saying what it caused (act).
@@ -1349,6 +1620,7 @@ async function main() {
         break;
       }
       case 'snapshot':
+        if (jsonOutput) return print(JSON.stringify(await jsonSnapshot(cdp, { ...opts, max: jsonMax })));
         await print(await snapshot(cdp, opts.find, opts.from));
         break;
       case 'text': {
@@ -1416,32 +1688,40 @@ async function main() {
           + (s.height > before ? ` (the page grew by ${s.height - before}px)` : ''));
         break;
       }
-      case 'wait': {
-        const cond = rest[0];
-        const gone = cond.startsWith('gone:');
-        const what = gone ? cond.slice(5) : cond;
-        const url = /^url:(.*)$/s.exec(what)?.[1];
-        const text = /^text:(.*)$/s.exec(what)?.[1];
-        if (gone && url !== undefined) fail('gone: takes a selector or text:T', 2);
-        // Shown, not merely present: hidden elements don't count. Any frame.
-        const test = text !== undefined ? `!!document.body?.innerText.includes(${JSON.stringify(text)})`
-          : `(() => { ${PAGE} return misuAll(document, ${JSON.stringify(what)}).some(misuShown); })()`;
-        const holds = async () => {
-          if (url !== undefined) return evaluate(cdp, `location.href.includes(${JSON.stringify(url)})`, 3000);
-          for (const f of await frames(cdp, false)) {
-            try { if (await run(cdp, f, test, 3000)) return true; } catch (e) {
-              if (/not a valid selector|SyntaxError/.test(e.message)) fail(`not a CSS selector: ${what}`, 2);
-            }
-          }
-          return false;
-        };
-        const until = Date.now() + (Number(opts.timeout) || 10000);
+      case 'scan':
+        await scan(cdp, { target: rest[0], path, next, limit, collect, until });
+        break;
+      case 'scroll-find': {
+        const target = rest[0].trim();
+        if (!target) fail('scroll-find needs text to find', 2);
+        const timeout = opts.timeout === undefined ? 10000 : Number(opts.timeout);
+        if (!Number.isFinite(timeout) || timeout <= 0 || timeout > 30000) fail('scroll-find timeout must be 1–30000 ms', 2);
+        const until = Date.now() + timeout;
+        const needle = target.toLowerCase();
+        let previous;
+        let stationary = 0;
         for (;;) {
-          let ok = false;
-          try { ok = await holds(); } catch (e) { if (e instanceof Failure) throw e; /* navigating */ }
-          if (ok !== gone) break;
-          if (Date.now() > until) fail(`timed out waiting for ${cond}`);
-          await sleep(250);
+          const page = await evaluate(cdp, `({
+            text: document.body?.innerText ?? "",
+            x: innerWidth / 2, y: innerHeight / 2,
+            offset: scrollY, height: document.documentElement.scrollHeight
+          })`, Math.min(2000, Math.max(1, until - Date.now())));
+          if (textLines(page.text).some(line => line.toLowerCase().includes(needle))) {
+            await print(`found: ${target}\n${await snapshot(cdp, target)}`);
+            break;
+          }
+          if (Date.now() >= until) fail(`timed out scrolling for ${target}`);
+          stationary = previous?.offset === page.offset && previous.height === page.height ? stationary + 1 : 0;
+          if (stationary >= 2) fail(`page stopped scrolling before finding ${target}`);
+          previous = page;
+          await mouse(cdp, 'mouseWheel', page, { deltaX: 0, deltaY: Math.max(1, Math.round(page.y * 1.6)) });
+          await sleep(Math.min(500, Math.max(0, until - Date.now())));
+        }
+        break;
+      }
+      case 'wait': {
+        if (!await waitFor(pageCondition(cdp, rest[0]), Number(opts.timeout) || 10000)) {
+          fail(`timed out waiting for ${rest[0]}`);
         }
         await print('ok');
         break;
@@ -1471,6 +1751,11 @@ async function main() {
       }
     }
     for (const note of cdp.notes) await print(note);
+    if (expected) {
+      if (!await waitFor(expected, expectTimeout)) fail(`action ran; did not observe ${expect}. Check the page before retrying.`);
+      await print(`verified: ${expect}`);
+      if (closeAfter) await closeOwnedTab(state, tabId);
+    }
   } finally {
     cdp.close();
     busy(false);
