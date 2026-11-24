@@ -115,7 +115,7 @@ When you add a package or an installed file, put it in its module's
 
 `.agents/skills/` holds the workflows: `add-module`, `add-bar-plugin`,
 `test-in-vm`, `browser-eval` (measures agents on web tasks with
-`misu-ai-browser`).
+`misu-ai-browser`), `zed-eval` (the same for their own Zed with `misu-ai-zed`).
 
 ## Rules
 
