@@ -943,6 +943,7 @@ async function act(cdp, page, state, action) {
   url = await location() ?? url;
   const said = [];
   if (url !== before || loadedNew) {
+    cdp.loadedPage = true;
     await loaded(cdp);
     if (!loadedNew) {
       // An in-page route: routers swap the content and title after the URL.
@@ -964,6 +965,7 @@ async function act(cdp, page, state, action) {
     for (const [id, u] of await frameUrls()) {
       if (framesBefore.has(id) && framesBefore.get(id) !== u) {
         frameChanged = true;
+        cdp.frameLoaded = true;
         said.push(`a frame is now at: ${u}`);
         // What it shows now (a confirmation, often), as the page's text would be.
         const f = (await frames(cdp, false).catch(() => [])).find(f => f.id === id);
@@ -1841,6 +1843,10 @@ async function main() {
       await print(`verified: ${expect}`);
     }
     if (closeAfter) await closeOwnedTab(state, tabId);
+    // A submit or a new page often ends a task: the tab is still open.
+    else if (!userTab && ['click', 'form', 'fill', 'type'].includes(command) && (cdp.loadedPage || cdp.frameLoaded || opts.submit)) {
+      await print('(when the task is done, close this tab: misu-ai-browser close-tab)');
+    }
   } finally {
     cdp.close();
     busy(false);
