@@ -18,6 +18,7 @@ test/browser-eval/run.mjs --model haiku,luna           # Claude Code's misu-web 
 test/browser-eval/run.mjs --repeat 1 frame editor     # named tasks, once
 test/browser-eval/run.mjs order login frame dialog signup  # optional smoke checks
 test/browser-eval/run.mjs --model luna --toon paged   # require a TOON page read
+test/browser-eval/run.mjs --model luna               # typed Luna via ChatGPT sign-in
 test/browser-eval/run.mjs --score DIR                  # print a finished run again
 ```
 
@@ -32,10 +33,12 @@ per turn than a subagent has. `EVAL_SKILL_FILE=FILE` puts another skill text
 in place of misu-ai-browser's, to compare two. `--plain` runs a whole Claude
 Code with the skill instead. The stream reports no final output count for a
 subagent, so its tokens out read low. `gpt-*` models (`luna` is `gpt-6-luna`, the
-one comparable with haiku) run in Codex (`codex exec`) instead, with
-`misu-web.toml`'s instructions and effort, from an empty folder; Codex
+one comparable with haiku) run in Codex (`codex exec`) instead. Luna defaults to the typed browser worker using ChatGPT sign-in.
+`--lean-parent` runs the previous Codex parent setup. `--main-thread` and `--toon` use
+standalone Codex sessions with the installed role's instructions. Codex
 reports tokens but no cost, so cost is its tokens at the API list prices in
-`CODEX_PRICES` (models missing there show no cost), and `model s` is empty.
+`CODEX_PRICES` (models missing there show no cost), and `model s` is empty. Lean Luna scores workers separately and prints the
+parent and combined usage below the worker scores.
 Options: `--model` takes `fable`, `opus`, `sonnet`, `haiku` (pinned to full
 model names in `run.mjs`; update `MODELS` there when new versions come, and
 expect a break in the history) or full names; `-j` agents at a time
@@ -64,6 +67,11 @@ seat (must be none), `eval` writes to the page. Each run is compared with the
 previous run of the same model (`~/.cache/misu-browser-eval/history.jsonl`).
 
 Runs are noisy: compare pass rates over 3+ runs per task, not single runs.
+
+Before changing misu-ai-browser, its skill or misu-web, read
+`test/browser-eval/HANDOFF.md` (the state of the work and what's next) and
+`FINDINGS.md` beside it (what earlier rounds measured, kept and dropped:
+TOON output, brief output and others).
 
 ## Finding why
 

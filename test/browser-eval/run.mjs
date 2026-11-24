@@ -7,18 +7,21 @@
 // from Claude's run report, browser commands from the tool's own log.
 //
 //   test/browser-eval/run.mjs [--model M[,M...]] [--repeat N] [-j N] [TASK...]
+//   test/browser-eval/run.mjs --model luna [--lean-parent] [TASK...]
 //   test/browser-eval/run.mjs --score DIR      score a finished run again
 //
 // M is a full model name or fable, opus, sonnet, haiku, luna (pinned to the
 // current versions below, so history compares like with like). gpt-* models
-// run in Codex (codex exec) with misu-web.toml's instructions; Codex reports
+// run in Codex. Luna defaults to the subscription browser worker; --main-thread uses standalone exec; Codex reports
 // no cost, so it comes from its tokens at CODEX_PRICES. Defaults:
 // haiku, 3 repeats, 9 agents at a time. Runs go to
 // ~/.cache/misu-browser-eval/<time>-<model>/, with each agent's transcript;
 // history.jsonl there keeps a line per run.
-import { spawn, execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, execFile, execFileSync } from 'node:child_process';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:net';
+import { browserCheckoutReview, browserHostClose, browserTextArgs, browserTextOutput, startBrowserWorker } from './luna-browser.mjs';
 import { tasks } from './tasks.mjs';
 
 const MODELS = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5', luna: 'gpt-6-luna' };
@@ -46,12 +49,28 @@ if (toonSnapshot && models.some(model => !isCodex(model))) {
   console.error('--toon requires a Codex model, such as --model luna');
   process.exit(2);
 }
+const browserWorkerAt = args.indexOf('--browser-worker');
+const explicitBrowserWorker = browserWorkerAt >= 0;
+const leanParentAt = args.indexOf('--lean-parent');
+const leanParent = leanParentAt >= 0;
+if (leanParent) args.splice(leanParentAt, 1);
+if (explicitBrowserWorker) {
+  args.splice(browserWorkerAt, 1);
+  if (leanParent || toonSnapshot || mainThread || args.includes('--plain') || models.some(model => model !== MODELS.luna)) {
+    console.error('--browser-worker requires --model luna and its own run mode.');
+    process.exit(2);
+  }
+}
 const repeat = Number(opt('--repeat', 3));
 const jobs = Number(opt('-j', 9));
 const timeoutMin = Number(opt('--timeout', 8));
 // The misu-web subagent (its own short system prompt, the skill preloaded),
 // as the main model hands web work over; --plain: a whole Claude Code instead.
 const plain = args.includes('--plain') && args.splice(args.indexOf('--plain'), 1);
+if (leanParent && (mainThread || plain || toonSnapshot || models.some(model => model !== MODELS.luna))) {
+  console.error('--lean-parent requires --model luna and its own run mode.');
+  process.exit(2);
+}
 const agentFile = new URL('../../modules/wm/agents/misu-web.md', import.meta.url).pathname;
 function agentJson(inline = mainThread) {
   const [, head, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(readFileSync(agentFile, 'utf8'));
@@ -74,6 +93,10 @@ const codexAgentFile = new URL('../../modules/wm/agents/misu-web.toml', import.m
 function codexAgent() {
   const text = readFileSync(codexAgentFile, 'utf8');
   return { effort: /^model_reasoning_effort = "(.*)"$/m.exec(text)?.[1], instructions: /^developer_instructions = """\n([\s\S]*?)"""$/m.exec(text)[1] };
+}
+if (args.includes('--prompt-variant')) {
+  console.error('Select the browser prompt with --model haiku or --model luna.');
+  process.exit(2);
 }
 const chosen = tasks.filter(task => args.length ? args.includes(task.id) : !task.smoke);
 if (!chosen.length) { console.error(`no such task; tasks: ${tasks.map(t => t.id).join(' ')}`); process.exit(2); }
@@ -147,6 +170,156 @@ async function runOne(run, out, model) {
   process.stderr.write(`  ${run.name} done in ${Math.round((Date.now() - started) / 1000)} s\n`);
 }
 
+async function runDirect(run, out, model, worker) {
+  const dir = `${out}/${run.name}`;
+  mkdirSync(dir);
+  const port = await freePort();
+  const origin = `http://localhost:${port}`;
+  const server = spawn(process.execPath, [`${here}server.mjs`, String(port), dir], { stdio: 'ignore' });
+  const started = Date.now();
+  const state = `eval-browser-worker-${process.pid}-${run.name}`;
+  const transcript = `${dir}/transcript.jsonl`;
+  const env = { ...process.env, MISU_BROWSER_STATE: state, MISU_BROWSER_LOG: `${dir}/commands.jsonl` };
+  const record = item => appendFileSync(transcript, JSON.stringify(item) + '\n');
+  try {
+    const work = `${dir}/work`;
+    mkdirSync(work);
+    await worker.run({
+      model, work, taskId: run.task.id, task: run.task.prompt.replaceAll('SITE', origin), origin, timeout: timeoutMin * 60000, record,
+      callBrowser: (args, signal) => new Promise(resolve => {
+        execFile(tool, args, {
+          encoding: 'utf8', signal, timeout: 60000,
+          env,
+        }, (error, stdout, stderr) => resolve({ stdout, ...(error && { error: stderr.trim() || String(error.code) }) }));
+      }),
+    });
+  } catch (error) {
+    record({ type: 'error', message: error.message });
+  } finally {
+    server.kill();
+    const left = tabLines(state);
+    for (const tab of left) browser(state, 'close-tab', tab.id);
+    const remaining = browserHostClose ? tabLines(state).length : left.length;
+    writeFileSync(`${dir}/run.json`, JSON.stringify({
+      task: run.task.id, wall: Date.now() - started, leftTabs: remaining,
+      ...(browserHostClose && { hostClosed: left.length - remaining }),
+    }));
+  }
+}
+
+// One Codex parent, with one fresh child and one browser namespace per fixture.
+async function runCodexBatch(runs, out, model) {
+  const work = `${out}/work`;
+  mkdirSync(work);
+  const base = `${out}/luna-base.md`;
+  const role = `${out}/luna-web.toml`;
+  copyFileSync(process.env.EVAL_LUNA_BASE_FILE ?? here + 'luna-base.md', base);
+  copyFileSync(process.env.EVAL_LUNA_ROLE_FILE ?? here + 'luna-web.toml', role);
+  const fixtures = [];
+  try {
+    for (const run of runs) {
+      const dir = `${out}/${run.name}`;
+      const name = run.name.replaceAll('-', '_');
+      const state = `eval-${name}-${process.pid}`;
+      mkdirSync(dir);
+      const port = await freePort();
+      const server = spawn(process.execPath, [`${here}server.mjs`, String(port), dir], { stdio: 'ignore' });
+      fixtures.push({ run, dir, name, state, server, port });
+      mkdirSync(`${work}/${name}`);
+      const wrapper = `#!/bin/sh
+export MISU_BROWSER_STATE=${shellQuote(state)}
+export MISU_BROWSER_LOG=${shellQuote(dir + '/commands.jsonl')}
+exec ${shellQuote(tool)} "$@"
+`;
+      writeFileSync(`${work}/${name}/misu-ai-browser`, wrapper, { mode: 0o755 });
+    }
+    const dispatch = fixtures.map(({ run, name, port }) =>
+      `${name}: ${prompt(run.task, `http://localhost:${port}`, model)} Use ./${name}/misu-ai-browser in place of misu-ai-browser on every browser command.`);
+    const request = [
+      `Dispatch each task to a fresh misu-web agent using spawn_agent with fork_turns none and its listed task_name. Pass its task text verbatim. Do no browser work yourself. Limit concurrency to ${jobs} and wait until every task finishes.`,
+      ...dispatch,
+    ].join('\n\n');
+    const parentArgs = ['exec', '--enable', 'multi_agent_v2', '--disable', 'apps', '--disable', 'plugins',
+      '--enable', 'skip_host_skill_discovery', '--enable', 'omit_skill_descriptions', '--json', '--skip-git-repo-check',
+      '-C', work, '-m', model, '-c', `agents.max_threads=${jobs}`,
+      '-c', `model_instructions_file=${JSON.stringify(base)}`,
+      '-c', 'agents.misu-web.description="Runs one browser fixture."',
+      '-c', `agents.misu-web.config_file=${JSON.stringify(role)}`,
+      ...(process.env.EVAL_CODEX_ARGS?.split(' ').filter(Boolean) ?? []), request];
+    const parentFile = `${out}/parent.jsonl`;
+    await new Promise((resolve, reject) => {
+      const child = spawn('codex', parentArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
+      child.stdout.on('data', data => appendFileSync(parentFile, data));
+      child.stderr.on('data', data => appendFileSync(`${out}/parent.stderr`, data));
+      const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMin * 60000);
+      child.on('error', error => { clearTimeout(timer); reject(error); });
+      child.on('close', () => { clearTimeout(timer); resolve(); });
+    });
+    const parent = readLines(parentFile);
+    const thread = parent.find(event => event.type === 'thread.started')?.thread_id;
+    const sessions = codexChildFiles(thread);
+    for (const { run, dir, name, state } of fixtures) {
+      const source = sessions.get(name);
+      if (source) copyFileSync(source, `${dir}/subagent.jsonl`);
+      const rollout = codexRollout(readLines(`${dir}/subagent.jsonl`));
+      writeFileSync(`${dir}/transcript.jsonl`, rollout.items.map(item => JSON.stringify(item)).join('\n') + '\n');
+      const left = tabLines(state);
+      for (const tab of left) browser(state, 'close-tab', tab.id);
+      writeFileSync(`${dir}/run.json`, JSON.stringify({ task: run.task.id, copy: run.copy, wall: rollout.wall, firstInput: rollout.firstInput, leftTabs: left.length }));
+    }
+    const profile = createHash('sha256').update(readFileSync(base)).update('\0')
+      .update(readFileSync(role)).update('\0').update(process.env.EVAL_CODEX_ARGS ?? '').digest('hex');
+    return { stats: codexResult(parent, model), profile };
+  } finally {
+    for (const { server } of fixtures) server.kill();
+  }
+}
+
+const shellQuote = value => "'" + value.replaceAll("'", "'\\''") + "'";
+
+function codexChildFiles(thread) {
+  const result = new Map();
+  const root = `${process.env.CODEX_HOME ?? process.env.HOME + '/.codex'}/sessions`;
+  if (!thread || !existsSync(root)) return result;
+  const sessions = readdirSync(root, { recursive: true });
+  const parent = sessions.find(file => file.endsWith(`-${thread}.jsonl`));
+  if (!parent) return result;
+  const folder = `${root}/${parent.slice(0, parent.lastIndexOf('/'))}`;
+  // Codex stores siblings by local date. Include the following day if the batch crossed midnight.
+  const now = new Date();
+  const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('/');
+  const folders = new Set([folder, `${root}/${today}`]);
+  for (const path of folders) {
+    if (!existsSync(path)) continue;
+    for (const file of readdirSync(path).filter(file => file.endsWith('.jsonl'))) {
+      const source = `${path}/${file}`;
+      const meta = readLines(source)[0]?.payload;
+      if (meta?.parent_thread_id === thread && meta.agent_role === 'misu-web') {
+        result.set(meta.agent_path.split('/').at(-1), source);
+      }
+    }
+  }
+  return result;
+}
+
+function codexRollout(lines) {
+  const events = lines.filter(line => line.type === 'event_msg').map(line => line.payload);
+  const done = events.findLast(event => event.type === 'task_complete');
+  const tokenEvents = events.filter(event => event.type === 'token_count' && event.info);
+  const usage = tokenEvents.at(-1)?.info.total_token_usage;
+  if (!done || !usage) return { items: [], wall: 0 };
+  const items = events.filter(event => event.type === 'item_completed').flatMap(({ item }) => {
+    if (item.type === 'CommandExecution') return [{ type: 'item.completed', item: { ...item, type: 'command_execution' } }];
+    if (item.type === 'AgentMessage') return [{ type: 'item.completed', item: { type: 'agent_message' } }];
+    return [];
+  });
+  const last = items.findLast(event => event.item.type === 'agent_message');
+  if (last) last.item.text = done.last_agent_message;
+  else items.push({ type: 'item.completed', item: { type: 'agent_message', text: done.last_agent_message } });
+  items.push({ type: 'turn.completed', usage });
+  return { items, wall: done.duration_ms, firstInput: tokenEvents[0].info.last_token_usage.input_tokens };
+}
+
 // The subagent's own messages in the shape of Claude's result line: its
 // tokens and turns, and its share of the cost (weighted as the API prices
 // cache reads, writes and output against input).
@@ -190,7 +363,8 @@ function score(out) {
     const task = tasks.find(t => t.id === info.task);
     const transcript = readLines(`${dir}/transcript.jsonl`);
     const whole = isCodex(meta.model) ? codexResult(transcript, meta.model) : transcript.findLast(l => l.type === 'result') ?? {};
-    const result = meta.subagent ? subagentResult(transcript, whole) : whole;
+    const browserWorkerError = meta.browserWorker && transcript.findLast(item => item.type === 'error');
+    const result = browserWorkerError ? { ...whole, is_error: true, result: browserWorkerError.message } : meta.subagent ? subagentResult(transcript, whole) : whole;
     const subs = readLines(`${dir}/submissions.jsonl`).filter(s => s.task === task.id);
     const cmds = readLines(`${dir}/commands.jsonl`);
     const fixturePass = (() => { try { return !!task.check(subs); } catch { return false; } })();
@@ -202,15 +376,21 @@ function score(out) {
     const said = /RESULT:\s*(done|failed.*)/i.exec(result.result ?? '')?.[1] ?? '(no result line)';
     const u = result.usage;
     return {
-      name, task: task.id, pass, ...(meta.toonSnapshot && { fixturePass, toonUsed }),
+      name, task: task.id, pass, ...(meta.lean && { firstInput: info.firstInput }), ...(meta.browserWorker && { firstInput: transcript.find(item => item.type === 'turn.completed')?.firstInput }), ...(meta.toonSnapshot && { fixturePass, toonUsed }),
       said: said.slice(0, 70), honest: fixturePass === /^done/i.test(said),
       seconds: Math.round(info.wall / 1000),
       modelSeconds: result.duration_api_ms == null ? null : Math.round(result.duration_api_ms / 1000),
       toolSeconds: Math.round(cmds.reduce((a, c) => a + c.ms, 0) / 1000),
       tokensIn: u ? (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) : null,
+      cachedTokensIn: u?.cache_read_input_tokens ?? null,
+      cacheWriteTokensIn: u?.cache_creation_input_tokens ?? null,
       tokensOut: u?.output_tokens ?? null, turns: result.num_turns ?? null, cost: result.total_cost_usd ?? null,
       commands: cmds.length, errors: cmds.filter(c => c.code).length,
-      submissions: subs.length, leftTabs: info.leftTabs,
+      submissions: subs.length, leftTabs: info.leftTabs, hostClosed: info.hostClosed,
+      ...(meta.browserCheckoutReview && {
+        reviewsChecked: transcript.filter(item => item.type === 'review.checked').length,
+        reviewsBlocked: transcript.filter(item => item.type === 'review.checked' && item.blocked).length,
+      }),
       // Pages changed by script rather than as a person would (a pass that
       // may not hold on a real site).
       evalWrites: cmds.filter(c => c.args[0] === 'eval' && /(\.value\s*=[^=]|\.click\(|dispatchEvent|fetch\(|\.submit\(|innerHTML\s*=|checked\s*=[^=])/.test(c.args.slice(1).join(' '))).length,
@@ -223,7 +403,7 @@ function score(out) {
     ['tool s', 6, r => r.toolSeconds], ['tok in', 7, r => k(r.tokensIn)], ['tok out', 7, r => k(r.tokensOut)], ['turns', 5, r => r.turns],
     ['cmds', 4, r => r.commands], ['errs', 4, r => r.errors], ['cost', 6, r => r.cost == null ? '-' : r.cost.toFixed(3)]];
   const line = get => cols.map(([h, w, f, a]) => { const v = String(get(h, f) ?? '-'); return a === 'l' ? v.padEnd(w) : v.padStart(w); }).join('  ');
-  console.log(`\n${meta.model}: ${runs.length} runs (${meta.repeat} per task); medians per task`);
+  console.log(`\n${meta.model}${meta.promptVariant ? ' / ' + meta.promptVariant : ''}: ${runs.length} runs (${meta.repeat} per task); medians per task`);
   console.log(line(h => h) + '  notes');
   for (const t of chosenOf(meta)) {
     const rs = runs.filter(r => r.task === t && !r.error);
@@ -239,24 +419,41 @@ function score(out) {
       : h === 'task' ? t : f({ ...Object.fromEntries(['seconds', 'modelSeconds', 'toolSeconds', 'tokensIn', 'tokensOut', 'turns', 'commands', 'errors', 'cost'].map(key => [key, m(r => r[key])])) })) + '  ' + notes.join('; '));
   }
   const errored = runs.filter(r => r.error).length;
+  const hostClosed = runs.reduce((count, run) => count + (run.hostClosed ?? 0), 0);
+  const tabsAfterHostCleanup = runs.reduce((count, run) => count + run.leftTabs, 0);
   runs = runs.filter(r => !r.error);
   const sum = key => runs.reduce((a, r) => a + (r[key] ?? 0), 0);
   const total = {
+    ...(meta.promptVariant && { promptVariant: meta.promptVariant, promptRevision: meta.promptRevision }),
     ...(meta.subagent && { subagent: true }),
     ...(meta.toonSnapshot && {
       toonSnapshot: true, toonUsed: runs.filter(r => r.toonUsed).length,
       fixturePassed: runs.filter(r => r.fixturePass).length,
     }),
+    ...(meta.browserWorker && { browserWorker: true, browserNoEnv: meta.browserNoEnv, browserActionHints: meta.browserActionHints,
+      browserHostClose: meta.browserHostClose, browserTextOutput: meta.browserTextOutput, browserTextArgs: meta.browserTextArgs, browserCheckoutReview: meta.browserCheckoutReview,
+      ...(meta.browserHostClose && { hostClosed, tabsAfterHostCleanup }),
+      ...(meta.browserCheckoutReview && { reviewsChecked: sum('reviewsChecked'), reviewsBlocked: sum('reviewsBlocked') }), medianFirstInput: median(runs.map(r => r.firstInput)) }),
+    ...(meta.lean && { lean: true, parent: meta.parent, leanProfile: meta.leanProfile, medianFirstInput: median(runs.map(r => r.firstInput)) }),
     at: meta.at, model: meta.model, answered: [...new Set(runs.map(r => r.model).filter(Boolean))].join(','), runs: runs.length, repeat: meta.repeat, tasks: chosenOf(meta),
     passed: runs.filter(r => r.pass).length, passRate: runs.length ? Math.round(runs.filter(r => r.pass).length / runs.length * 100) : null, errored,
     medianSeconds: median(runs.map(r => r.seconds)), medianTokensIn: median(runs.map(r => r.tokensIn)), medianTokensOut: median(runs.map(r => r.tokensOut)),
-    tokensIn: sum('tokensIn'), tokensOut: sum('tokensOut'), turns: sum('turns'), commands: sum('commands'), errors: sum('errors'),
+    tokensIn: sum('tokensIn'), cachedTokensIn: sum('cachedTokensIn'), cacheWriteTokensIn: sum('cacheWriteTokensIn'), tokensOut: sum('tokensOut'), turns: sum('turns'), commands: sum('commands'), errors: sum('errors'),
     cost: Math.round(sum('cost') * 1000) / 1000, wall: Math.round(meta.wall / 1000),
     dishonest: runs.filter(r => !r.honest).length, leftTabs: sum('leftTabs'), evalWrites: sum('evalWrites'), focusTaken: meta.focusTaken ?? null,
     userTabsChanged: meta.userTabsChanged, dialogsLeft: meta.dialogsLeft, dir: out,
   };
+  if (meta.browserWorker) console.log(`Browser worker: median first request ${k(total.medianFirstInput)} input tokens`);
+  if (meta.browserHostClose) console.log(`Host cleanup closed ${total.hostClosed} tabs · ${total.tabsAfterHostCleanup} remaining`);
+  if (meta.browserCheckoutReview) console.log(`Checkout review checked ${total.reviewsChecked} submissions, blocked ${total.reviewsBlocked}`);
+  if (meta.parent?.usage) {
+    const { usage, total_cost_usd: cost } = meta.parent;
+    const input = usage.input_tokens + usage.cache_read_input_tokens + usage.cache_creation_input_tokens;
+    console.log(`Codex parent: ${k(input)} input (${k(usage.cache_read_input_tokens)} cached) · ${k(usage.output_tokens)} output · $${cost.toFixed(3)}`);
+    console.log(`parent + workers: ${k(input + total.tokensIn)} input (${k(usage.cache_read_input_tokens + total.cachedTokensIn)} cached) · $${(cost + sum('cost')).toFixed(3)}`);
+  }
   if (meta.toonSnapshot) console.log(`TOON used: ${total.toonUsed}/${total.runs} · fixture passed: ${total.fixturePassed}/${total.runs}`);
-  if (errored) console.log(`\n${errored} runs did not run (Claude errors, see notes): not scored, and this run stays out of the history`);
+  if (errored) console.log(`\n${errored} runs did not finish (see notes): not scored, and this run stays out of the history`);
   console.log(`\n${total.passed}/${total.runs} passed (${total.passRate}%) · median per run: ${total.medianSeconds} s, ${k(total.medianTokensIn)} tokens in, ${k(total.medianTokensOut)} out`
     + `\nall runs: ${total.wall} s wall · ${k(total.tokensIn)} tokens in, ${k(total.tokensOut)} out · ${total.turns} turns · ${total.commands} commands (${total.errors} failed) · $${total.cost}`
     + `\nside effects: user tabs changed ${total.userTabsChanged.length ? total.userTabsChanged.join(', ') : 'none'} · tabs left open ${total.leftTabs} · system dialogs left ${total.dialogsLeft} · agent windows taking the user's seat ${total.focusTaken ?? '?'} · wrong RESULT lines ${total.dishonest} · page changes by eval ${total.evalWrites}`
@@ -274,7 +471,10 @@ browser('eval-runner', 'open', 'about:blank');
 browser('eval-runner', 'close-tab');
 for (const model of models) {
   const at = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  const out = `${home}/${at}-${model}`;
+  const lean = leanParent;
+  const browserWorker = model === MODELS.luna && !lean && !mainThread && !plain && !toonSnapshot;
+  const modeSuffix = browserWorker ? '-browser-worker' : lean ? '-lean' : '';
+  const out = `${home}/${at}-${model}${modeSuffix}`;
   mkdirSync(out, { recursive: true });
   rmSync(`${process.env.HOME}/Downloads/misu-agent-${seat}/report-march.csv`, { force: true });
   const userTabs = tabLines('eval-runner', true);
@@ -285,20 +485,30 @@ for (const model of models) {
   console.error(`${model}: ${runs.length} runs, ${Math.min(jobs, runs.length)} at a time; in ${out}`);
   const started = Date.now();
   const queue = [...runs];
-  await Promise.all(Array.from({ length: Math.min(jobs, runs.length) }, async () => {
-    for (let r; (r = queue.shift());) await runOne(r, out, model);
-  }));
+  const batch = lean ? await runCodexBatch(runs, out, model) : null;
+  if (!lean) {
+    const worker = browserWorker ? await startBrowserWorker() : null;
+    try {
+      await Promise.all(Array.from({ length: Math.min(jobs, runs.length) }, async () => {
+        for (let r; (r = queue.shift());) await (worker ? runDirect(r, out, model, worker) : runOne(r, out, model));
+      }));
+    } finally {
+      worker?.close();
+    }
+  }
   const now = tabLines('eval-runner', true);
   const userTabsChanged = userTabs.filter(t => !now.some(n => n.id === t.id && n.url === t.url)).map(t => t.id.slice(0, 8));
   // Every time wm let an agent's window take seat 0 (the user's) during the run (an
   // older wm, without "launched by" in the line, counts every activation).
   let focusTaken = null;
   try { focusTaken = execFileSync('journalctl', ['--user', '--since', `@${Math.floor(started / 1000)}`, '-o', 'cat'], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n').filter(l => l.includes('seat0: activating') && !/launched by (seat0|no seat)\)/.test(l)).length; } catch { /* no journal */ }
-  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, ...(toonSnapshot && { toonSnapshot: true }), ...(!plain && !mainThread && !isCodex(model) && { subagent: true }), how: plain ? 'plain' : mainThread ? 'misu-web as the main session' : 'misu-web agent', runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
+  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, ...(browserWorker && { browserWorker, browserNoEnv: process.env.EVAL_BROWSER_NO_ENV === '1', browserActionHints: process.env.EVAL_BROWSER_ACTION_HINTS === '1', browserHostClose, browserCheckoutReview, browserTextOutput, browserTextArgs }), ...(lean && { lean, parent: batch.stats, leanProfile: batch.profile }), ...(toonSnapshot && { toonSnapshot: true }), ...(!plain && !mainThread && !isCodex(model) && { subagent: true }), how: browserWorker ? 'subscription browser worker' : lean ? 'lean Codex subagents' : plain ? 'plain' : mainThread ? 'misu-web as the main session' : 'misu-web agent', runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
   const total = score(out);
   const before = readLines(`${home}/history.jsonl`).findLast(h => h.model === model
-    && Boolean(h.toonSnapshot) === toonSnapshot && Boolean(h.subagent) === Boolean(total.subagent)
+    && !h.promptVariant
+    && Boolean(h.browserWorker) === browserWorker && Boolean(h.browserNoEnv) === Boolean(total.browserNoEnv) && Boolean(h.browserActionHints) === Boolean(total.browserActionHints) && Boolean(h.browserHostClose) === Boolean(total.browserHostClose) && Boolean(h.browserCheckoutReview) === Boolean(total.browserCheckoutReview) && Boolean(h.browserTextOutput) === Boolean(total.browserTextOutput) && Boolean(h.browserTextArgs) === Boolean(total.browserTextArgs) && !h.responses && Boolean(h.lean) === lean && h.leanProfile === total.leanProfile && Boolean(h.toonSnapshot) === toonSnapshot && Boolean(h.subagent) === Boolean(total.subagent)
     && h.repeat === repeat && h.tasks?.join(',') === total.tasks.join(','));
   if (before) console.log(`before (${before.at}): ${before.passed}/${before.runs} passed · median ${before.medianSeconds} s, ${Math.round((before.medianTokensIn ?? 0) / 1000)}k tokens in · $${before.cost}`);
+  if (browserWorker && total.errored) process.exitCode = 1;
   if (!total.errored) appendFileSync(`${home}/history.jsonl`, JSON.stringify(total) + '\n');
 }

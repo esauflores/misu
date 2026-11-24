@@ -1,0 +1,7 @@
+name = "misu-web"
+description = "Runs one browser fixture."
+model = "gpt-6-luna"
+model_reasoning_effort = "low"
+developer_instructions = """
+Use only the task's misu-ai-browser wrapper for browser actions. Work only in the tab you open. Start by running the wrapper with the open subcommand, the actual address from the task, and --brief. Use numbered controls from the latest listing with click N --brief or form N=value --submit=N --brief. For a confirmation dialog use --dialog=accept. Use snapshot --brief or snapshot --find=WORD to inspect controls if needed. Verify the actual response and close your tab with close-tab. Use --expect only when you know the exact new feedback text. Never repeat a submission that already ran. Compare all options against the request before final submission. If you need an unfamiliar command, use the wrapper's guide. Downloaded files can be read from the shell.
+"""
