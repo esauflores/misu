@@ -295,7 +295,18 @@ async function attach(page, policy, navigating) {
 
 // Run an expression in a frame (as frames() lists them), or in the page.
 async function run(cdp, f, expression, timeout) {
-  const r = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, ...(f.contextId && { contextId: f.contextId }) }, timeout, f.sessionId);
+  const send = () => cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, ...(f.contextId && { contextId: f.contextId }) }, timeout, f.sessionId);
+  let r;
+  try { r = await send(); } catch (e) {
+    // A frame that loaded another page keeps its id but not our world in it:
+    // make the world again (the new page may still be starting) and retry.
+    if (!f.id || f.top || !/Cannot find context/.test(e.message)) throw e;
+    for (let i = 0; ; i++) {
+      const w = await cdp.send('Page.createIsolatedWorld', { frameId: f.id, worldName: 'misu' }, 3000, f.sessionId).catch(() => null);
+      if (w) { f.contextId = w.executionContextId; cdp.worlds?.set(f.id, f.contextId); }
+      try { r = await send(); break; } catch (e2) { if (i >= 4 || !/Cannot find context/.test(e2.message)) throw e2; await sleep(200); }
+    }
+  }
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
   return r.result.value;
 }
@@ -954,6 +965,10 @@ async function act(cdp, page, state, action) {
       if (framesBefore.has(id) && framesBefore.get(id) !== u) {
         frameChanged = true;
         said.push(`a frame is now at: ${u}`);
+        // What it shows now (a confirmation, often), as the page's text would be.
+        const f = (await frames(cdp, false).catch(() => [])).find(f => f.id === id);
+        const t = f ? await run(cdp, f, 'document.body?.innerText ?? ""', 3000).catch(() => '') : '';
+        said.push(...show('it shows:', textLines(t), 12));
       }
     }
     // What changed on the page, so seeing it takes no command of its own.
