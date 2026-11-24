@@ -29,7 +29,8 @@ const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab
                          as in shot)
   hover TARGET           move the pointer there (menus that open on hover)
   type TEXT [TARGET]     type TEXT at the cursor (clicking TARGET first)
-  fill TEXT TARGET       replace a text field's text (dates and times too)
+  fill TEXT TARGET       replace a text field's text (dates and times too);
+                         --submit=N clicks N after (type too)
   form N=VALUE... [--submit=N]
                          set several fields at once (text, dropdowns by
                          option, checkboxes on/off, radios on), then click N;
@@ -970,7 +971,7 @@ async function act(cdp, page, state, action) {
 const pageText = cdp => evaluate(cdp, 'document.body?.innerText ?? ""', 2000).catch(() => null);
 // The page's controls (kind and label each), to tell when they change: a
 // count alone misses some swapped for as many others.
-const controlCount = cdp => evaluate(cdp, `[...document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, [contenteditable=true], [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option], [role=menuitem], [role=textbox], [role=combobox]')].map(e => [
+const controlCount = cdp => evaluate(cdp, `[...document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, [contenteditable=true], [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option], [role=menuitem], [role=textbox], [role=combobox]')].filter(e => e.checkVisibility ? e.checkVisibility() : e.getClientRects().length).map(e => [
   e.tagName, (e.getAttribute('aria-label') || e.textContent || e.name || '').trim().slice(0, 80),
   e.closest('tr, [role=row], li, [role=listitem]')?.textContent.trim().slice(0, 160),
   !!e.disabled, !!e.readOnly, e.getAttribute('aria-pressed'), e.getAttribute('aria-expanded')
@@ -978,7 +979,7 @@ const controlCount = cdp => evaluate(cdp, `[...document.querySelectorAll('a[href
 
 const textLines = t => t.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
 // Under a title, at most max lines of text (each cut at 160 characters).
-const show = (title, ls, max) => ls.length ? [title, ...ls.slice(0, max).map(l => '  ' + (l.length > 160 ? l.slice(0, 159) + '…' : l)), ...(ls.length > max ? [`  (${ls.length - max} more lines: text)`] : [])] : [];
+const show = (title, ls, max, more = 'text') => ls.length ? [title, ...ls.slice(0, max).map(l => '  ' + (l.length > 160 ? l.slice(0, 159) + '…' : l)), ...(ls.length > max ? [`  (${ls.length - max} more lines${more ? ': ' + more : ''})`] : [])] : [];
 // The page's text lines that appeared and went away (as many times as they
 // did: a second "Liked" counts).
 function changes(before, after, brief) {
@@ -988,7 +989,7 @@ function changes(before, after, brief) {
   const added = [];
   for (const l of textLines(after)) left.get(l) ? left.set(l, left.get(l) - 1) : added.push(l);
   const gone = [...left].flatMap(([l, n]) => Array(n).fill(l));
-  return [...show('the page now shows:', added, brief ? 5 : 12), ...show('no longer shows:', gone, brief ? 2 : 6)];
+  return [...show('the page now shows:', added, brief ? 5 : 20), ...show('no longer shows:', gone, brief ? 2 : 4, '')];
 }
 
 // A page's controls, at most 80 lines of them (all with snapshot).
@@ -1484,7 +1485,13 @@ async function main() {
   // A tab's ID given where its --tab goes.
   if (command !== 'close-tab' && /^[0-9A-F]{32}$/.test(rest[0] ?? '')) tabId ??= rest[0], rest = rest.slice(1);
   // scroll down / up / nothing: a screenful's worth.
-  if (command === 'scroll') rest[0] = ({ undefined: '600', down: '600', up: '-600' })[rest[0]] ?? rest[0];
+  if (command === 'scroll') {
+    // scroll down 2000, scroll up 300 too.
+    if (/^(down|up)$/.test(rest[0]) && /^\d+$/.test(rest[1] ?? '')) rest = [(rest[0] === 'up' ? '-' : '') + rest[1], ...rest.slice(2)];
+    rest[0] = ({ undefined: '600', down: '600', up: '-600', bottom: '100000', end: '100000', top: '-100000' })[rest[0]] ?? rest[0];
+  }
+  // form [3]=x as 3=x, the way snapshot shows numbers.
+  if (command === 'form') rest = rest.map(a => a.replace(/^\[(\d+)\]=/, '$1='));
   if (!command || command === 'help' || command === '--help') return print(USAGE);
   const COMMANDS = ['open', 'tabs', 'close-tab', 'goto', 'back', 'forward', 'reload', 'snapshot', 'text', 'click', 'hover', 'type', 'fill', 'form', 'select', 'upload', 'key', 'scroll', 'scroll-find', 'scan', 'wait', 'shot', 'eval', 'close'];
   if (!COMMANDS.includes(command)) fail(`no command ${command}; the commands: ${COMMANDS.join(', ')} (help: what each takes)`, 2);
@@ -1659,6 +1666,7 @@ async function main() {
         await act(cdp, page, state, async () => {
           if (rest[1]) await click(cdp, rest[1]);
           await cdp.send('Input.insertText', { text: rest[0] });
+          if (opts.submit) await click(cdp, opts.submit);
         });
         break;
       case 'fill': {
@@ -1668,10 +1676,14 @@ async function main() {
         if (/^\d+$/.test(rest[0]) && /^\d+$/.test(rest[1]) && await isControl(rest[0]) && await isControl(rest[1])) {
           fail(`${rest[0]} and ${rest[1]} are both controls: which takes which? say it with form (form ${rest[1]}=${rest[0]} puts "${rest[0]}" in ${rest[1]})`);
         }
-        await act(cdp, page, state, () => fill(cdp, rest[0], rest[1]).catch(e => {
-          if (/^\d+$/.test(rest[0]) && /^no control/.test(e.message)) return fill(cdp, rest[1], rest[0]);
-          throw e;
-        }));
+        // --submit=N clicks N after, as with form.
+        await act(cdp, page, state, async () => {
+          await fill(cdp, rest[0], rest[1]).catch(e => {
+            if (/^\d+$/.test(rest[0]) && /^no control/.test(e.message)) return fill(cdp, rest[1], rest[0]);
+            throw e;
+          });
+          if (opts.submit) await click(cdp, opts.submit);
+        });
         break;
       }
       case 'form': {

@@ -26,10 +26,10 @@ with `misu-ai-browser open URL`, never `--help`.
   doesn't tell you what you need.
 - Never click or get around bot checks or captchas, and don't guess at
   sign-ins: when one needs a person, stop and report it.
-- Do exactly what was asked, no more; don't submit anything twice. When
-  the user's request is the action a confirm dialog asks about (placing an
-  order, deleting, sending), put `--dialog=accept` on that click the first
-  time.
+- Do exactly what was asked, no more; don't submit anything twice. The
+  button that finishes what you were asked to do (Place order, Pay, Buy,
+  Delete, Send, Book) often opens a confirm, which is dismissed unless the
+  click has `--dialog=accept`: give it that on the first click.
 - When done, close your tabs (`misu-ai-browser close-tab`) and report briefly:
   what you did, what you found or were asked to report, and anything that
   failed or needs the user.
