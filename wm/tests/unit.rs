@@ -1412,3 +1412,22 @@ mod session {
         assert_eq!(App::of_pid(u32::MAX), None);
     }
 }
+
+mod seats {
+    use wm::protocols::handlers::shares_seats;
+
+    fn command(words: &[&str]) -> Vec<String> {
+        words.iter().map(|w| w.to_string()).collect()
+    }
+
+    /// The desktop portal's backends answer every seat's apps; nothing else does.
+    #[test]
+    fn only_the_portal_shares_seats() {
+        assert!(shares_seats(&command(&["/usr/lib/xdg-desktop-portal-gtk"])));
+        assert!(shares_seats(&command(&["/usr/lib/xdg-desktop-portal-gnome", "--replace"])));
+        assert!(shares_seats(&command(&["xdg-desktop-portal-wlr"])));
+        assert!(!shares_seats(&command(&["/usr/bin/zeditor", "xdg-desktop-portal-gtk"])));
+        assert!(!shares_seats(&command(&["/opt/xdg-desktop-portal-gtk/bin/brave"])));
+        assert!(!shares_seats(&[]));
+    }
+}

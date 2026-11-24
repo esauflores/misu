@@ -156,14 +156,26 @@ impl State {
             .list
             .iter()
             .enumerate()
-            .filter(|&(i, s)| s.workspace == shown && (i == viewer || s.pointer_used))
+            .filter(|&(i, s)| s.workspace == shown && (i == viewer || (s.pointer_used && !self.lent(i))))
             .map(|(i, s)| {
                 let pointer = s.seat.get_pointer().unwrap().current_location();
                 let x = pointer.x + ws.view(i, now) - viewer_view;
-                (i, Point::from((x, pointer.y)), s.cursor.clone())
+                (i, Point::from((x, pointer.y)), self.cursor_of(i))
             })
             .collect();
         self.pointer_elements(renderer, seats)
+    }
+
+    /// Whether seat `i`'s pointer carries another seat's (see `carrier`):
+    /// it is where that seat's is, so only that one is drawn.
+    fn lent(&self, i: usize) -> bool {
+        self.seats.list.iter().any(|s| s.carrier.is_some_and(|(c, _)| c == i))
+    }
+
+    /// The cursor seat `i` shows: its carrier's, set by the app it carries
+    /// it into, while it has one.
+    fn cursor_of(&self, i: usize) -> CursorImageStatus {
+        self.seats[self.seats[i].carrier.map_or(i, |(c, _)| c)].cursor.clone()
     }
 
     /// The pointers of the seats on screen `id` while locked: where they
@@ -172,9 +184,9 @@ impl State {
         let seats: Vec<(usize, Point<f64, Logical>, CursorImageStatus)> = (0..self.seats.list.len())
             .filter(|&i| {
                 self.screen_for(i) == Some(id)
-                    && (self.seats[i].pointer_used || self.shown_on(id).and_then(|(_, v)| v) == Some(i))
+                    && ((self.seats[i].pointer_used && !self.lent(i)) || self.shown_on(id).and_then(|(_, v)| v) == Some(i))
             })
-            .map(|i| (i, self.seats[i].seat.get_pointer().unwrap().current_location(), self.seats[i].cursor.clone()))
+            .map(|i| (i, self.seats[i].seat.get_pointer().unwrap().current_location(), self.cursor_of(i)))
             .collect();
         self.pointer_elements(renderer, seats)
     }

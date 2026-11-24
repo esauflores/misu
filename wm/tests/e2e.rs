@@ -606,6 +606,7 @@ fn nested_in_headless_cage() {
     remote_input(&wm, &dir);
     pause_seat(&wm);
     seat_visibility(&wm, &dir);
+    carried_input(&wm, &dir);
     session_lock(&wm, &dir);
 
     // Errors come back as errors.
@@ -1230,7 +1231,8 @@ fn chromium_scale(wm: &Wm, dir: &Path) {
     });
 }
 
-/// A locker locks every seat: both keyboards go to it, commands and
+/// A locker locks every seat: the keyboard of the seat it is (seat 0, as
+/// no seat launched it) goes to it, every seat's commands and
 /// screenshots are refused, the screen shows only it. A second locker is
 /// refused; the first dying leaves the session locked until another takes
 /// over and unlocks.
@@ -1245,7 +1247,7 @@ fn session_lock(wm: &Wm, dir: &Path) {
     let mut first = locker::Locker::lock(runtime, &display, [200, 30, 30], dir);
     first.wait("the lock", |s| s.locked);
     assert_eq!(wm.tree()["locked"], true);
-    first.wait("both seats' keyboards on the lock surface", |s| s.drawn >= 1 && s.keyboards.len() == 2);
+    first.wait("seat 0's keyboard on the lock surface", |s| s.drawn >= 1 && s.keyboards.len() == 1);
     assert!(refused("seat 1 focus left"), "commands are refused while locked");
     assert!(refused("seat 0 spawn true"));
     assert!(refused(&format!("screenshot {}", dir.join("locked.png").display())), "screenshots are refused");
@@ -1267,7 +1269,7 @@ fn session_lock(wm: &Wm, dir: &Path) {
     assert_eq!(wm.tree()["locked"], true, "a crashed locker leaves the session locked");
     assert!(refused("seat 0 focus left"));
     let mut third = locker::Locker::lock(runtime, &display, [30, 30, 200], dir);
-    third.wait("a new locker taking over", |s| s.locked && s.keyboards.len() == 2);
+    third.wait("a new locker taking over", |s| s.locked && s.keyboards.len() == 1);
     third.unlock();
     wait_for("the unlock", || (wm.tree()["locked"] == false).then_some(()));
     assert_eq!(focus(&wm.tree(), 0), focused, "focus is as it was");
@@ -1283,8 +1285,16 @@ fn clipboards(wm: &Wm) {
     }
     let tree = wm.tree();
     let name = |s: usize| seat(&tree, s)["name"].as_str().unwrap().to_string();
+    // As seat 1's: a client no seat launched sees seat 0 alone.
     let run = |program: &str, args: &[&str]| {
-        let out = wm.client(program).args(args).stdin(Stdio::null()).stderr(Stdio::null()).output().unwrap();
+        let out = wm
+            .client(program)
+            .env("WM_LAUNCH_SEAT", "1")
+            .args(args)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .unwrap();
         (out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned())
     };
     let (seat0, seat1) = (name(0), name(1));
@@ -1322,6 +1332,7 @@ fn idle_per_seat(wm: &Wm, dir: &Path) {
         let (idle, back) = (file(&format!("idle{s}")), file(&format!("back{s}")));
         let child = wm
             .client("swayidle")
+            .env("WM_LAUNCH_SEAT", s.to_string())
             .args(["-S", &name, "timeout", "1"])
             .arg(format!("touch {}", idle.display()))
             .arg("resume")
@@ -1452,7 +1463,8 @@ fn focus_previous(wm: &Wm) {
 }
 
 /// The seats an app sees: one seat 0 launched sees seat 0 alone; one seat 1
-/// launched sees seat 1 and seat 0, so the user can work in it too.
+/// launched sees seat 1 and seat 0, so the user can work in it too; one no
+/// seat launched (D-Bus started it) is seat 0's.
 fn seat_visibility(wm: &Wm, dir: &Path) {
     if !has_gtk4() {
         eprintln!("seat visibility: skipped, needs python3 with GTK 4");
@@ -1484,6 +1496,125 @@ open(sys.argv[1], "w").write(str(len(Gdk.Display.get_default().list_seats())))
         });
         assert_eq!(seen, expected, "seats seen by an app seat {s} launched");
     }
+    let out = dir.join("seats-none");
+    let status = wm.client("python3").env("GDK_BACKEND", "wayland").arg(&script).arg(&out).status().unwrap();
+    assert!(status.success());
+    assert_eq!(fs::read_to_string(&out).unwrap(), "1", "seats seen by an app no seat launched");
+}
+
+/// An app seat 1 launched that took one seat only, seat 1's (Zed takes the
+/// last it sees): seat 0's clicks and keys reach it through seat 1's
+/// pointer and keyboard, and seat 1's own still do. Seat 0 leaving it with
+/// a shortcut (Mod+Left or Right) leaves no key held in the app it goes to;
+/// seat 1's keyboard goes back to its own window after; seat 0's scroll goes
+/// where seat 0's pointer is, though seat 1 moved its own; and a drag out of
+/// seat 0's own app ends there.
+fn carried_input(wm: &Wm, dir: &Path) {
+    let exe = std::env::current_exe().unwrap();
+    let Some(app) = exe.ancestors().map(|d| d.join("examples/one_seat")).find(|p| p.exists()) else {
+        eprintln!("carried input: skipped, needs the one_seat example (built by a plain `cargo test`)");
+        return;
+    };
+    let all = |tree: &Value| -> Vec<Value> {
+        tree["workspaces"].as_array().unwrap().iter().flat_map(|ws| ws["windows"].as_array().unwrap().clone()).collect()
+    };
+    let window = |tree: &Value, id: u64| all(tree).into_iter().find(|w| w["id"] == id);
+    // An app's log but its releases (checked on their own).
+    let lines = |log: &Path| -> Option<Vec<String>> {
+        Some(fs::read_to_string(log).ok()?.lines().filter(|l| *l != "release").map(String::from).collect())
+    };
+    let read = |log: &Path, want: usize| {
+        wait_for("an app's input", || {
+            let lines = lines(log)?;
+            (lines.len() >= want).then_some(lines)
+        })
+    };
+    // Each seat's one-seat app, opened where the seat is (and focused there).
+    let open = |s: usize, name: &str, extra: &str| {
+        let log = dir.join(format!("{name}.log"));
+        let _ = fs::remove_file(&log);
+        let before = focus(&wm.tree(), s);
+        let pid = spawn_tracked(wm, s, dir, name, &format!("{} {} {extra}", app.display(), log.display()));
+        let id = wait_for("a one-seat window", || {
+            let tree = wm.tree();
+            let id = focus(&tree, s).filter(|&id| Some(id) != before)?;
+            window(&tree, id).filter(|w| w["app_id"] == "one-seat" && w["configured"] == true).map(|_| id)
+        });
+        (log, pid, id)
+    };
+    let back = focus(&wm.tree(), 0).unwrap();
+    let (log, pid, id) = open(1, "one-seat", "");
+    let settled = || wait_for("seat 0's view to settle", || (seat(&wm.tree(), 0)["animating"] == false).then_some(()));
+    wm.msg(&format!("seat 0 focus-window {id}"));
+    settled();
+    let tree = wm.tree();
+    let (x, y) = center(&tree, 0, &window(&tree, id).unwrap());
+    wm.msg(&format!("seat 0 click {x} {y}"));
+    assert_eq!(read(&log, 1), ["button"], "seat 0's click, through seat 1's pointer");
+    wm.msg("seat 0 key a");
+    assert_eq!(read(&log, 2)[1], "key 30 mods 0", "seat 0's key, through seat 1's keyboard");
+    let (x1, y1) = center(&tree, 1, &window(&tree, id).unwrap());
+    wm.msg(&format!("seat 1 click {x1} {y1}"));
+    assert_eq!(read(&log, 3)[2], "button", "seat 1's own click");
+
+    // Seat 0's own app next to it; Mod goes down in seat 1's app, and
+    // Mod+Left (or Right) takes seat 0 to its own before Mod comes up.
+    let (mine, my_pid, my_window) = open(0, "one-seat-0", "");
+    wm.msg(&format!("seat 0 focus-window {id}"));
+    settled();
+    let tree = wm.tree();
+    let x = |id: u64| window(&tree, id).unwrap()["x"].as_i64().unwrap();
+    let side = if x(my_window) < x(id) { "Left" } else { "Right" };
+    wm.msg(&format!("seat 0 key Mod+{side}"));
+    assert_eq!(focus(&wm.tree(), 0), Some(my_window), "Mod+{side} took seat 0 to its own app");
+    wm.msg("seat 0 key a");
+    assert_eq!(read(&mine, 1), ["key 30 mods 0"], "no modifier held in the app seat 0 went to");
+
+    // Seat 1 at work in another app of its own: seat 0's key in the first
+    // leaves seat 1's next key where seat 1 is.
+    let (other, other_pid, other_id) = open(1, "one-seat-1b", "");
+    wm.msg(&format!("seat 0 focus-window {id}"));
+    settled();
+    let tree = wm.tree();
+    let (x, y) = center(&tree, 0, &window(&tree, id).unwrap());
+    wm.msg(&format!("seat 0 pointer {x} {y}"));
+    wm.msg("seat 0 key a");
+    assert_eq!(read(&log, 5)[4], "key 30 mods 0", "seat 0's key, through seat 1's keyboard");
+    wm.msg("seat 1 key b");
+    assert_eq!(read(&other, 1), ["key 48 mods 0"], "seat 1's key, in the window seat 1 focuses");
+    // Seat 1 moves its pointer onto its other app; seat 0's scroll still
+    // goes where seat 0's pointer is.
+    wait_for("seat 1's view to settle", || (seat(&wm.tree(), 1)["animating"] == false).then_some(()));
+    let tree = wm.tree();
+    let (x1, y1) = center(&tree, 1, &window(&tree, other_id).unwrap());
+    wm.msg(&format!("seat 1 pointer {x1} {y1}"));
+    wm.msg("seat 0 scroll 0 1");
+    assert_eq!(read(&log, 6)[5], "axis", "seat 0's scroll, where seat 0's pointer is");
+    assert_eq!(lines(&other).unwrap().len(), 1, "nothing to seat 1's other app");
+    assert_eq!(lines(&log).unwrap().iter().filter(|l| *l != "axis").count(), 5, "seat 1's key not in the first");
+
+    // Seat 0's own app floating over seat 1's: a drag from it out onto seat
+    // 1's ends (its release) in seat 0's, and seat 0's next click there
+    // reaches seat 1's.
+    let (float, float_pid, float_id) = open(0, "one-seat-float", "fixed");
+    settled();
+    let tree = wm.tree();
+    let float_window = window(&tree, float_id).unwrap();
+    assert_eq!(float_window["floating"], true, "a fixed size floats");
+    let (fx, fy) = center(&tree, 0, &float_window);
+    let out = fx + float_window["width"].as_i64().unwrap() / 2 + 100;
+    wm.msg(&format!("seat 0 drag {fx} {fy} {out} {fy}"));
+    let drag = wait_for("the drag in the float", || fs::read_to_string(&float).ok().filter(|t| t.lines().count() >= 2));
+    assert_eq!(drag, "button\nrelease\n", "the drag's press and release, both in the float");
+    let before = lines(&log).unwrap().len();
+    wm.msg(&format!("seat 0 click {out} {fy}"));
+    assert_eq!(read(&log, before + 1)[before], "button", "seat 0's click after the drag, in seat 1's app");
+    assert_eq!(fs::read_to_string(&float).unwrap(), drag, "nothing more to the float");
+    kill(&float_pid);
+    kill(&other_pid);
+    kill(&pid);
+    kill(&my_pid);
+    wm.msg(&format!("seat 0 focus-window {back}"));
 }
 
 /// Seat 1, driven only through `wm msg` (as an agent's would be), works a GTK app: typing

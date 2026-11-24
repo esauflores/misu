@@ -1211,6 +1211,18 @@ pub struct SeatData {
     /// When its pointer device (not the socket) last pressed a button over
     /// a layer surface, and that surface's client (see `pause_allowed`).
     pub hand: Option<(Instant, smithay::reexports::wayland_server::backend::ClientId)>,
+    /// The seat whose pointer carries this one's into the app under it, an
+    /// app that took that seat only (see `State::carrier`), and where that
+    /// seat's own pointer was, to go back to.
+    pub carrier: Option<(usize, Point<f64, Logical>)>,
+    /// Keys it pressed into an app through another seat's keyboard, and
+    /// that seat: their releases go there too.
+    pub carried_keys: HashMap<Keycode, usize>,
+    /// The source its keys are on another seat's keyboard under.
+    pub carried_source: smithay::input::keyboard::KeyboardSource,
+    /// Buttons it pressed through its carrier: it keeps carrying until
+    /// they are up, so a drag ends where it started.
+    pub carried_buttons: HashSet<u32>,
 }
 
 #[derive(Default)]
@@ -1254,6 +1266,10 @@ impl Seats {
             paused: false,
             commands: 0,
             hand: None,
+            carrier: None,
+            carried_keys: HashMap::new(),
+            carried_source: smithay::input::keyboard::KeyboardSource::new_auxiliary(),
+            carried_buttons: HashSet::new(),
         });
         index
     }

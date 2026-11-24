@@ -5,7 +5,7 @@ pub mod bindings;
 pub mod cursor;
 pub mod settings;
 
-use smithay::reexports::wayland_server::Resource as _;
+use smithay::reexports::wayland_server::{Resource as _, protocol::wl_surface::WlSurface};
 use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, GestureBeginEvent as _, GestureEndEvent as _,
@@ -120,7 +120,16 @@ impl State {
     /// fingers resting on the pad stop Chromium's scroll fling.
     fn gesture<I: InputBackend>(&mut self, seat: usize, event: InputEvent<I>) {
         self.seat_active(seat);
-        let pointer = self.seats[seat].seat.get_pointer().unwrap();
+        // A gesture starts where `seat`'s pointer is (see `repoint`).
+        if matches!(
+            event,
+            InputEvent::GestureSwipeBegin { .. }
+                | InputEvent::GesturePinchBegin { .. }
+                | InputEvent::GestureHoldBegin { .. }
+        ) {
+            self.repoint(seat, InputTime::now());
+        }
+        let pointer = self.delivering_pointer(seat);
         let serial = SERIAL_COUNTER.next_serial();
         match event {
             InputEvent::GestureSwipeBegin { event } => {
@@ -180,14 +189,28 @@ impl State {
     /// instant, so lifting the fingers flung far; one shared frame lost GTK's
     /// scroll (the e2e run's notches).
     pub(crate) fn pointer_axis(&mut self, seat: usize, frame: AxisFrame, time: InputTime) {
+        self.repoint(seat, time);
+        let pointer = self.delivering_pointer(seat);
+        pointer.axis(self, frame);
+        pointer.frame(self);
+    }
+
+    /// Point `seat`'s pointer again, before a scroll or gesture, if what is
+    /// under it moved or changed (the view scrolled under it), or its
+    /// carrier's pointer was moved by the carrier itself (to its own place,
+    /// or another surface in its own view).
+    fn repoint(&mut self, seat: usize, time: InputTime) {
         let pointer = self.seats[seat].seat.get_pointer().unwrap();
+        let moved = self.seats[seat].carrier.is_some_and(|(c, _)| {
+            let theirs = self.seats[c].seat.get_pointer().unwrap();
+            theirs.current_location() != pointer.current_location()
+                || theirs.current_focus() != self.seats[seat].pointer_under.as_ref().map(|(s, _)| s.clone())
+        });
         if !pointer.is_grabbed()
-            && self.surface_under(seat, pointer.current_location()) != self.seats[seat].pointer_under
+            && (moved || self.surface_under(seat, pointer.current_location()) != self.seats[seat].pointer_under)
         {
             self.pointer_motion(seat, pointer.current_location(), time);
         }
-        pointer.axis(self, frame);
-        pointer.frame(self);
     }
 
     /// Returns a requested VT switch for the DRM backend to execute.
@@ -211,13 +234,11 @@ impl State {
         }
         let backend = self.config.backend;
         let keyboard = self.seats[seat].seat.get_keyboard().unwrap();
-        let action = keyboard.input_from_source(
+        let intercepted = keyboard.input_intercept(
             source,
             self,
             keycode,
             key_state,
-            SERIAL_COUNTER.next_serial(),
-            time,
             |state, mods, handle| {
                 // Remember intercepted presses so releases stay intercepted even
                 // when Ctrl/Alt was released before the function key.
@@ -242,6 +263,13 @@ impl State {
                 FilterResult::Forward
             },
         );
+        let action = match intercepted? {
+            (FilterResult::Intercept(action), _) => Some(action),
+            (FilterResult::Forward, mods_changed) => {
+                self.forward_key(seat, keycode, key_state, time, mods_changed);
+                None
+            }
+        };
         match action {
             Some(KeyboardAction::Run(actions)) => {
                 for action in actions {
@@ -252,6 +280,48 @@ impl State {
             _ => {}
         }
         None
+    }
+
+    /// A key `seat` didn't take for a binding, to the app it focuses: through
+    /// its keyboard, and a carrier's too (see `carrier`), on a source of its
+    /// own so the carrier's own keys stay apart. A release also goes where
+    /// its press went.
+    fn forward_key(&mut self, seat: usize, keycode: Keycode, key_state: KeyState, time: InputTime, mods_changed: bool) {
+        let keyboard = self.seats[seat].seat.get_keyboard().unwrap();
+        let serial = SERIAL_COUNTER.next_serial();
+        let carrier = match key_state {
+            KeyState::Released => self.seats.list[seat].carried_keys.remove(&keycode),
+            KeyState::Pressed => {
+                let focus = keyboard.current_focus();
+                let carrier = focus.as_ref().and_then(|f| self.carrier(seat, f, true));
+                if let Some(c) = carrier {
+                    let theirs = self.seats[c].seat.get_keyboard().unwrap();
+                    if theirs.current_focus() != focus {
+                        theirs.set_focus(self, focus, serial);
+                    }
+                    self.seats.list[seat].carried_keys.insert(keycode, c);
+                }
+                carrier
+            }
+        };
+        // Its own keyboard's focus gets every key too, carried or not (an
+        // app that didn't take its seat gets nothing from it): a window it
+        // came to holding a carried key (Super, after Super+1 left the
+        // carried app) was told the key is down, and would keep it down.
+        keyboard.input_forward(self, keycode, key_state, serial, time, mods_changed);
+        let Some(c) = carrier else { return };
+        let source = self.seats[seat].carried_source;
+        let theirs = self.seats[c].seat.get_keyboard().unwrap();
+        theirs.input_from_source(source, self, keycode, key_state, serial, time, |_, _, _| FilterResult::<()>::Forward);
+        // Once its keys there are up, the carrier's keyboard goes back to
+        // what the carrier focuses: its own next keys don't land in the app
+        // `seat` typed in. Not while a menu holds it.
+        if key_state == KeyState::Released
+            && !self.seats[seat].carried_keys.values().any(|&k| k == c)
+            && !theirs.is_grabbed()
+        {
+            self.update_keyboard(c);
+        }
     }
 
     /// The seat's pointer moved there (a device, or `wm msg pointer`): with
@@ -267,6 +337,7 @@ impl State {
             || data.layer_focus.is_some()
             || data.seat.get_pointer().unwrap().is_grabbed()
             || data.seat.get_keyboard().unwrap().is_grabbed()
+            || self.delivering_pointer(seat).is_grabbed()
         {
             return;
         }
@@ -284,9 +355,88 @@ impl State {
         if under.is_none() {
             self.seats.list[seat].cursor = CursorImageStatus::default_named();
         }
+        // A button it pressed through its carrier (a drag) keeps it carried;
+        // one it pressed with its own pointer (a drag out of its own app)
+        // keeps it its own, so each release goes where its press went.
+        let data = &self.seats[seat];
+        let carrier = if !data.carried_buttons.is_empty() {
+            data.carrier.map(|(c, _)| c)
+        } else if data.seat.get_pointer().unwrap().is_grabbed() {
+            None
+        } else {
+            under.as_ref().and_then(|(s, _)| self.carrier(seat, s, false))
+        };
+        self.carry_pointer(seat, carrier, time);
         let pointer = self.seats[seat].seat.get_pointer().unwrap();
-        pointer.motion(self, under, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });
+        let own = if carrier.is_some() { None } else { under.clone() };
+        pointer.motion(self, own, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });
         pointer.frame(self);
+        match carrier {
+            Some(c) => {
+                let pointer = self.seats[c].seat.get_pointer().unwrap();
+                pointer.motion(self, under, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });
+                pointer.frame(self);
+            }
+            // Its own move: where a borrower gives it back.
+            None => {
+                for data in &mut self.seats.list {
+                    if let Some((c, home)) = &mut data.carrier
+                        && *c == seat
+                    {
+                        *home = pos;
+                    }
+                }
+            }
+        }
+    }
+
+    /// The seat whose pointer or keyboard (`keyboard`) takes `seat`'s input
+    /// to `surface`'s app instead of its own: one the app took when it took
+    /// one seat only and not `seat`'s. An app an agent launched sees its
+    /// seat and the user's, and Zed takes the last, so the user's input
+    /// goes through the agent's seat; Chromium takes the first. Only the
+    /// user's seat (0) borrows: an agent's input moving the user's pointer
+    /// would take it from under the user.
+    fn carrier(&self, seat: usize, surface: &WlSurface, keyboard: bool) -> Option<usize> {
+        if seat != 0 {
+            return None;
+        }
+        let client = surface.client()?;
+        let took = |i: usize| {
+            let seat = &self.seats[i].seat;
+            if keyboard {
+                seat.get_keyboard().unwrap().client_keyboards(&client).next().is_some()
+            } else {
+                seat.get_pointer().unwrap().client_pointers(&client).next().is_some()
+            }
+        };
+        if took(seat) {
+            return None;
+        }
+        (0..self.seats.list.len()).find(|&i| i != seat && took(i))
+    }
+
+    /// `seat`'s pointer carried by `carrier` from now on: a previous one
+    /// goes back to where its own pointer was.
+    fn carry_pointer(&mut self, seat: usize, carrier: Option<usize>, time: InputTime) {
+        if self.seats[seat].carrier.map(|(c, _)| c) == carrier {
+            return;
+        }
+        if let Some((c, home)) = self.seats.list[seat].carrier.take() {
+            self.seats.list[seat].carried_buttons.clear();
+            self.pointer_motion(c, home, time);
+        }
+        if let Some(c) = carrier {
+            let home = self.seats[c].seat.get_pointer().unwrap().current_location();
+            self.seats.list[seat].carrier = Some((c, home));
+        }
+    }
+
+    /// The pointer `seat`'s buttons, wheel and gestures go through: its
+    /// carrier's, while it has one.
+    fn delivering_pointer(&self, seat: usize) -> smithay::input::pointer::PointerHandle<State> {
+        let seat = self.seats[seat].carrier.map_or(seat, |(c, _)| c);
+        self.seats[seat].seat.get_pointer().unwrap()
     }
 
     /// Point `seat`'s pointer at what is under it now: the view may have
@@ -320,10 +470,17 @@ impl State {
             }
             self.refresh_pointer(seat, time);
         }
-        let pointer = self.seats[seat].seat.get_pointer().unwrap();
+        let pointer = self.delivering_pointer(seat);
         let serial = SERIAL_COUNTER.next_serial();
         if state == ButtonState::Pressed && !pointer.is_grabbed() {
-            self.click_focus(seat, pointer.current_location());
+            self.click_focus(seat, self.seats[seat].seat.get_pointer().unwrap().current_location());
+        }
+        if self.seats[seat].carrier.is_some() {
+            let buttons = &mut self.seats.list[seat].carried_buttons;
+            match state {
+                ButtonState::Pressed => buttons.insert(button),
+                ButtonState::Released => buttons.remove(&button),
+            };
         }
         pointer.button(self, &ButtonEvent { button, state, serial, time });
         pointer.frame(self);

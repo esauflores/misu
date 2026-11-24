@@ -355,9 +355,11 @@ impl smithay::wayland::xdg_foreign::XdgForeignHandler for State {
 // seat: a client seat 0 (the user) launched sees only seat 0's wl_seat,
 // and one another seat (an agent) launched sees that seat's and seat 0's, so
 // the user can work in an agent's apps too, but an agent never in the user's.
+// A client no seat launched (D-Bus or systemd started it) is the user's.
 // Apps that take every seat (Qt, GTK 4) get both seats' input; apps that keep
 // a single one take the user's if they keep the first (Electron, Chromium)
-// and the agent's if they keep the last (Zed).
+// and the agent's if they keep the last (Zed), and then the user's input
+// reaches them through the agent's seat (`State::carrier`).
 impl<I, U> Dispatch<I, U> for State
 where
     I: Resource,
@@ -402,19 +404,35 @@ where
 }
 
 /// Whether `data`, if a wl_seat global's, is for the seat that launched
-/// `client` or for seat 0 (any seat, for a client none launched). smithay keeps a seat
+/// `client` (seat 0, for a client none launched) or for seat 0; any seat's,
+/// for the desktop portal (see `shares_seats`). smithay keeps a seat
 /// global's seat private but prints its name, `seat<N>` (see `Seats::add`).
 fn seat_visible<U: 'static>(client: &Client, data: &U) -> bool {
     let Some(seat) = (data as &dyn std::any::Any).downcast_ref::<smithay::wayland::seat::SeatGlobalData<State>>()
     else {
         return true;
     };
-    let Some(Some(home)) = client.get_data::<ClientState>().and_then(|c| c.seat.get()).copied() else {
+    let Some(state) = client.get_data::<ClientState>() else { return true };
+    if state.app.get().and_then(|a| a.as_ref()).is_some_and(|a| shares_seats(&a.command)) {
         return true;
-    };
+    }
+    let home = state.seat.get().copied().flatten().unwrap_or(0);
     let debug = format!("{seat:?}");
     let index = debug.split_once("name: \"seat").and_then(|(_, rest)| rest[..rest.find('"')?].parse::<usize>().ok());
     index.is_none_or(|index| index == home || index == 0)
+}
+
+/// Whether a client running `command` takes every seat's input: the desktop
+/// portal's backends (`xdg-desktop-portal-gtk`), whose file choosers and
+/// other dialogs answer apps of every seat, over the window that asked
+/// (xdg-foreign), so the seat that focuses that window answers them. One
+/// confined to its workspace (`ai_workspace`) reaches only the dialogs over
+/// its own windows.
+pub fn shares_seats(command: &[String]) -> bool {
+    command
+        .first()
+        .and_then(|program| std::path::Path::new(program).file_name())
+        .is_some_and(|name| name.to_string_lossy().starts_with("xdg-desktop-portal"))
 }
 
 // The clipboard and the primary selection (select, then middle-click),

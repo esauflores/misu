@@ -34,7 +34,8 @@ mise install                                   # Rust, pinned in mise.toml
   unplugging one (its workspace floats, its viewer moves), taking a
   floating workspace over, plugging it back, a new screen for an unseen
   seat, quitting, that a wm inside another leaves the outer socket alone,
-  no command pausing a seat (only a hand on the bar, checked in the VM), a restart that restores the session's apps,
+  no command pausing a seat (only a hand on the bar, checked in the VM), seat 0's
+  input reaching an app that took seat 1's only, a restart that restores the session's apps,
   and what Status lists per feature. It is skipped without `scroll` and `foot`, leaves
   logs and a screenshot in `target/tmp/e2e/`, and doesn't exercise the DRM
   backend. Don't start wm any other way from an agent: nested, it
@@ -101,7 +102,23 @@ mise install                                   # Rust, pinned in mise.toml
   `/proc/<pid>/stat`), that wm spawned or whose `/proc/<pid>/environ` has
   the variable names the seat, so a window opens on its launcher's
   workspace, even through `setsid -f` and in Chromium-based apps, which
-  overwrite their environ.
+  overwrite their environ. A client sees its launcher's `wl_seat` and seat
+  0's; one no seat launched (D-Bus, systemd) is seat 0's and sees only
+  seat 0's (`seat_visible`); the desktop portal's backends see every seat
+  (`shares_seats`), so a dialog over a seat's window answers that seat. An app that took one of those seats only, not
+  seat 0's (Zed takes the last), still gets seat 0's input: `State::carrier`
+  sends seat 0's pointer events through that seat's pointer (whose own
+  position comes back when seat 0's leaves; its arrow is hidden meanwhile)
+  and its keys through that seat's keyboard on a source of their own
+  (`SeatData::carried_source`). Seat 0's own keyboard still gets every key,
+  so a window it reaches holding a carried key (Super+2 out of Zed) gets the
+  release. Each button's release goes where its press went: a drag started
+  through the carrier stays carried (`SeatData::carried_buttons`), one
+  started in seat 0's own app stays seat 0's. Once seat 0's carried keys are
+  up, the carrier's keyboard goes back to the carrier's own focus; a scroll
+  first points the carrier's pointer back where seat 0's is. Only seat 0
+  borrows, so an agent never moves the user's pointer. `examples/one_seat.rs` is such an app for the
+  e2e run.
 - **Control socket** (path in README): one plain-text line in, one JSON line out.
   `subscribe` keeps the connection and streams events, found by diffing a
   snapshot of seats, screens and windows after each turn of the loop.
@@ -139,7 +156,7 @@ mise install                                   # Rust, pinned in mise.toml
 
 ## Status
 
-Tests: 68 unit plus the e2e run; clippy clean.
+Tests: 70 unit plus the e2e run; clippy clean.
 
 wm replaced scroll in six steps, each tested in Misu's KVM VM
 (`/opt/misu/test/vm.sh`, see Misu's `AGENTS.md`) before the next: the
