@@ -22,3 +22,5 @@ xdg-desktop-portal-gtk
 wf-recorder
 # test/bar-check.py makes its headless screen 1366x768 with it.
 wlr-randr
+# misu-ai-zed copies the projects the user trusts into the agent Zed's database.
+sqlite

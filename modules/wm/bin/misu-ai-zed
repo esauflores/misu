@@ -1,0 +1,301 @@
+#!/usr/bin/env bash
+# misu-ai-zed [-n] PATH[:LINE[:COL]]…: open Zed on the agent's seat as its
+#   own instance (a file inside its project), wait until it shows the last
+#   path, then print its state and a line saying so.
+# misu-ai-zed split LEFT[:LINE] RIGHT[:LINE]: two files side by side.
+# misu-ai-zed close FILE…: close those files' tabs.
+# misu-ai-zed state [--json]: its open windows, panes, tabs and cursors, from
+#   Zed's own database (written within a second of a change).
+# misu-ai-zed restricted [WINDOW…]: answer a trust prompt, keeping Restricted Mode.
+# misu-ai-zed quit: quit it.
+#
+# Zed keeps one instance per data directory, so a second one needs its own
+# (`--user-data-dir`). That directory also holds Zed's config, extensions and
+# database: the user's settings, keymap, themes, extensions and language
+# servers are linked in, and the projects the user trusts copied into its
+# database. Its database (workspaces, threads) and socket stay its own.
+set -euo pipefail
+cache=${MISU_AI_ZED_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/misu-agent-zed-1}
+# Zed's socket goes in it, and a socket's path fits in 108 bytes: past that,
+# Zed exits as it starts, saying nothing.
+if (( ${#cache} + 17 > 107 )); then
+  echo "misu-ai-zed: $cache is too long a path for Zed's socket; use a shorter one" >&2
+  exit 1
+fi
+
+# The windows of the instance, as Zed last saved them: the workspaces of
+# its current session, each tab with its file and cursor (line:column,
+# counted in the file as saved), panes left to right (or top to bottom), and
+# the window's id in wm (`wm msg tree`) when its title names the project:
+# only windows on the AI workspace count, so a window of the user's Zed with
+# a project of the same name is never taken for the agent's. Zed saves no unsaved edits there while it
+# runs, so they don't show.
+state() {
+  local db=$cache/db/0-stable/db.sqlite pid since
+  pid=$(pgrep -fo -- "--user-data-dir $cache( |$)" || true)
+  if [[ -z $pid || ! -f $db ]]; then
+    [[ ${1-} == --json ]] && echo '{"running":false,"windows":[]}' || echo 'not running'
+    return
+  fi
+  # Until it saves its own, the database still has the last run's session.
+  since=$(date -d "$(ps -o lstart= -p "$pid")" +%s)
+  since=$(date -u -d "@$since" '+%Y-%m-%d %H:%M:%S')
+  local rows titles
+  rows=$(sqlite3 -readonly -cmd '.timeout 2000' -json "$db" "
+    SELECT w.workspace_id AS ws, w.paths, p.pane_id AS pane, p.active AS pane_active, c.position AS pane_pos,
+      (SELECT axis FROM pane_groups g WHERE g.workspace_id = w.workspace_id AND g.parent_group_id IS NULL) AS axis,
+      i.position, i.active, i.kind,
+      coalesce(e.buffer_path, CAST(e.path AS TEXT)) AS path, s.start,
+      (SELECT count(*) FROM trusted_worktrees t WHERE w.paths = t.absolute_path OR w.paths LIKE t.absolute_path || '/%') > 0 AS trusted
+    FROM workspaces w JOIN panes p USING (workspace_id) LEFT JOIN center_panes c ON c.pane_id = p.pane_id
+    LEFT JOIN items i ON i.pane_id = p.pane_id AND i.workspace_id = w.workspace_id
+    LEFT JOIN editors e ON e.item_id = i.item_id AND e.workspace_id = w.workspace_id
+    LEFT JOIN editor_selections s ON s.editor_id = i.item_id AND s.workspace_id = w.workspace_id
+    WHERE w.session_id = (SELECT value FROM kv_store WHERE key = 'session_id') AND w.timestamp >= '$since'
+    ORDER BY w.workspace_id, c.parent_group_id, c.position, i.position;")
+  titles=$(wm msg tree 2>/dev/null | jq -c '[.result.screens[].ai_workspace] as $ai
+    | [.result.workspaces[].windows[] | select(.app_id == "dev.zed.Zed" and (.workspace as $w | $ai | index($w))) | {id, title}]' || echo '[]')
+  local json
+  json=$(jq -c '.[]' <<<"${rows:-[]}" | while read -r row; do
+    local path start line=null col=null
+    path=$(jq -r '.path // empty' <<<"$row") start=$(jq -r '.start // empty' <<<"$row")
+    if [[ -n $start && -f $path ]]; then
+      line=$(head -c "$start" "$path" | tr -cd '\n' | wc -c)
+      col=$(head -c "$start" "$path" | sed -n '$p' | tr -d '\n' | wc -m)
+      [[ $(head -c "$start" "$path" | tail -c1) == "" && $start -gt 0 ]] && col=0
+      line=$((line + 1)) col=$((col + 1))
+    fi
+    jq -c --argjson line "$line" --argjson col "$col" '. + {line: $line, col: $col}' <<<"$row"
+  done | jq -sc --argjson titles "$titles" '
+    group_by(.ws) | map({
+      project: (.[0].paths | split("\n")), trusted: (.[0].trusted == 1),
+      split: ({Horizontal: "side by side", Vertical: "stacked"}[.[0].axis // ""] // null),
+      wm: ((.[0].paths | split("\n")[0] | split("/")[-1]) as $name | [$titles[] | select(.title | startswith($name + " — ") or . == $name) | .id] | first),
+      panes: (group_by(.pane) | sort_by(.[0].pane_pos) | map({active: (.[0].pane_active == 1), tabs: [.[] | select(.kind) | {kind, path, active: (.active == 1), line, col}]}))
+    }) | {running: true, windows: .}')
+  if [[ ${1-} == --json ]]; then echo "$json"; return; fi
+  jq -r '.windows[] | "window \(.wm // "?") \(.project | join(" "))\(if .split then " (\(.split))" else "" end)\(if .trusted then "" else " (untrusted: Restricted Mode)" end)",
+    (.panes | (length > 1) as $split | to_entries[] | .key as $n | .value | (if $split then "  pane \($n + 1)\(if .active then " (active)" else "" end):" else empty end),
+      (.tabs[] | "  \(if .active then "*" else " " end) \(.path // (if .kind == "Editor" then "untitled" else .kind end))\(if .line then ":\(.line):\(.col)" else "" end)"))' <<<"$json"
+}
+
+# Answers the trust prompt over WINDOW (or each untrusted window) with
+# "Stay in Restricted Mode": it takes keys only once clicked, so a click in
+# its text (centered, near the window's top), then its shortcut.
+restricted() {
+  local ids id tree
+  ids=${*:-$(state --json | jq -r '.windows[] | select(.trusted | not) | .wm // empty')}
+  [[ -n $ids ]] || { echo "no untrusted window"; return; }
+  for id in $ids; do
+    misu-ai-app focus "$id" >/dev/null
+    sleep 0.3
+    tree=$(wm msg tree)
+    read -r x y < <(jq -r --argjson id "$id" '.result as $r | ($r.seats[] | select(.index == 1) | .view) as $view
+      | $r.workspaces[].windows[] | select(.id == $id) | "\(.x - $view + .width / 2 | floor) \(.y + 178)"' <<<"$tree")
+    misu-ai-pointer click "$x" "$y" >/dev/null
+    misu-ai-pointer key ctrl+alt+shift+s >/dev/null
+    echo "window $id: trust prompt answered, Restricted Mode kept"
+  done
+}
+
+# Quits Zed (ctrl+q in one of its windows; autosave keeps edits), and waits
+# for it to end.
+quit() {
+  local id
+  id=$(state --json | jq -r '[.windows[].wm // empty][0] // empty')
+  if [[ -z $id ]]; then
+    pkill -f -- "--user-data-dir $cache( |$)" || true
+  else
+    misu-ai-app focus "$id" >/dev/null
+    misu-ai-pointer key ctrl+q >/dev/null
+  fi
+  for _ in $(seq 20); do
+    pgrep -f -- "--user-data-dir $cache( |$)" >/dev/null || { echo "ok: Zed has quit"; return; }
+    sleep 0.25
+  done
+  echo "still running: something asks first (misu-ai-shot to see it)"
+  return 1
+}
+
+# PATH[:LINE[:COL]] as an absolute path ($p) and its position ($pos).
+parse() {
+  p=$1 pos=
+  for _ in 1 2; do
+    [[ -e $p ]] && break
+    if [[ $p =~ ^(.+)(:[0-9]+)$ ]]; then p=${BASH_REMATCH[1]} pos=${BASH_REMATCH[2]}$pos; fi
+  done
+  p=$(realpath -m -- "$p")
+}
+
+# LEFT opened, its pane split to the right (ctrl+k Right, a copy of it in the
+# new pane, which takes the next file), then RIGHT opened there.
+split() {
+  (( $# == 2 )) || { echo "usage: misu-ai-zed split LEFT[:LINE] RIGHT[:LINE]" >&2; return 2; }
+  local left right id
+  "$0" "$1" >/dev/null || { "$0" state; return 1; }
+  parse "$1"; left=$p
+  parse "$2"; right=$p
+  id=$(state --json | jq -r --arg p "$left" '[.windows[] | select(any(.panes[].tabs[]; .active and .path == $p)) | .wm // empty][0] // empty')
+  [[ -n $id ]] || { echo "not shown: $left" >&2; return 1; }
+  panes() { state --json | jq --argjson id "$id" '[.windows[] | select(.wm == $id) | .panes | length][0] // 0'; }
+  local before; before=$(panes)
+  misu-ai-app focus "$id" >/dev/null
+  misu-ai-pointer key ctrl+k >/dev/null
+  misu-ai-pointer key Right >/dev/null
+  for _ in $(seq 20); do (( $(panes) > before )) && break; sleep 0.25; done
+  "$0" "$2" >/dev/null || true
+  state
+  if state --json | jq -e --argjson id "$id" --arg l "$left" --arg r "$right" '.windows[] | select(.wm == $id)
+      | .split == "side by side" and any(.panes[:-1][].tabs[]; .active and .path == $l) and any(.panes[-1].tabs[]; .active and .path == $r)' >/dev/null; then
+    echo "ok: ${left##*/} left, ${right##*/} right, side by side in window $id"
+  else
+    echo "not side by side yet in window $id: misu-ai-zed state again in a moment"; return 1
+  fi
+}
+
+# Each FILE's tab shown (opened again), then closed with ctrl+w in its window.
+close() {
+  (( $# )) || { echo "usage: misu-ai-zed close FILE…" >&2; return 2; }
+  local a id done=() left=()
+  for a in "$@"; do
+    parse "$a"
+    id=$(state --json | jq -r --arg p "$p" '[.windows[] | select(any(.panes[].tabs[]; .path == $p)) | .wm // empty][0] // empty')
+    [[ -n $id ]] || { left+=("${p##*/} (not open)"); continue; }
+    "$0" "$p" >/dev/null || true
+    misu-ai-app focus "$id" >/dev/null
+    misu-ai-pointer key ctrl+w >/dev/null
+    for _ in $(seq 20); do
+      state --json | jq -e --arg p "$p" 'any(.windows[].panes[].tabs[]; .path == $p)' >/dev/null || { done+=("${p##*/}"); continue 2; }
+      sleep 0.25
+    done
+    left+=("${p##*/} (still open: misu-ai-shot to see whether Zed asks something)")
+  done
+  state
+  (( ${#done[@]} )) && echo "ok: closed ${done[*]}"
+  (( ${#left[@]} )) && { echo "not closed: ${left[*]}"; return 1; }
+  return 0
+}
+
+case ${1-} in
+  state) shift; state "$@"; exit ;;
+  split) shift; split "$@"; exit ;;
+  close) shift; close "$@"; exit ;;
+  restricted) shift; restricted "$@"; exit ;;
+  quit) quit; exit ;;
+esac
+config=${XDG_CONFIG_HOME:-$HOME/.config}/zed
+data=${XDG_DATA_HOME:-$HOME/.local/share}/zed
+
+# Replace what is at $2 with a link to $1 (when $1 exists).
+share() {
+  [[ -e $1 ]] || return 0
+  [[ -L $2 && $(readlink "$2") == "$1" ]] && return 0
+  mkdir -p "${2%/*}"
+  rm -rf "$2"
+  ln -s "$1" "$2"
+}
+for f in settings.json keymap.json tasks.json themes snippets; do share "$config/$f" "$cache/config/$f"; done
+for d in extensions/installed extensions/work languages node; do share "$data/$d" "$cache/$d"; done
+
+# Trust: the user's trusted projects, added to the agent's database. A new
+# one starts as a copy of the user's with every other table emptied (in a
+# file of its own until then, so a failure leaves none of the user's
+# workspaces behind), keeping Zed's schema and migrations.
+theirs=$data/db/0-stable/db.sqlite ours=$cache/db/0-stable/db.sqlite
+quote() { local s=${1//\'/\'\'}; printf "'%s'" "$s"; }  # an SQL string
+if [[ -f $theirs ]] && command -v sqlite3 >/dev/null; then
+  if [[ ! -f $ours ]]; then
+    mkdir -p "${ours%/*}"
+    rm -f "$ours.new"
+    sqlite3 -bail -readonly "$theirs" "VACUUM INTO $(quote "$ours.new");"
+    tables=$(sqlite3 "$ours.new" "SELECT name FROM sqlite_master WHERE type = 'table'
+      AND name NOT IN ('trusted_worktrees', 'migrations', 'sqlite_sequence') AND name NOT LIKE 'sqlite_%';")
+    { echo 'BEGIN;'; while read -r t; do [[ -n $t ]] && echo "DELETE FROM \"$t\";"; done <<<"$tables"; echo 'COMMIT;'; } |
+      sqlite3 -bail "$ours.new"
+    mv "$ours.new" "$ours"
+  fi
+  # As a URI, read-only: its own %, ? and # escaped.
+  uri=${theirs//%/%25} uri=${uri//\?/%3F} uri=${uri//#/%23}
+  sqlite3 -cmd '.timeout 2000' "$ours" "ATTACH $(quote "file:$uri?mode=ro") AS theirs;
+    INSERT INTO trusted_worktrees (absolute_path, user_name, host_name)
+    SELECT absolute_path, user_name, host_name FROM theirs.trusted_worktrees t
+    WHERE NOT EXISTS (SELECT 1 FROM trusted_worktrees o WHERE o.absolute_path IS t.absolute_path
+      AND o.user_name IS t.user_name AND o.host_name IS t.host_name);"
+fi
+
+# The project a file belongs to: the nearest folder above it with a .git, or
+# else with a project file; none for a file outside any.
+project_of() {
+  local d=${1%/*} found=
+  while [[ $d == /* && $d != "$HOME" && $d != / ]]; do
+    [[ -e $d/.git ]] && { echo "$d"; return; }
+    if [[ -z $found ]]; then
+      for m in .zed Cargo.toml package.json pyproject.toml go.mod flake.nix; do [[ -e $d/$m ]] && found=$d && break; done
+    fi
+    d=${d%/*}
+  done
+  [[ -n $found ]] && echo "$found"
+  return 0
+}
+
+# Paths made absolute (wm starts Zed from its own folder) with their
+# :LINE:COL kept, and what to wait for; options go first, since Zed takes
+# whatever follows a path for another path.
+flags=() args=() want=() dirs=0 last="" line=""
+for a in "$@"; do
+  if [[ $a == -* ]]; then flags+=("$a"); continue; fi
+  parse "$a"
+  if [[ -d $p ]]; then dirs=$((dirs + 1)); else last=$p line=; [[ $pos =~ ^:([0-9]+) ]] && line=${BASH_REMATCH[1]}; fi
+  args+=("$p$pos") want+=("$p")
+done
+# A file alone opens bare, in a window of its own: with none of its project's
+# windows open, its project comes with it.
+open=$(state --json | jq -r '.windows[].project[]')
+if (( dirs == 0 )); then
+  for p in "${want[@]}"; do
+    covered=0
+    while read -r o; do [[ -n $o && $p == "$o"/* ]] && covered=1; done <<<"$open"
+    root=$( ((covered)) || project_of "$p")
+    if [[ -n $root ]]; then args=("$root" "${args[@]}") want=("$root" "${want[@]}"); break; fi
+  done
+fi
+
+# Spawned as one shell line (`wm msg seat 1 spawn`): each argument quoted.
+reply=$(misu-ai-app open "$(printf '%q ' zeditor --user-data-dir "$cache" "${flags[@]}" "${args[@]}")")
+if ! jq -e .ok <<<"$reply" >/dev/null 2>&1; then echo "$reply" >&2; exit 1; fi
+
+# Until Zed shows each path (as a project or a tab, in a window wm has) and
+# the last file as the tab showing, at its line; then what it shows and a
+# line saying so.
+shown() {
+  state --json | jq -e --arg last "$last" --argjson line "${line:-null}" --args '
+    [.windows[] | select(.wm)] as $w
+    | ($ARGS.positional | all(. as $p | $w | any(.project[] == $p or any(.panes[].tabs[]; .path == $p))))
+      and ($last == "" or ($w | any(.panes[] | select(.active) | .tabs[] | .active and .path == $last and ($line == null or .line == $line))))' \
+    "${want[@]}" >/dev/null
+}
+ok=0
+for i in $(seq 40); do
+  shown && { ok=1; break; }
+  # Zed opens several files at once, so the last given may not end up the
+  # one showing: halfway, it is opened again on its own.
+  if (( i == 12 )) && [[ -n $last ]] && (( ${#want[@]} > 1 )); then
+    misu-ai-app open "$(printf '%q ' zeditor --user-data-dir "$cache" "$last${line:+:$line}")" >/dev/null
+  fi
+  sleep 0.25
+done
+state
+where=$(state --json | jq -r --arg p "${last:-${want[-1]:-}}" '[.windows[] | select(any(.project[]; . == $p) or any(.panes[].tabs[]; .path == $p)) | .wm // empty][0] // "?"')
+if ((ok)) && [[ -n $last ]]; then
+  echo "ok: ${last}${line:+:$line} showing in window $where"
+elif ((ok)); then
+  echo "ok: ${want[*]} open in window $where"
+else
+  echo "not shown after 10 s: misu-ai-zed state again in a moment"
+fi
+untrusted=$(state --json | jq -r --args '[.windows[] | select((.trusted | not) and any(.project[]; IN($ARGS.positional[]))) | .wm // empty] | join(" ")' "${want[@]}")
+if [[ -n $untrusted ]]; then
+  echo "Untrusted: Zed asks over window $untrusted whether to trust the project, which is the user's call;"
+  echo "misu-ai-zed restricted $untrusted keeps Restricted Mode and closes the prompt."
+fi
+((ok))

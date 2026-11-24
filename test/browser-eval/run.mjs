@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Measures how well an agent gets web tasks done with misu-ai-browser and
-// the misu-agent-seat skill: each task in tasks.mjs goes, as a plain request,
+// the misu-ai-browser skill: each task in tasks.mjs goes, as a plain request,
 // to fresh headless Claudes (claude -p), several at once, against a local
 // site that records what they submit. Whether a task is done comes from
 // those records, not from what the agent says; time, tokens and cost come
@@ -69,7 +69,7 @@ function prompt(task, site, model) {
   if (!plain) return `${task.prompt.replaceAll('SITE', site)}\n\nDownloaded files can be read with the Read tool. End with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
   return `${task.prompt.replaceAll('SITE', site)}
 
-Use the web through \`misu-ai-browser\` only, as the misu-agent-seat skill describes ("The web: your own Brave"). Run it plainly (no environment variables in front), work only in tabs you open, and don't reach the site any other way. Downloaded files can be read with the Read tool. When finished, close your tabs with \`misu-ai-browser close-tab\` and end with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
+Use the web through \`misu-ai-browser\` only, as the misu-ai-browser skill describes. Run it plainly (no environment variables in front), work only in tabs you open, and don't reach the site any other way. Downloaded files can be read with the Read tool. When finished, close your tabs with \`misu-ai-browser close-tab\` and end with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
 }
 
 // One agent on one task, with a site of its own (its own port, so parallel

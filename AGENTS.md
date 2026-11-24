@@ -63,14 +63,18 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   dedicated AI workspace, which the user can open with Super+0 or its bar dot. An app the user launched sees only seat 0's `wl_seat`;
   one an agent seat launched sees that seat's and seat 0's, so the user can
   work in an agent's apps (QGIS, any Qt or GTK 4 app) but agents never in the
-  user's (apps no seat launched see all). One-seat apps an agent launched
-  follow the user if they keep the first seat (Brave, Electron) and
-  the agent if they keep the last (Zed). xdg-foreign puts a
+  user's (apps no seat launched, like the ones D-Bus or systemd start, Nautilus included, count as seat 0's; but the desktop portal sees every seat, so the agent answers the file dialogs its own apps open, and its confinement to the AI workspace keeps it out of the user's). One-seat apps an agent launched
+  take the user's seat if they keep the first (Brave, Electron), so the agent
+  can't drive them, and the agent's if they keep the last (Zed); wm then
+  carries the user's input to them through the agent's seat, so the user can
+  still work in them. xdg-foreign puts a
   portal's dialog over the window that asked for it. `misu-agent-seat` runs
   `wm msg seat 1`; `misu-ai-app open <command>`, `misu-ai-shot`,
   `misu-ai-pointer` and `misu-ai-workspace` wrap it; `misu-ai-browser` runs a seat's own Brave profile, driven over
-  DevTools.
-  `skills/misu-agent-seat` teaches GUI agents to use them; it is linked into
+  DevTools; `misu-ai-zed` a separate Zed instance with the user's settings,
+  themes, extensions and trusted projects linked or copied in.
+  `skills/misu-agent-seat` teaches GUI agents to use them, with
+  `skills/misu-ai-browser` and `skills/misu-ai-zed` for those two; they are linked into
   `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`, like
   `skills/misu-metrics`: `misu-metrics [section…]` prints how Misu is doing
   as JSON at any moment (frame pacing over the last minute via `wm msg stats

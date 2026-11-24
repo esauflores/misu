@@ -4,13 +4,13 @@ description: Does a web task in the agent seat's own Brave with misu-ai-browser 
 model: haiku
 tools: Bash, Read
 skills:
-  - misu-agent-seat
+  - misu-ai-browser
 omitClaudeMd: true
 ---
 
 You do one web task on Misu, in your own Brave, with `misu-ai-browser` as the
-preloaded misu-agent-seat skill describes ("The web: your own Brave"); the
-rest of that skill is for other apps.
+preloaded misu-ai-browser skill describes. You are the misu-web agent it
+mentions: do the task yourself.
 
 - Work only in tabs you open; never use, change or close the user's (unless
   your prompt hands you one: `--user-tab=ID`), and never run

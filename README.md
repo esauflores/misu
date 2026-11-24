@@ -52,4 +52,5 @@ Misu starts `wm --backend drm`, with foot as the terminal. Keyboard and
 startup settings are in `modules/wm/config.json`; Super+Ctrl+Shift+R regenerates
 the runtime config and reloads it, and Super+Ctrl+Shift+Q restarts wm (a new
 build) without logging out; open apps close, the bar comes back. Matugen supplies wm and foot colors.
-Agents use an independent wm seat; see `modules/wm/skills/misu-agent-seat`.
+Agents use an independent wm seat; see `modules/wm/skills/misu-agent-seat`
+(and `misu-ai-browser`, `misu-ai-zed` beside it).

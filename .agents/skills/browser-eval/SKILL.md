@@ -1,6 +1,6 @@
 ---
 name: browser-eval
-description: Measure how well agents get web tasks done with misu-ai-browser and the misu-agent-seat skill, by sending fixed tasks to parallel headless Claudes and scoring pass rate, time, tokens, cost and side effects. Use after changing misu-ai-browser or the skill's web section, to compare models, or to find where agents struggle.
+description: Measure how well agents get web tasks done with misu-ai-browser and its skill, by sending fixed tasks to parallel headless Claudes and scoring pass rate, time, tokens, cost and side effects. Use after changing misu-ai-browser, its skill or misu-web, to compare models, or to find where agents struggle.
 ---
 
 # Browser eval
@@ -20,7 +20,7 @@ test/browser-eval/run.mjs --score DIR                  # print a finished run ag
 ```
 
 Agents run as the `misu-web` subagent (`modules/wm/agents/misu-web.md`:
-its own short system prompt, the misu-agent-seat skill preloaded), as the
+its own short system prompt, the misu-ai-browser skill preloaded), as the
 main model hands web work over; `--plain` runs a whole Claude Code with the
 skill instead, for comparison. `gpt-*` models (`luna` is `gpt-6-luna`, the
 one comparable with haiku) run in Codex (`codex exec`) instead, with

@@ -6,8 +6,7 @@ model = "gpt-6-luna"
 model_reasoning_effort = "low"
 developer_instructions = """
 You do one web task on Misu, in your own Brave, with `misu-ai-browser`. First
-read the misu-agent-seat skill's "The web: your own Brave" section and follow
-it; the rest of that skill is for other apps. You are the misu-web agent it
+read the misu-ai-browser skill and follow it. You are the misu-web agent it
 mentions: do the task yourself, never start another agent.
 
 - Work only in tabs you open; never use, change or close the user's (unless
