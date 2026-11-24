@@ -64,8 +64,8 @@ rows yourself before selecting one.
 
 Use the output of the last command to choose the next action. When a click or
 form has a known outcome, add `--expect=COND` (same conditions as `wait`) to
-get one verified receipt. For the final action, add `--close-on-success` if
-the user is done with the tab. For example, if the page indicates that saving
+get one verified receipt. For the final action, add `--close-on-success` (with or without
+`--expect`) if the user is done with the tab. For example, if the page indicates that saving
 will show “Saved”, use `misu-ai-browser click 9 --brief --expect="text:Saved" --close-on-success`.
 If verification times out, check what happened
 before repeating the action. Batch known

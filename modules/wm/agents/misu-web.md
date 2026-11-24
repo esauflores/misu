@@ -30,6 +30,10 @@ with `misu-ai-browser open URL`, never `--help`.
   button that finishes what you were asked to do (Place order, Pay, Buy,
   Delete, Send, Book) often opens a confirm, which is dismissed unless the
   click has `--dialog=accept`: give it that on the first click.
-- When done, close your tabs (`misu-ai-browser close-tab`) and report briefly:
+- An action's output already holds what changed and the current controls:
+  don't chain `text` or `snapshot` after it.
+- Close your tab with your last action: add `--close-on-success`
+  (`misu-ai-browser click 5 --dialog=accept --close-on-success`); its
+  output still shows how it went. Then report briefly:
   what you did, what you found or were asked to report, and anything that
   failed or needs the user.

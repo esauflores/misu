@@ -57,7 +57,7 @@ const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab
   close                  quit this seat's Brave, every tab in it (the user's
                          too): to finish, use close-tab instead
 Click and form accept --expect=COND (as in wait) to verify a new outcome.
-Add --close-on-success to close your tab after verification.
+Add --close-on-success to close your tab once the action succeeds (and --expect held).
 --brief limits automatic page summaries. Add --find=TEXT to filter those controls, or use snapshot
 --find=TEXT or text --max=CHARS when you need more.
 Loading a page (open URL, goto, reload, an action leading to a page) prints
@@ -301,6 +301,17 @@ async function run(cdp, f, expression, timeout) {
 }
 const evaluate = (cdp, expression, timeout) => run(cdp, {}, expression, timeout);
 
+// A small text file's first lines, so reading a download takes no step of its own.
+function preview(path) {
+  if (!/\.(csv|tsv|txt|json|md|xml|ics|log)$/i.test(path)) return '';
+  try {
+    const buf = readFileSync(path);
+    if (buf.length > 20000 || buf.includes(0)) return '';
+    const lines = buf.toString('utf8').split('\n').filter(l => l.trim());
+    return `, it reads:\n${lines.slice(0, 20).map(l => '  ' + l.slice(0, 160)).join('\n')}${lines.length > 20 ? `\n  (${lines.length - 20} more lines)` : ''}`;
+  } catch { return ''; }
+}
+
 // Downloads go to downloadDir instead of a save dialog, and are reported.
 async function downloads() {
   const browser = await browserSession();
@@ -318,7 +329,7 @@ async function downloads() {
       const until = Date.now() + 60000;
       while ([...started.keys()].some(g => !done.has(g)) && Date.now() < until) await sleep(200);
       browser.close();
-      return [...started].map(([g, name]) => ({ completed: `downloaded ${downloadDir}/${name}`, canceled: `download of ${name} canceled` }[done.get(g)] ?? `still downloading ${downloadDir}/${name}`));
+      return [...started].map(([g, name]) => ({ completed: `downloaded ${downloadDir}/${name}${preview(`${downloadDir}/${name}`)}`, canceled: `download of ${name} canceled` }[done.get(g)] ?? `still downloading ${downloadDir}/${name}`));
     },
   };
 }
@@ -834,7 +845,16 @@ async function point(cdp, target) {
     const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
     window.misuWidget = null;
     const cover = misuCover(el, x, y);
-    return { x, y, covered: cover ? misuDescribe(cover) : null };`);
+    if (!cover) return { x, y, covered: null };
+    // The popup it belongs to (a dialog, else its outermost positioned box) and that popup's controls.
+    let box = cover.closest('dialog, [role=dialog], [role=alertdialog], [aria-modal=true]');
+    if (!box) for (let n = cover; n && n !== document.body; n = n.parentElement) if (['fixed', 'sticky', 'absolute'].includes(getComputedStyle(n).position)) box = n;
+    box ??= cover;
+    const say = e => (e.innerText || e.value || e.getAttribute('aria-label') || e.title || '').replace(/\\s+/g, ' ').trim().slice(0, 40);
+    const name = (box.querySelector('h1, h2, h3, h4, [role=heading]')?.innerText || box.getAttribute('aria-label') || say(box)).replace(/\\s+/g, ' ').trim().slice(0, 50);
+    const controls = [...box.querySelectorAll('button, a[href], [role=button], input[type=submit], input[type=button]')].filter(e => misuShown(e)).slice(0, 6)
+      .map(e => e.dataset.misuRef ? '[' + e.dataset.misuRef + '] "' + say(e) + '"' : 'text:' + say(e));
+    return { x, y, covered: misuDescribe(cover) + (name ? ' ("' + name + '")' : '') + (controls.length ? '; its controls: ' + controls.join(', ') : '') };`);
   if (p.hidden) fail(`${target} is not shown (hidden or of no size); take a snapshot`);
   if (p.covered) { p.x = frame.box.x + p.x * frame.box.sx; p.y = frame.box.y + p.y * frame.box.sy; }
   for (const link of frame.box.chain) {
@@ -842,7 +862,7 @@ async function point(cdp, target) {
     const r = await cdp.send('Runtime.callFunctionOn', { objectId: link.objectId, functionDeclaration: LIFT, arguments: [{ value: p.x }, { value: p.y }], returnByValue: true }, 5000, link.sessionId);
     Object.assign(p, r.result.value);
   }
-  if (p.covered) fail(`${target} is covered by ${p.covered} at ${round(p.x)},${round(p.y)}; close what covers it first`);
+  if (p.covered) fail(`${target} is covered by ${p.covered}; close what covers it first`);
   return { x: p.x, y: p.y, frame };
 }
 
@@ -1513,7 +1533,7 @@ async function main() {
     }
   }
   if (expect !== undefined && !['click', 'form'].includes(command)) fail('--expect applies to click or form', 2);
-  if (closeAfter && (expect === undefined || userTab)) fail('--close-on-success needs --expect and a tab of your own', 2);
+  if (closeAfter && userTab) fail('--close-on-success needs a tab of your own', 2);
   const expectTimeout = opts.timeout === undefined ? 10000 : Number(opts.timeout);
   if (expect !== undefined && (!Number.isFinite(expectTimeout) || expectTimeout <= 0 || expectTimeout > 30000)) {
     fail('--expect timeout must be 1–30000 ms', 2);
@@ -1533,6 +1553,8 @@ async function main() {
   if (command === 'form' && rest.length % 2 === 0 && rest.every((a, i) => i % 2 || /^\d+$/.test(a))) {
     rest = rest.flatMap((a, i) => i % 2 ? [] : [`${a}=${rest[i + 1]}`]);
   }
+  // form 3 (a radio or checkbox) as 3=on.
+  if (command === 'form') rest = rest.map(a => a.replace(/^(\d+)$/, '$1=on'));
   if (opts.dialog !== undefined && !/^(accept|dismiss)(:.*)?$/s.test(opts.dialog)) fail('--dialog takes accept, accept:TEXT or dismiss', 2);
   // Brave's own keys become the commands that do the same.
   if (command === 'key' && rest[0] && braveKey(rest[0])) {
@@ -1749,8 +1771,14 @@ async function main() {
           stationary = previous?.offset === page.offset && previous.height === page.height ? stationary + 1 : 0;
           if (stationary >= 2) fail(`page stopped scrolling before finding ${target}`);
           previous = page;
-          await mouse(cdp, 'mouseWheel', page, { deltaX: 0, deltaY: Math.max(1, Math.round(page.y * 1.6)) });
-          await sleep(Math.min(500, Math.max(0, until - Date.now())));
+          // Three screens a step (the text is read whole, off screen too),
+          // then on as soon as the page grows, 500 ms at most.
+          await mouse(cdp, 'mouseWheel', page, { deltaX: 0, deltaY: Math.max(1, Math.round(page.y * 6)) });
+          for (const end = Math.min(Date.now() + 500, until); Date.now() < end;) {
+            await sleep(100);
+            const h = await evaluate(cdp, 'document.documentElement.scrollHeight', 1000).catch(() => page.height);
+            if (h > page.height) break;
+          }
         }
         break;
       }
@@ -1789,8 +1817,8 @@ async function main() {
     if (expected) {
       if (!await waitFor(expected, expectTimeout)) fail(`action ran; did not observe ${expect}. Check the page before retrying.`);
       await print(`verified: ${expect}`);
-      if (closeAfter) await closeOwnedTab(state, tabId);
     }
+    if (closeAfter) await closeOwnedTab(state, tabId);
   } finally {
     cdp.close();
     busy(false);
