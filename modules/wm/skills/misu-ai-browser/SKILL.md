@@ -1,6 +1,6 @@
 ---
 name: misu-ai-browser
-description: Browse in your own Brave on Misu. Start immediately with `misu-ai-browser open URL --brief` for numbered controls and page text. Use `form 1='Ada' 4=on --submit=9 --brief` to fill and submit, `click N --brief` for other actions. Use fresh numbers from action output when controls change. Use `snapshot --find=WORD` when the needed control is omitted. Click read-only pickers to open them. For repeated navigation until a heading appears, use `misu-ai-browser scan --next="Next section" --until="text:Target section"`. When comparing results across labeled pages, start with `misu-ai-browser scan WORD --via="View 2|View 3"` using the observed page labels. For infinite feeds use `scroll-find WORD`. Add `--dialog=accept` to an action that opens a confirmation for the requested change. Combine a final action, known confirmation and cleanup in one call, for example `misu-ai-browser click 9 --brief --expect="text:Saved" --close-on-success`. Use a condition you can infer from the page or request. Otherwise verify the result, then run `misu-ai-browser close-tab` on each tab you opened before replying, unless the user needs the tab. Read the skill only for sign-in, downloads, shared tabs, or a command the quick start does not cover.
+description: Browse in your own Brave on Misu. Start immediately with `misu-ai-browser open URL --brief` for numbered controls and page text. Use `form 1='Ada' 4=on --submit=9 --brief` to fill and submit, `click N --brief` for other actions. Use fresh numbers from action output when controls change. Use `snapshot --find=WORD` when the needed control is omitted. Click read-only pickers to open them. For repeated navigation until a heading appears, use `misu-ai-browser scan --next="Next section" --until="text:Target section"`. When comparing results across labeled pages, start with `misu-ai-browser scan WORD --via="View 2|View 3"` using the observed page labels. For infinite feeds use `scroll-find WORD`. Add `--dialog=accept` to an action that opens a confirmation for the requested change. Combine a final action, known confirmation and cleanup in one call, for example `misu-ai-browser click 9 --brief --expect="text:Saved" --close-on-success`. Use a condition you can infer from the page or request. Otherwise verify the result, then run `misu-ai-browser close-tab` on each tab you opened before replying, unless the user needs the tab. Read the skill only for sign-in, downloads, shared tabs, or a command the quick start does not cover; never run `--help`.
 ---
 
 # The web: your own Brave
@@ -18,7 +18,7 @@ seat's pointer (Brave takes only the user's seat): clicks, typing and keys go
 in as trusted events, and screenshots work while the window is off screen.
 
 ```sh
-misu-ai-browser open trello.com            # starts it; loads the URL in your tab for it or a new one
+misu-ai-browser open trello.com            # starts it; loads the URL in your tab on that site, or a new one
 misu-ai-browser tabs                       # your tabs, * the current one (--all: every tab)
 misu-ai-browser goto example.com           # load a page in the current tab (localhost:8000 is http)
 misu-ai-browser back                       # also forward, reload (--hard; --resend after a sent form)
@@ -26,7 +26,7 @@ misu-ai-browser snapshot                   # its controls, frames' too, numbered
 misu-ai-browser snapshot --find=Sign       # only those matching; --from=301 pages on
 misu-ai-browser snapshot --json --max=4000 # visible text and numbered controls as JSON
 misu-ai-browser fill 'ada@example.com' 5   # replace text field 5's text (dates, times too)
-misu-ai-browser form 1='Ada' 4=Large 6=on 7=off --submit=9   # a whole form at once: text, dropdown option, checkbox on/off, radio on; then click 9
+misu-ai-browser form 1='Ada' 4=Large 6=on 7=off --submit=9   # a whole form at once: text, dropdown option, checkbox on/off, radio on; then click 9 ('Full name=Ada': a label for a number)
 misu-ai-browser type 'hello' 5             # click control 5, then type at the cursor
 misu-ai-browser select 7 'Option 2'        # a dropdown's option, by label or value
 misu-ai-browser upload 8 ~/report.pdf      # a file input's files, without the file chooser
@@ -53,8 +53,7 @@ never closed; another agent's never. Only when your prompt gives you a name for 
 `--as=NAME` on every command, so your tabs stay your own; never make one up. `close` quits the whole
 Brave, the user's tabs in it too: finish with `close-tab` instead.
 
-`--brief` shortens automatic page and action output. Changed controls get
-fresh numbers in the action output. Add `--find=WORD` to filter a refresh
+`--brief` shortens automatic page and action output. Add `--find=WORD` to filter a refresh
 when you know the next label. Use `snapshot --find=WORD` when a needed
 control is missing or `text --max=CHARS` for more page text.
 
@@ -78,8 +77,8 @@ Commands that load a page (`open URL`, `goto`, `reload`, and an action that
 leads to another page) print its controls and its other text (messages,
 errors), at most 80 and 15 lines: no `snapshot` or `text` needed after them.
 An action that changes the page in place prints the text lines that
-appeared and went away, and says when controls appeared or went away
-(brief mode returns fresh numbers). Actions also print a tab they opened
+appeared and went away and, when controls changed, the current controls
+with fresh numbers: act on those, no `snapshot` needed. Actions also print a tab they opened
 (continue there with `--tab=ID`), files downloaded
 (to `~/Downloads/misu-agent-N`), a dialog. Dialogs are answered as they
 open: alerts accepted, confirms and prompts dismissed unless the action has

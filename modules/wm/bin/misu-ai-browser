@@ -10,7 +10,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { resolve as resolvePath } from 'node:path';
 
 const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab=ID] [--dialog=accept[:TEXT]] [--brief]
-  open [URL]             start Brave if needed; load URL in your tab showing it
+  open [URL]             start Brave if needed; load URL in your tab on that site
                          or a new one (no URL: your current tab, or a blank one)
   tabs                   your tabs (* the current one); --all: every tab
   close-tab [ID]         close your current tab (or tab ID)
@@ -32,7 +32,8 @@ const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab
   fill TEXT TARGET       replace a text field's text (dates and times too)
   form N=VALUE... [--submit=N]
                          set several fields at once (text, dropdowns by
-                         option, checkboxes on/off, radios on), then click N
+                         option, checkboxes on/off, radios on), then click N;
+                         a field's label works in place of its N
   select TARGET OPTION   pick a dropdown's option by its label or value
   upload TARGET FILE...  give a file input these files (no file chooser)
   key COMBO              Enter, Tab, Escape, arrows, F1-F12, ctrl+a, shift+Tab;
@@ -56,13 +57,12 @@ const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab
                          too): to finish, use close-tab instead
 Click and form accept --expect=COND (as in wait) to verify a new outcome.
 Add --close-on-success to close your tab after verification.
---brief limits automatic page summaries and returns fresh numbers when an action
-changes controls. Add --find=TEXT to filter those controls, or use snapshot
+--brief limits automatic page summaries. Add --find=TEXT to filter those controls, or use snapshot
 --find=TEXT or text --max=CHARS when you need more.
 Loading a page (open URL, goto, reload, an action leading to a page) prints
 its controls and other text, as snapshot and text would. An action that
 changes the page in place prints the text lines that appeared and went away,
-and says when controls changed. Actions also print tabs they opened,
+and, when controls changed, the current controls with fresh numbers. Actions also print tabs they opened,
 files they downloaded (to ${'~'}/Downloads/misu-agent-N), dialogs, bot checks
 that need a person. Dialogs are answered as they open: alerts accepted,
 confirms and prompts dismissed unless the command has --dialog=accept
@@ -72,7 +72,7 @@ with --tab (one of yours; an ID's first characters will do). A tab of the
 user's only with --user-tab=ID, when the user handed it to you (never closed);
 another agent's never. --as=NAME on every command keeps a set of tabs of your
 own when other agents may use this Brave at the same time. Numbers come from the latest snapshot (a page load's
-counts); take a new one when an action says controls changed.`;
+counts or an action's current controls).`;
 
 const seat = '1';
 const profile = `${process.env.XDG_CACHE_HOME || process.env.HOME + '/.cache'}/misu-agent-brave-${seat}`;
@@ -932,14 +932,14 @@ async function act(cdp, page, state, action) {
     for (const [id, u] of await frameUrls()) {
       if (framesBefore.has(id) && framesBefore.get(id) !== u) {
         frameChanged = true;
-        said.push(`a frame is now at: ${u}${cdp.brief ? '' : ' (its controls: snapshot)'}`);
+        said.push(`a frame is now at: ${u}`);
       }
     }
     // What changed on the page, so seeing it takes no command of its own.
     said.push(...changes(textBefore, await pageText(cdp), cdp.brief));
     const controlsAfter = await controlCount(cdp);
     const controlsChanged = controlsBefore && controlsAfter && JSON.stringify(controlsAfter) !== JSON.stringify(controlsBefore);
-    if (cdp.brief && (frameChanged || controlsChanged)) {
+    if (frameChanged || controlsChanged) {
       // The snapshot assigns fresh references, including to controls from
       // earlier screens that were replaced under the same label.
       const current = await shortSnapshot(cdp, cdp.find).catch(() => '(could not read current controls; run snapshot)');
@@ -1283,6 +1283,10 @@ async function open(url, state, fresh = false, brief = false) {
   const own = list.filter(p => state.own.includes(p.id));
   const current = own.find(p => p.id === state.current) ?? own.at(-1);
   let page = fresh ? null : url ? own.find(p => same(p.url, href(url))) : current;
+  // Another page of the site your current tab shows loads in that tab, as goto would.
+  const origin = u => { try { return new URL(u).origin; } catch { return null; } };
+  const reuse = !fresh && !page && url && current && origin(current.url) !== null && origin(current.url) === origin(href(url));
+  if (reuse) page = current;
   fresh = !page;
   if (fresh) {
     // Each agent gets one window, opened in the background, its further tabs
@@ -1314,7 +1318,7 @@ async function open(url, state, fresh = false, brief = false) {
   cdp.brief = brief;
   try {
     if (!fresh) await toFront(cdp, page.id);
-    const note = fresh && url && url !== 'about:blank' ? await navigate(cdp, url) : null;
+    const note = (fresh || reuse) && url && url !== 'about:blank' ? await navigate(cdp, url) : null;
     const title = await evaluate(cdp, 'document.title').catch(() => '');
     await print(JSON.stringify({ tab: page.id, title, url: await evaluate(cdp, 'location.href').catch(() => url), profile, port }));
     if (note) await print(note);
@@ -1475,6 +1479,12 @@ async function main() {
   let hard = flag(args, 'hard');
   const resend = flag(args, 'resend');
   let [command, ...rest] = args;
+  // What agents guess for opening a page is open.
+  if (['open-tab', 'new-tab', 'navigate'].includes(command)) command = 'open';
+  // A tab's ID given where its --tab goes.
+  if (command !== 'close-tab' && /^[0-9A-F]{32}$/.test(rest[0] ?? '')) tabId ??= rest[0], rest = rest.slice(1);
+  // scroll down / up / nothing: a screenful's worth.
+  if (command === 'scroll') rest[0] = ({ undefined: '600', down: '600', up: '-600' })[rest[0]] ?? rest[0];
   if (!command || command === 'help' || command === '--help') return print(USAGE);
   const COMMANDS = ['open', 'tabs', 'close-tab', 'goto', 'back', 'forward', 'reload', 'snapshot', 'text', 'click', 'hover', 'type', 'fill', 'form', 'select', 'upload', 'key', 'scroll', 'scroll-find', 'scan', 'wait', 'shot', 'eval', 'close'];
   if (!COMMANDS.includes(command)) fail(`no command ${command}; the commands: ${COMMANDS.join(', ')} (help: what each takes)`, 2);
@@ -1666,7 +1676,20 @@ async function main() {
       }
       case 'form': {
         // Several fields in one go: N=VALUE each, then --submit=N clicks.
-        const fields = rest.map(a => /^(\d+)=([\s\S]*)$/.exec(a) ?? fail(`"${a}" is not N=VALUE (N from snapshot)`));
+        let fields = rest.map(a => /^([^=]+)=([\s\S]*)$/.exec(a) ?? fail(`"${a}" is not N=VALUE (N from snapshot, or the field's label)`));
+        // A field named by its label, as the snapshot shows it: exact first, then the one label starting with it.
+        if (fields.some(f => !/^\d+$/.test(f[1]))) {
+          const seen = {};
+          await snapshot(cdp, undefined, undefined, seen);
+          const rows = (seen.controls ?? []).filter(r => r.label);
+          fields = fields.map(([a, n, v]) => {
+            if (/^\d+$/.test(n)) return [a, n, v];
+            const want = n.trim().toLowerCase();
+            const hit = [rows.filter(r => r.label.toLowerCase() === want), rows.filter(r => r.label.toLowerCase().startsWith(want))].find(h => h.length === 1)?.[0];
+            if (!hit) fail(`no single field labeled "${n}": use its number from the snapshot`);
+            return [a, String(hit.ref), v];
+          });
+        }
         if (!fields.length && !opts.submit) fail('form needs fields: N=VALUE ...');
         await act(cdp, page, state, async () => {
           for (const [i, [, n, v]] of fields.entries()) {
@@ -1685,7 +1708,7 @@ async function main() {
         await sleep(500);
         const s = await evaluate(cdp, `({ y: Math.round(scrollY), height: document.documentElement.scrollHeight, view: innerHeight })`);
         await print(`page scrollY=${s.y} of ${s.height - s.view}` + (s.y <= 0 ? ' (top)' : s.y >= s.height - s.view - 2 ? ' (bottom)' : '')
-          + (s.height > before ? ` (the page grew by ${s.height - before}px)` : ''));
+          + (s.height > before ? ` (the page grew by ${s.height - before}px)` : '') + ' (to find something further down: scroll-find TEXT)');
         break;
       }
       case 'scan':
