@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { checkoutReview } from './checkout-review.mjs';
 
+export const browserHostOpen = process.env.EVAL_BROWSER_HOST_OPEN === '1';
 export const browserTextArgs = process.env.EVAL_BROWSER_TEXT_ARGS === '1';
 export const browserTextOutput = process.env.EVAL_BROWSER_TEXT_OUTPUT === '1';
 export const browserHostClose = process.env.EVAL_BROWSER_HOST_CLOSE !== '0';
@@ -13,7 +14,9 @@ const actions = ['open', 'snapshot', 'text', 'click', 'form', 'scroll_find', 'sc
 const browserTool = {
   type: 'function',
   name: 'browser',
-  description: 'Read or act in your fixture tab. Use open first. Use control numbers from the latest observation. Form fields may be filled and submitted together.',
+  description: 'Read or act in your fixture tab. '
+    + (browserHostOpen ? 'Open the requested page only if it is not already open. ' : 'Use open first. ')
+    + 'Use control numbers from the latest observation. Form fields may be filled and submitted together.',
   strict: false,
   parameters: {
     type: 'object',
@@ -137,14 +140,17 @@ export async function startBrowserWorker() {
   const pending = new Map();
   const active = new Map();
   let nextId = 0;
+  let shutdownError;
   const tell = message => child.stdin.write(JSON.stringify(message) + '\n');
   const request = (method, params) => new Promise((resolve, reject) => {
+    if (shutdownError) { reject(shutdownError); return; }
     const id = ++nextId;
     pending.set(id, { resolve, reject });
     tell({ id, method, params });
   });
 
   const stop = error => {
+    shutdownError ??= error;
     for (const call of pending.values()) call.reject(error);
     pending.clear();
     for (const worker of active.values()) worker.finish({ status: 'failed', error: { message: error.message } });

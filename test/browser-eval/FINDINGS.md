@@ -556,3 +556,52 @@ cached), 8,677 output, $0.051 estimated, 93 s wall. The failed attempts
 were one catalog and one calendar run. Checkout was 3/3. The radio
 example was restored after the comparison. Both prompt settings had
 higher cache reuse on their second run than on their first.
+
+### Luna round 3: Open the requested fixture before the first model request
+
+With `EVAL_BROWSER_HOST_OPEN=1`, the runner opens the fixture URL and
+attaches the initial plain-text browser observation to the task. The tool
+and role definitions remain fixed across this batch. Fixture-specific
+data follows the shared instructions. All 42 opens were performed by the
+host, and agents did not reopen their starting pages.
+
+| Metric | Radio-example control | Host-open round |
+|---|---:|---:|
+| Passed | 42/42 | 41/42 |
+| Input tokens | 2,402,988 | 2,032,008 |
+| Cached input tokens | 1,962,880 | 1,618,432 |
+| Uncached input tokens | 440,108 | 413,576 |
+| Output tokens | 8,015 | 6,447 |
+| Estimated cost | $0.068 | $0.061 |
+| Wall | 100 s | 99 s |
+
+The host-open round cut gross input by 15.4%. Cached share decreased
+from 81.7% to 79.6%, and absolute uncached input decreased by 6.0%.
+The single failure was buying Bamboo mug and reporting success. The
+host closed all 42 tabs. Keep the change opt-in until a repeat checks
+cache use and catalog reliability. The round missed the 2M goal by
+32,008 input tokens.
+
+### Luna round 4: Warm the host-open batch with one scored attempt
+
+`EVAL_BROWSER_CACHE_WARMUP=1` runs the first scored attempt before
+the normal parallel queue. A calendar worker again repeated Next month
+and was interrupted. Compare the same remaining 41 attempts in both
+runs. They scored 40/41 each.
+
+| Metric | Host-open | Host-open with warm-up |
+|---|---:|---:|
+| Input | 1,885,811 | 1,905,523 |
+| Cached share | 78.5% | 86.5% |
+| Uncached input | 406,259 | 256,883 |
+| Output | 6,124 | 6,185 |
+| Estimated cost | $0.0585 | $0.0453 |
+
+The interrupted attempt had already used 1,506,091 input (1,452,800
+cached). Including its partial usage raises the batch to 3.41M input
+and 90.9% cached. That figure reflects the navigation loop and is not
+evidence that useful work reached the 90% target. The full batch took
+about 230 s to interruption. The recovery verified zero owned tabs
+remaining, but missed the original before/after user-seat checks.
+The harness now rejects requests after App Server exit, verified with
+a local process-exit stub.

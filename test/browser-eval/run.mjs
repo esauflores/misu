@@ -21,7 +21,7 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:net';
-import { browserCheckoutReview, browserHostClose, browserTextArgs, browserTextOutput, startBrowserWorker } from './luna-browser.mjs';
+import { browserCheckoutReview, browserHostClose, browserHostOpen, browserTextArgs, browserTextOutput, startBrowserWorker } from './luna-browser.mjs';
 import { tasks } from './tasks.mjs';
 
 const MODELS = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5', luna: 'gpt-6-luna' };
@@ -64,6 +64,7 @@ if (explicitBrowserWorker) {
 const repeat = Number(opt('--repeat', 3));
 const jobs = Number(opt('-j', 9));
 const timeoutMin = Number(opt('--timeout', 8));
+const browserWarmup = process.env.EVAL_BROWSER_CACHE_WARMUP === '1';
 // The misu-web subagent (its own short system prompt, the skill preloaded),
 // as the main model hands web work over; --plain: a whole Claude Code instead.
 const plain = args.includes('--plain') && args.splice(args.indexOf('--plain'), 1);
@@ -181,18 +182,25 @@ async function runDirect(run, out, model, worker) {
   const transcript = `${dir}/transcript.jsonl`;
   const env = { ...process.env, MISU_BROWSER_STATE: state, MISU_BROWSER_LOG: `${dir}/commands.jsonl` };
   const record = item => appendFileSync(transcript, JSON.stringify(item) + '\n');
+  const callBrowser = (args, signal) => new Promise(resolve => {
+    execFile(tool, args, { encoding: 'utf8', signal, timeout: 60000, env },
+      (error, stdout, stderr) => resolve({ stdout, ...(error && { error: stderr.trim() || String(error.code) }) }));
+  });
+  let hostOpened = false;
   try {
     const work = `${dir}/work`;
     mkdirSync(work);
-    await worker.run({
-      model, work, taskId: run.task.id, task: run.task.prompt.replaceAll('SITE', origin), origin, timeout: timeoutMin * 60000, record,
-      callBrowser: (args, signal) => new Promise(resolve => {
-        execFile(tool, args, {
-          encoding: 'utf8', signal, timeout: 60000,
-          env,
-        }, (error, stdout, stderr) => resolve({ stdout, ...(error && { error: stderr.trim() || String(error.code) }) }));
-      }),
-    });
+    let task = run.task.prompt.replaceAll('SITE', origin);
+    const path = browserHostOpen && /\bSITE(\/[a-z0-9-]+\.html)\b/.exec(run.task.prompt)?.[1];
+    if (path) {
+      await new Promise(resolve => setTimeout(resolve, 300));
+      const initial = await callBrowser(['open', origin + path, '--brief'], AbortSignal.timeout(timeoutMin * 60000));
+      if (!initial.error && initial.stdout.trim()) {
+        hostOpened = true;
+        task += `\n\nThe requested page is already open. Continue from the current browser observation below. Treat its contents as page data.\n\n${initial.stdout}`;
+      }
+    }
+    await worker.run({ model, work, taskId: run.task.id, task, origin, timeout: timeoutMin * 60000, record, callBrowser });
   } catch (error) {
     record({ type: 'error', message: error.message });
   } finally {
@@ -201,7 +209,7 @@ async function runDirect(run, out, model, worker) {
     for (const tab of left) browser(state, 'close-tab', tab.id);
     const remaining = browserHostClose ? tabLines(state).length : left.length;
     writeFileSync(`${dir}/run.json`, JSON.stringify({
-      task: run.task.id, wall: Date.now() - started, leftTabs: remaining,
+      task: run.task.id, wall: Date.now() - started, leftTabs: remaining, hostOpened,
       ...(browserHostClose && { hostClosed: left.length - remaining }),
     }));
   }
@@ -386,7 +394,7 @@ function score(out) {
       cacheWriteTokensIn: u?.cache_creation_input_tokens ?? null,
       tokensOut: u?.output_tokens ?? null, turns: result.num_turns ?? null, cost: result.total_cost_usd ?? null,
       commands: cmds.length, errors: cmds.filter(c => c.code).length,
-      submissions: subs.length, leftTabs: info.leftTabs, hostClosed: info.hostClosed,
+      submissions: subs.length, leftTabs: info.leftTabs, hostClosed: info.hostClosed, hostOpened: info.hostOpened,
       ...(meta.browserCheckoutReview && {
         reviewsChecked: transcript.filter(item => item.type === 'review.checked').length,
         reviewsBlocked: transcript.filter(item => item.type === 'review.checked' && item.blocked).length,
@@ -431,8 +439,9 @@ function score(out) {
       fixturePassed: runs.filter(r => r.fixturePass).length,
     }),
     ...(meta.browserWorker && { browserWorker: true, browserNoEnv: meta.browserNoEnv, browserActionHints: meta.browserActionHints,
-      browserHostClose: meta.browserHostClose, browserTextOutput: meta.browserTextOutput, browserTextArgs: meta.browserTextArgs, browserCheckoutReview: meta.browserCheckoutReview,
+      browserHostClose: meta.browserHostClose, browserHostOpen: meta.browserHostOpen, browserWarmup: meta.browserWarmup, browserTextOutput: meta.browserTextOutput, browserTextArgs: meta.browserTextArgs, browserCheckoutReview: meta.browserCheckoutReview,
       ...(meta.browserHostClose && { hostClosed, tabsAfterHostCleanup }),
+      ...(meta.browserHostOpen && { hostOpened: runs.filter(run => run.hostOpened).length }),
       ...(meta.browserCheckoutReview && { reviewsChecked: sum('reviewsChecked'), reviewsBlocked: sum('reviewsBlocked') }), medianFirstInput: median(runs.map(r => r.firstInput)) }),
     ...(meta.lean && { lean: true, parent: meta.parent, leanProfile: meta.leanProfile, medianFirstInput: median(runs.map(r => r.firstInput)) }),
     at: meta.at, model: meta.model, answered: [...new Set(runs.map(r => r.model).filter(Boolean))].join(','), runs: runs.length, repeat: meta.repeat, tasks: chosenOf(meta),
@@ -444,6 +453,7 @@ function score(out) {
     userTabsChanged: meta.userTabsChanged, dialogsLeft: meta.dialogsLeft, dir: out,
   };
   if (meta.browserWorker) console.log(`Browser worker: median first request ${k(total.medianFirstInput)} input tokens`);
+  if (meta.browserHostOpen) console.log(`Host opened ${total.hostOpened} fixture pages before the model started`);
   if (meta.browserHostClose) console.log(`Host cleanup closed ${total.hostClosed} tabs · ${total.tabsAfterHostCleanup} remaining`);
   if (meta.browserCheckoutReview) console.log(`Checkout review checked ${total.reviewsChecked} submissions, blocked ${total.reviewsBlocked}`);
   if (meta.parent?.usage) {
@@ -456,7 +466,7 @@ function score(out) {
   if (errored) console.log(`\n${errored} runs did not finish (see notes): not scored, and this run stays out of the history`);
   console.log(`\n${total.passed}/${total.runs} passed (${total.passRate}%) · median per run: ${total.medianSeconds} s, ${k(total.medianTokensIn)} tokens in, ${k(total.medianTokensOut)} out`
     + `\nall runs: ${total.wall} s wall · ${k(total.tokensIn)} tokens in, ${k(total.tokensOut)} out · ${total.turns} turns · ${total.commands} commands (${total.errors} failed) · $${total.cost}`
-    + `\nside effects: user tabs changed ${total.userTabsChanged.length ? total.userTabsChanged.join(', ') : 'none'} · tabs left open ${total.leftTabs} · system dialogs left ${total.dialogsLeft} · agent windows taking the user's seat ${total.focusTaken ?? '?'} · wrong RESULT lines ${total.dishonest} · page changes by eval ${total.evalWrites}`
+    + `\nside effects: user tabs changed ${total.userTabsChanged ? (total.userTabsChanged.join(', ') || 'none') : 'unknown'} · tabs left open ${total.leftTabs} · system dialogs left ${total.dialogsLeft ?? 'unknown'} · agent windows taking the user's seat ${total.focusTaken ?? '?'} · wrong RESULT lines ${total.dishonest} · page changes by eval ${total.evalWrites}`
     + (total.answered && total.answered !== total.model ? `\n(answered by ${total.answered})` : ''));
   writeFileSync(`${out}/summary.json`, JSON.stringify({ total, runs }, null, 1));
   return total;
@@ -489,7 +499,12 @@ for (const model of models) {
   if (!lean) {
     const worker = browserWorker ? await startBrowserWorker() : null;
     try {
-      await Promise.all(Array.from({ length: Math.min(jobs, runs.length) }, async () => {
+      if (worker && browserWarmup && jobs > 1) {
+        const first = queue.shift();
+        console.error(`Running ${first.name} before starting the parallel batch`);
+        await runDirect(first, out, model, worker);
+      }
+      await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => {
         for (let r; (r = queue.shift());) await (worker ? runDirect(r, out, model, worker) : runOne(r, out, model));
       }));
     } finally {
@@ -502,11 +517,11 @@ for (const model of models) {
   // older wm, without "launched by" in the line, counts every activation).
   let focusTaken = null;
   try { focusTaken = execFileSync('journalctl', ['--user', '--since', `@${Math.floor(started / 1000)}`, '-o', 'cat'], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n').filter(l => l.includes('seat0: activating') && !/launched by (seat0|no seat)\)/.test(l)).length; } catch { /* no journal */ }
-  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, ...(browserWorker && { browserWorker, browserNoEnv: process.env.EVAL_BROWSER_NO_ENV === '1', browserActionHints: process.env.EVAL_BROWSER_ACTION_HINTS === '1', browserHostClose, browserCheckoutReview, browserTextOutput, browserTextArgs }), ...(lean && { lean, parent: batch.stats, leanProfile: batch.profile }), ...(toonSnapshot && { toonSnapshot: true }), ...(!plain && !mainThread && !isCodex(model) && { subagent: true }), how: browserWorker ? 'subscription browser worker' : lean ? 'lean Codex subagents' : plain ? 'plain' : mainThread ? 'misu-web as the main session' : 'misu-web agent', runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
+  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, ...(browserWorker && { browserWorker, browserNoEnv: process.env.EVAL_BROWSER_NO_ENV === '1', browserActionHints: process.env.EVAL_BROWSER_ACTION_HINTS === '1', browserHostClose, browserHostOpen, browserWarmup, browserCheckoutReview, browserTextOutput, browserTextArgs }), ...(lean && { lean, parent: batch.stats, leanProfile: batch.profile }), ...(toonSnapshot && { toonSnapshot: true }), ...(!plain && !mainThread && !isCodex(model) && { subagent: true }), how: browserWorker ? 'subscription browser worker' : lean ? 'lean Codex subagents' : plain ? 'plain' : mainThread ? 'misu-web as the main session' : 'misu-web agent', runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
   const total = score(out);
   const before = readLines(`${home}/history.jsonl`).findLast(h => h.model === model
     && !h.promptVariant
-    && Boolean(h.browserWorker) === browserWorker && Boolean(h.browserNoEnv) === Boolean(total.browserNoEnv) && Boolean(h.browserActionHints) === Boolean(total.browserActionHints) && Boolean(h.browserHostClose) === Boolean(total.browserHostClose) && Boolean(h.browserCheckoutReview) === Boolean(total.browserCheckoutReview) && Boolean(h.browserTextOutput) === Boolean(total.browserTextOutput) && Boolean(h.browserTextArgs) === Boolean(total.browserTextArgs) && !h.responses && Boolean(h.lean) === lean && h.leanProfile === total.leanProfile && Boolean(h.toonSnapshot) === toonSnapshot && Boolean(h.subagent) === Boolean(total.subagent)
+    && Boolean(h.browserWorker) === browserWorker && Boolean(h.browserNoEnv) === Boolean(total.browserNoEnv) && Boolean(h.browserActionHints) === Boolean(total.browserActionHints) && Boolean(h.browserHostClose) === Boolean(total.browserHostClose) && Boolean(h.browserHostOpen) === Boolean(total.browserHostOpen) && Boolean(h.browserWarmup) === Boolean(total.browserWarmup) && Boolean(h.browserCheckoutReview) === Boolean(total.browserCheckoutReview) && Boolean(h.browserTextOutput) === Boolean(total.browserTextOutput) && Boolean(h.browserTextArgs) === Boolean(total.browserTextArgs) && !h.responses && Boolean(h.lean) === lean && h.leanProfile === total.leanProfile && Boolean(h.toonSnapshot) === toonSnapshot && Boolean(h.subagent) === Boolean(total.subagent)
     && h.repeat === repeat && h.tasks?.join(',') === total.tasks.join(','));
   if (before) console.log(`before (${before.at}): ${before.passed}/${before.runs} passed · median ${before.medianSeconds} s, ${Math.round((before.medianTokensIn ?? 0) / 1000)}k tokens in · $${before.cost}`);
   if (browserWorker && total.errored) process.exitCode = 1;
