@@ -32,6 +32,12 @@ const seat = '1';
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args.splice(i, 2)[1]; };
 const scoreOnly = opt('--score');
+// misu-web runs as a subagent, handed the task by a main session as in real
+// use, and only its own messages count; --main-thread runs it as the main
+// session instead (with more context than a subagent gets).
+const mainAt = args.indexOf('--main-thread');
+const mainThread = mainAt >= 0;
+if (mainThread) args.splice(mainAt, 1);
 const toonAt = args.indexOf('--toon');
 const toonSnapshot = toonAt >= 0;
 if (toonSnapshot) args.splice(toonAt, 1);
@@ -47,7 +53,7 @@ const timeoutMin = Number(opt('--timeout', 8));
 // as the main model hands web work over; --plain: a whole Claude Code instead.
 const plain = args.includes('--plain') && args.splice(args.indexOf('--plain'), 1);
 const agentFile = new URL('../../modules/wm/agents/misu-web.md', import.meta.url).pathname;
-function agentJson() {
+function agentJson(inline = mainThread) {
   const [, head, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(readFileSync(agentFile, 'utf8'));
   const field = k => new RegExp(`^${k}: (.*)$`, 'm').exec(head)?.[1];
   const skills = [...head.matchAll(/^  - (.+)$/gm)].map(m => m[1]);
@@ -56,8 +62,11 @@ function agentJson() {
   // see it. EVAL_SKILL_FILE swaps in another text to compare.
   const skillText = name => (process.env.EVAL_SKILL_FILE && name === 'misu-ai-browser' ? readFileSync(process.env.EVAL_SKILL_FILE, 'utf8')
     : readFileSync(new URL(`../../modules/wm/skills/${name}/SKILL.md`, import.meta.url), 'utf8')).replace(/^---\n[\s\S]*?\n---\n/, '').trim();
-  const prompt = [body.trim(), ...skills.map(name => `<skill name="${name}">\n${skillText(name)}\n</skill>`)].join('\n\n');
-  return JSON.stringify({ 'misu-web': { description: field('description'), prompt, tools: field('tools').split(/,\s*/), skills, ...(field('effort') && { effort: field('effort') }), omitClaudeMd: field('omitClaudeMd') === 'true' } });
+  // A subagent gets its skills preloaded; EVAL_SKILL_FILE still goes inline, in place of the skill.
+  const inlined = inline ? skills : skills.filter(name => process.env.EVAL_SKILL_FILE && name === 'misu-ai-browser');
+  const prompt = [body.trim(), ...inlined.map(name => `<skill name="${name}">\n${skillText(name)}\n</skill>`)].join('\n\n');
+  const preload = skills.filter(name => !inlined.includes(name));
+  return JSON.stringify({ 'misu-web': { description: field('description'), prompt, tools: field('tools').split(/,\s*/), skills: preload, ...(field('effort') && { effort: field('effort') }), omitClaudeMd: field('omitClaudeMd') === 'true' } });
 }
 // Codex's misu-web: the role file's model settings and instructions, given to
 // a codex exec session directly.
@@ -110,8 +119,9 @@ async function runOne(run, out, model) {
     ? ['codex', ['exec', '--json', '--skip-git-repo-check', '-m', model, '-C', work, '-s', 'danger-full-access',
       ...(agent.effort ? ['-c', `model_reasoning_effort="${agent.effort}"`] : []), '-c', `developer_instructions=${JSON.stringify(agent.instructions)}`,
       ...(process.env.EVAL_CODEX_ARGS?.split(' ').filter(Boolean) ?? []), text]]
-    : ['claude', ['-p', text, '--output-format', 'stream-json', '--verbose', '--model', model,
-      '--allowedTools', 'Bash(misu-ai-browser:*)', 'Bash(misu-ai-browser *)', 'Read', 'Skill', ...(plain ? [] : ['--agents', agentJson(), '--agent', 'misu-web']), ...(process.env.EVAL_CLAUDE_ARGS?.split(' ').filter(Boolean) ?? [])]];
+    : ['claude', ['-p', plain || mainThread ? text : `Hand this web task to the misu-web agent (the Agent tool, subagent_type "misu-web") with exactly this prompt, then end with the RESULT line it reports:\n\n${text}`,
+      '--output-format', 'stream-json', '--verbose', '--model', model,
+      '--allowedTools', 'Bash(misu-ai-browser:*)', 'Bash(misu-ai-browser *)', 'Read', 'Skill', ...(plain ? [] : ['Agent', '--agents', agentJson(), ...(mainThread ? ['--agent', 'misu-web'] : [])]), ...(process.env.EVAL_CLAUDE_ARGS?.split(' ').filter(Boolean) ?? [])]];
   const code = await new Promise(resolve => {
     const child = spawn(cmd, cmdArgs, {
       cwd: isCodex(model) ? work : undefined,
@@ -135,6 +145,22 @@ async function runOne(run, out, model) {
   for (const t of left) browser(state, 'close-tab', t.id);
   writeFileSync(`${dir}/run.json`, JSON.stringify({ task: run.task.id, copy: run.copy, wall: Date.now() - started, code, leftTabs: left.length }));
   process.stderr.write(`  ${run.name} done in ${Math.round((Date.now() - started) / 1000)} s\n`);
+}
+
+// The subagent's own messages in the shape of Claude's result line: its
+// tokens and turns, and its share of the cost (weighted as the API prices
+// cache reads, writes and output against input).
+function subagentResult(lines, whole) {
+  const byId = new Map();
+  for (const l of lines) if (l.type === 'assistant' && l.parent_tool_use_id && l.message?.usage) byId.set(l.message.id, l.message.usage);
+  if (!byId.size) return whole;
+  const sum = (us, k) => us.reduce((a, u) => a + (u[k] ?? 0), 0);
+  const weight = u => (u.input_tokens ?? 0) + 1.25 * (u.cache_creation_input_tokens ?? 0) + 0.1 * (u.cache_read_input_tokens ?? 0) + 5 * (u.output_tokens ?? 0);
+  const all = [...new Map(lines.filter(l => l.type === 'assistant' && l.message?.usage).map(l => [l.message.id, l.message.usage])).values()];
+  const mine = [...byId.values()];
+  const usage = Object.fromEntries(['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'].map(k => [k, sum(mine, k)]));
+  const share = mine.reduce((a, u) => a + weight(u), 0) / Math.max(1, all.reduce((a, u) => a + weight(u), 0));
+  return { ...whole, usage, num_turns: mine.length, total_cost_usd: whole.total_cost_usd == null ? null : whole.total_cost_usd * share };
 }
 
 // A codex exec --json transcript in the shape of Claude's result line. Its
@@ -163,7 +189,8 @@ function score(out) {
     const info = JSON.parse(readFileSync(`${dir}/run.json`, 'utf8'));
     const task = tasks.find(t => t.id === info.task);
     const transcript = readLines(`${dir}/transcript.jsonl`);
-    const result = isCodex(meta.model) ? codexResult(transcript, meta.model) : transcript.findLast(l => l.type === 'result') ?? {};
+    const whole = isCodex(meta.model) ? codexResult(transcript, meta.model) : transcript.findLast(l => l.type === 'result') ?? {};
+    const result = meta.subagent ? subagentResult(transcript, whole) : whole;
     const subs = readLines(`${dir}/submissions.jsonl`).filter(s => s.task === task.id);
     const cmds = readLines(`${dir}/commands.jsonl`);
     const fixturePass = (() => { try { return !!task.check(subs); } catch { return false; } })();
@@ -215,6 +242,7 @@ function score(out) {
   runs = runs.filter(r => !r.error);
   const sum = key => runs.reduce((a, r) => a + (r[key] ?? 0), 0);
   const total = {
+    ...(meta.subagent && { subagent: true }),
     ...(meta.toonSnapshot && {
       toonSnapshot: true, toonUsed: runs.filter(r => r.toonUsed).length,
       fixturePassed: runs.filter(r => r.fixturePass).length,
@@ -266,10 +294,10 @@ for (const model of models) {
   // older wm, without "launched by" in the line, counts every activation).
   let focusTaken = null;
   try { focusTaken = execFileSync('journalctl', ['--user', '--since', `@${Math.floor(started / 1000)}`, '-o', 'cat'], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n').filter(l => l.includes('seat0: activating') && !/launched by (seat0|no seat)\)/.test(l)).length; } catch { /* no journal */ }
-  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, ...(toonSnapshot && { toonSnapshot: true }), how: plain ? 'plain' : 'misu-web agent', runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
+  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, ...(toonSnapshot && { toonSnapshot: true }), ...(!plain && !mainThread && !isCodex(model) && { subagent: true }), how: plain ? 'plain' : mainThread ? 'misu-web as the main session' : 'misu-web agent', runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
   const total = score(out);
   const before = readLines(`${home}/history.jsonl`).findLast(h => h.model === model
-    && Boolean(h.toonSnapshot) === toonSnapshot
+    && Boolean(h.toonSnapshot) === toonSnapshot && Boolean(h.subagent) === Boolean(total.subagent)
     && h.repeat === repeat && h.tasks?.join(',') === total.tasks.join(','));
   if (before) console.log(`before (${before.at}): ${before.passed}/${before.runs} passed · median ${before.medianSeconds} s, ${Math.round((before.medianTokensIn ?? 0) / 1000)}k tokens in · $${before.cost}`);
   if (!total.errored) appendFileSync(`${home}/history.jsonl`, JSON.stringify(total) + '\n');

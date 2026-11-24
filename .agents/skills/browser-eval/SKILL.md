@@ -22,9 +22,16 @@ test/browser-eval/run.mjs --score DIR                  # print a finished run ag
 ```
 
 Agents run as the `misu-web` subagent (`modules/wm/agents/misu-web.md`:
-its own short system prompt, the misu-ai-browser skill preloaded), as the
-main model hands web work over; `--plain` runs a whole Claude Code with the
-skill instead, for comparison. `gpt-*` models (`luna` is `gpt-6-luna`, the
+its own short system prompt, the misu-ai-browser skill preloaded): a Haiku
+main session hands each task over with the Agent tool, as in real use, and
+only the subagent's tokens and turns count (its cost is its share of the
+run's). Runs before 2026-11-24 13:30 measured it differently and don't
+compare: as the main session (`--main-thread`, which ignores `skills:`, so
+`run.mjs` puts the skill's text in the prompt), with about 5k more context
+per turn than a subagent has. `EVAL_SKILL_FILE=FILE` puts another skill text
+in place of misu-ai-browser's, to compare two. `--plain` runs a whole Claude
+Code with the skill instead. The stream reports no final output count for a
+subagent, so its tokens out read low. `gpt-*` models (`luna` is `gpt-6-luna`, the
 one comparable with haiku) run in Codex (`codex exec`) instead, with
 `misu-web.toml`'s instructions and effort, from an empty folder; Codex
 reports tokens but no cost, so cost is its tokens at the API list prices in

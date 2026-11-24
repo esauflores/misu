@@ -30,12 +30,13 @@ misu-ai-browser guide                      # the rest: more commands, frames, ta
 
 A page load prints the page's numbered controls and text; an action prints
 what changed and, when controls changed, the current controls with fresh
-numbers. Act on those: no `snapshot` or `text` after them unless they were
-cut short. Do a form with one `form … --submit=N`, and chain steps you
+numbers. Each step is a round trip, so take few: act on those, no
+`snapshot` or `text` after them unless they were cut short. Do a form with one `form … --submit=N`, and chain steps you
 already know with `&&`.
 
 Confirms are dismissed unless the action has `--dialog=accept`: put it on
-the click that does what the user asked (place the order, delete, send).
+the first click of the button that does what you were asked (Place order,
+Pay, Buy, Book, Delete, Send).
 Add `--close-on-success` to your last action to close the tab with it,
 unless the user needs the tab. A click covered by a popup fails and lists
 the popup's controls: close it, then retry.
