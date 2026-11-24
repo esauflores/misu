@@ -51,7 +51,13 @@ function agentJson() {
   const [, head, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(readFileSync(agentFile, 'utf8'));
   const field = k => new RegExp(`^${k}: (.*)$`, 'm').exec(head)?.[1];
   const skills = [...head.matchAll(/^  - (.+)$/gm)].map(m => m[1]);
-  return JSON.stringify({ 'misu-web': { description: field('description'), prompt: body.trim(), tools: field('tools').split(/,\s*/), skills, ...(field('effort') && { effort: field('effort') }), omitClaudeMd: field('omitClaudeMd') === 'true' } });
+  // A subagent gets its skills' text preloaded; --agent (the main thread)
+  // ignores skills:, so their text goes in its prompt, as a subagent would
+  // see it. EVAL_SKILL_FILE swaps in another text to compare.
+  const skillText = name => (process.env.EVAL_SKILL_FILE && name === 'misu-ai-browser' ? readFileSync(process.env.EVAL_SKILL_FILE, 'utf8')
+    : readFileSync(new URL(`../../modules/wm/skills/${name}/SKILL.md`, import.meta.url), 'utf8')).replace(/^---\n[\s\S]*?\n---\n/, '').trim();
+  const prompt = [body.trim(), ...skills.map(name => `<skill name="${name}">\n${skillText(name)}\n</skill>`)].join('\n\n');
+  return JSON.stringify({ 'misu-web': { description: field('description'), prompt, tools: field('tools').split(/,\s*/), skills, ...(field('effort') && { effort: field('effort') }), omitClaudeMd: field('omitClaudeMd') === 'true' } });
 }
 // Codex's misu-web: the role file's model settings and instructions, given to
 // a codex exec session directly.

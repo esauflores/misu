@@ -6,7 +6,7 @@
 // events, so it needs neither the seat's pointer nor focus, and screenshots
 // work off screen too. Run without arguments for usage.
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 
 const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab=ID] [--dialog=accept[:TEXT]] [--brief]
@@ -514,7 +514,7 @@ const misuFind = target => {
     window.misuFound = el && { target, el, at: Date.now() };
     return el;
   }
-  try { return misuAll(document, target)[0]; } catch { throw new Error('not a control number, text:WORDS or CSS selector: ' + target); }
+  try { return misuAll(document, target)[0]; } catch { return misuFind('text:' + target); }
 };
 const misuOff = el => !!(el.disabled || el.readOnly || el.closest('fieldset:disabled') || el.getAttribute('aria-disabled') === 'true');
 // Set a field's value through its own setter, as the page's code sees typing.
@@ -945,7 +945,7 @@ async function act(cdp, page, state, action) {
     }
     await botCheck(cdp);
     // The new page's controls, so reading it takes no command of its own.
-    said.push(await shortSnapshot(cdp));
+    said.push(await shortSnapshot(cdp, undefined, true));
   } else {
     // A form or link inside a frame loads there.
     for (const until = Date.now() + 5000; frameLoading.size && Date.now() < until;) await sleep(50);
@@ -1037,7 +1037,7 @@ async function jsonSnapshot(cdp, { find, from, max }) {
 }
 
 async function shortSnapshot(cdp, find, showPageHint = false) {
-  const page = showPageHint && cdp.brief ? {} : undefined;
+  const page = showPageHint ? {} : undefined;
   const lines = (await snapshot(cdp, find, undefined, page)).split('\n');
   const limit = cdp.brief ? 25 : 81;
   const out = lines.length <= limit ? lines : [...lines.slice(0, limit), `(${lines.length - limit} more lines: snapshot --find=WORD)`];
@@ -1430,6 +1430,11 @@ async function scan(cdp, { target, path, next, limit, collect, until }) {
     await print(`${view.title} (${view.route}${current ? ', current view' : ''})\n${matches.join('\n') || '(no matches)'}${view.matches.length > 20 ? '\n(more matches omitted)' : ''}`);
   }
   await print(`scanned ${views.length} views${!next && views.length === path.length + 1 ? ' (all requested views)' : ' (stopped at limit, repeated view, or unavailable control)'}`);
+  // The way to each view, numbered for this one: the scanned labels and the
+  // starting view's own (the control marked current there).
+  const labels = new Set([...path, views[0].controls.find(row => / current\b/.test(row.details ?? ''))?.label].filter(Boolean).map(l => l.toLowerCase()));
+  const nav = views.at(-1).controls.filter(row => labels.has(row.label.toLowerCase()));
+  if (nav.length) await print(`to go to another view: ${nav.map(row => row.line).join(', ')}`);
 }
 
 function pageCondition(cdp, cond) {
@@ -1513,6 +1518,8 @@ async function main() {
   // form [3]=x as 3=x, the way snapshot shows numbers.
   if (command === 'form') rest = rest.map(a => a.replace(/^\[(\d+)\]=/, '$1='));
   if (!command || command === 'help' || command === '--help') return print(USAGE);
+  // The skill's reference for the less common cases, beside this command in the checkout.
+  if (command === 'guide') return print(readFileSync(new URL('../skills/misu-ai-browser/reference.md', `file://${realpathSync(process.argv[1])}`), 'utf8'));
   const COMMANDS = ['open', 'tabs', 'close-tab', 'goto', 'back', 'forward', 'reload', 'snapshot', 'text', 'click', 'hover', 'type', 'fill', 'form', 'select', 'upload', 'key', 'scroll', 'scroll-find', 'scan', 'wait', 'shot', 'eval', 'close'];
   if (!COMMANDS.includes(command)) fail(`no command ${command}; the commands: ${COMMANDS.join(', ')} (help: what each takes)`, 2);
   const path = via === undefined ? rest.slice(1) : via.split('|').map(label => label.trim());
@@ -1643,7 +1650,7 @@ async function main() {
     if (actions[command]) await act(cdp, page, state, actions[command]);
     switch (command) {
       case 'goto':
-        await print(await navigate(cdp, rest[0]) ?? await shortSnapshot(cdp));
+        await print(await navigate(cdp, rest[0]) ?? await shortSnapshot(cdp, undefined, true));
         break;
       case 'reload': {
         // As Brave asks before sending a form again, so does this.
