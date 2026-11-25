@@ -178,17 +178,13 @@ impl State {
         self.seats[self.seats[i].carrier.map_or(i, |(c, _)| c)].cursor.clone()
     }
 
-    /// The pointers of the seats on screen `id` while locked: where they
-    /// are on it, with no view to scroll.
+    /// Only the user seat's pointer is drawn while locked.
     pub fn screen_pointers(&mut self, renderer: &mut GlesRenderer, id: crate::state::ScreenId) -> Vec<ShotElement> {
-        let seats: Vec<(usize, Point<f64, Logical>, CursorImageStatus)> = (0..self.seats.list.len())
-            .filter(|&i| {
-                self.screen_for(i) == Some(id)
-                    && ((self.seats[i].pointer_used && !self.lent(i)) || self.shown_on(id).and_then(|(_, v)| v) == Some(i))
-            })
-            .map(|i| (i, self.seats[i].seat.get_pointer().unwrap().current_location(), self.cursor_of(i)))
-            .collect();
-        self.pointer_elements(renderer, seats)
+        if self.screen_for(0) != Some(id) {
+            return Vec::new();
+        }
+        let at = self.seats[0].seat.get_pointer().unwrap().current_location();
+        self.pointer_elements(renderer, vec![(0, at, self.cursor_of(0))])
     }
 
     /// Each `(seat, at, status)`'s pointer drawn as its status says.
