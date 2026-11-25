@@ -97,6 +97,14 @@ needed.
 - Skill examples for a radio plus Next in one `form`, and a named final
   click: +6% cost.
 - A warm-up run before the parallel batch: the prefix was already cached.
+- A worked example in the skill (two commands, `--dialog=accept` on the
+  first decisive click, acting on each output): `dialog` and `search` lost a
+  turn, others gained one; cost index +3.1%, beyond the 3% spread
+  (2026-11-25, two runs each).
+- Thinking off: Haiku keeps thinking while it uses tools whatever
+  `MAX_THINKING_TOKENS=0` or `alwaysThinkingEnabled: false` say (they work
+  on a call with no tools), and `--effort low` is Claude Code's lowest: the
+  same output tokens either way (2026-11-25).
 - Host-open as the caller's hook: it needs the user's `settings.json`.
 - Luna's own version (a typed function with 7 actions, its own prompt,
   bounded scans, a checkout guard, TOON snapshots, a lean Codex parent):

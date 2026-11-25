@@ -55,7 +55,6 @@ change) before changing anything below.
    already on the page (the action never runs).
 3. Fewer turns, each to measure: site workflow memory (keep an agent's own
    commands for a site and print them on `open`; needs held-out sites), a
-   GET search form printed as a URL template, thinking off against low
-   effort.
+   GET search form printed as a URL template.
 4. Parallel agents: several misu-web calls at once each get their own tab
    set; a task that hands two agents `--as` names would test it.
