@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline';
 import { checkoutReview } from './checkout-review.mjs';
 
 export const browserBoundedScan = process.env.EVAL_BROWSER_BOUNDED_SCAN === '1';
-export const browserHostOpen = process.env.EVAL_BROWSER_HOST_OPEN === '1';
+export const browserHostOpen = process.env.EVAL_BROWSER_HOST_OPEN !== '0';
 export const browserTextArgs = process.env.EVAL_BROWSER_TEXT_ARGS === '1';
 export const browserTextOutput = process.env.EVAL_BROWSER_TEXT_OUTPUT === '1';
 export const browserHostClose = process.env.EVAL_BROWSER_HOST_CLOSE !== '0';

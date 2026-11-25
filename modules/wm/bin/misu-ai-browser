@@ -12,6 +12,7 @@ import { resolve as resolvePath } from 'node:path';
 const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab=ID] [--dialog=accept[:TEXT]] [--brief]
   open [URL]             start Brave if needed; load URL in your tab on that site
                          or a new one (no URL: your current tab, or a blank one)
+                         --page-only prints the page observation without tab metadata
   tabs                   your tabs (* the current one); --all: every tab
   close-tab [ID]         close your current tab (or tab ID)
   keep                   leave your current tab open when you finish (one the user needs)
@@ -1340,7 +1341,7 @@ async function navigate(cdp, url) {
   return null;
 }
 
-async function open(url, state, fresh = false, brief = false) {
+async function open(url, state, fresh = false, brief = false, pageOnly = false) {
   if (!(await up())) {
     mkdirSync(profile, { recursive: true });
     forgetTabs();
@@ -1405,8 +1406,10 @@ async function open(url, state, fresh = false, brief = false) {
   try {
     if (!fresh) await toFront(cdp, page.id);
     const note = (fresh || reuse) && url && url !== 'about:blank' ? await navigate(cdp, url) : null;
-    const title = await evaluate(cdp, 'document.title').catch(() => '');
-    await print(JSON.stringify({ tab: page.id, title, url: await evaluate(cdp, 'location.href').catch(() => url), profile, port }));
+    if (!pageOnly) {
+      const title = await evaluate(cdp, 'document.title').catch(() => '');
+      await print(JSON.stringify({ tab: page.id, title, url: await evaluate(cdp, 'location.href').catch(() => url), profile, port }));
+    }
     if (note) await print(note);
     else if (url && url !== 'about:blank') await print(await shortSnapshot(cdp, undefined, true));
     for (const n of cdp.notes) await print(n);
@@ -1670,6 +1673,7 @@ async function main() {
   const expect = option(args, 'expect');
   const closeAfter = flag(args, 'close-on-success');
   const brief = flag(args, 'brief');
+  const pageOnly = flag(args, 'page-only');
   const jsonOutput = flag(args, 'json');
   const all = flag(args, 'all');
   let hard = flag(args, 'hard');
@@ -1695,6 +1699,7 @@ async function main() {
   if (!COMMANDS.includes(command)) fail(`no command ${command}; the commands: ${COMMANDS.join(', ')} (help: what each takes)`, 2);
   const path = via === undefined ? rest.slice(1) : via.split('|').map(label => label.trim());
   const jsonMax = Number(opts.max ?? 4000);
+  if (pageOnly && command !== 'open') fail('--page-only applies to open', 2);
   if (jsonOutput && command !== 'snapshot') fail('--json applies to snapshot', 2);
   if (jsonOutput && (!Number.isInteger(jsonMax) || jsonMax < 0 || jsonMax > 30000)) fail('snapshot --json --max must be 0–30000', 2);
   if (command === 'scan') {
@@ -1745,7 +1750,7 @@ async function main() {
   const state = loadState();
   if (command === 'open') {
     busy(true);
-    try { await open(rest[0], state, false, brief); } finally { busy(false); }
+    try { await open(rest[0], state, false, brief, pageOnly); } finally { busy(false); }
     return startGuard();
   }
   if (command === 'close') {

@@ -12,7 +12,7 @@ A task passes only if the site got the right result; the agent's own
 `RESULT:` line is compared with that, not trusted.
 
 ```sh
-test/browser-eval/run.mjs                              # haiku, 9 default tasks, 3 runs each
+test/browser-eval/run.mjs                              # haiku, 9 default tasks, 2 runs each
 test/browser-eval/run.mjs --model haiku,sonnet,opus    # one batch per model, in turn
 test/browser-eval/run.mjs --model haiku,luna           # Claude Code's misu-web against Codex's
 test/browser-eval/run.mjs --repeat 1 frame editor     # named tasks, once
@@ -49,10 +49,11 @@ Codex-only `--toon` requires a successful TOON snapshot as well as the
 fixture outcome. It uses the pinned `@toon-format/cli` through npm and
 reports format compliance separately.
 
+Name all 14 fixtures for a full suite. Two repeats per fixture is the default.
+
 Needs the session running (each agent gets a Brave window of its own; the
 run moves the agent seat to an empty workspace, 9 first, and back after;
-`EVAL_WORKSPACE=N` picks one, e.g. to watch) and `claude` (or `codex`, for gpt models) logged in. Runs cost
-money: with 9 tasks × 3 runs, about $0.25 on haiku, $3 on sonnet, $6 on opus.
+`EVAL_WORKSPACE=N` picks one, e.g. to watch) and `claude` (or `codex`, for gpt models) logged in. Run cost varies with the model and cache use.
 Test on haiku (the default); other models only when comparing models,
 and ask first.
 

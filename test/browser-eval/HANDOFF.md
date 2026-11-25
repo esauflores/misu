@@ -20,8 +20,8 @@ read it before changing anything below.
 ## Running the eval
 
 ```sh
-test/browser-eval/run.mjs                    # default 9 tasks × 3, Haiku, ~2 min, ~$0.04
-test/browser-eval/run.mjs order login frame overlay spa dialog download editor feed search wizard paged signup calendar   # full suite, ~2 min, ~$0.06
+test/browser-eval/run.mjs                    # default 9 tasks × 2, Haiku
+test/browser-eval/run.mjs order login frame overlay spa dialog download editor feed search wizard paged signup calendar   # full suite, 14 tasks × 2
 ```
 
 - In zsh, write the task names out: a `$T` holding them is passed as one
@@ -84,7 +84,8 @@ test/browser-eval/run.mjs order login frame overlay spa dialog download editor f
 `test/browser-eval/run.mjs --model luna` uses `luna-browser.md` beside
 the harness. One Codex App Server uses the existing ChatGPT sign-in and
 starts a fresh thread per fixture with a typed browser tool. The host
-cleans up fixture tabs.
+opens the fixture page and cleans up its tabs. Set
+`EVAL_BROWSER_HOST_OPEN=0` to run without host-open.
 
 For historical runtime comparisons, `--lean-parent` uses the former
 Codex parent setup with `luna-web.toml` and `luna-base.md`.

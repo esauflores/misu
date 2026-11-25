@@ -711,3 +711,75 @@ input was 1,772,662 vs 1,756,538 and passes were 39/40 vs 38/40.
 Keep the new tool option off by default. A cross-call repeat guard
 or a precise fallback interpretation addresses different failure modes
 from a single scan's click limit.
+
+### Luna round 6: Check which Haiku gains carry over
+
+The biggest Haiku gains came from the clean standalone worker, inlined
+skill, host-open and host cleanup. Luna already starts isolated App
+Server threads outside the repository with a short static role,
+disabled apps and plugins, and host-managed cleanup. Host-open is
+available and was enabled for this comparison. Claude Code's cache TTL
+settings belong to the Haiku command and were not applied to Luna.
+
+Haiku previously spent extra turns when the browser defaulted to brief
+output. To test the same mechanism on Luna, one full suite used fuller
+click and form replies. A fresh brief-output control ran the same day.
+Both used 42 attempts at concurrency nine with warm-up and bounded scan
+off. Explicit snapshots, scans, and initial host-open stayed brief.
+
+| Metric | Brief control | Fuller click and form replies |
+|---|---:|---:|
+| Passes | 41/42 | 39/42 |
+| Input tokens | 2,031,398 | 2,129,701 |
+| Output tokens | 6,558 | 6,852 |
+| Estimated cost | $0.061 | $0.086 |
+| Wall time | 112 s | 103 s |
+| Explicit snapshots | 28 | 20 |
+
+Fuller output removed eight explicit snapshots but used four more
+reported turns and led to two catalog misses and one unconfirmed
+deletion. The existing brief mode adds row labels to table controls.
+Dropping that mode also removed those labels from action snapshots,
+so this round did not isolate reply size from item grounding.
+The fuller replies were dropped. Ported the Haiku host-open cleanup
+instead: Luna's initial observation now omits the browser tab ID,
+profile and port line. This is a narrower change with no measured
+full-suite token gain yet.
+The metadata-free handoff smoke opened and cleaned up all three tabs.
+Frame and dialog passed. Catalog still bought the wrong item (2/3).
+
+### Shared page-only handoff, verified at 14 × 2
+
+Haiku and Luna now use the same `misu-ai-browser open --page-only` option
+for host-open. The browser emits the observation directly, so callers
+can use it as text without parsing the metadata line. Ordinary open
+still emits its metadata. The runner defaults to two repeats.
+
+| Model | Passes | Input tokens | Output tokens | Cost reported by harness | Wall |
+|---|---:|---:|---:|---:|---:|
+| Haiku command | 28/28 | 440,624 | 14,759 | $0.018 | 68 s |
+| Luna host-open | 27/28 | 1,287,371 | 4,202 | $0.039 | 70 s |
+
+Both full runs cleaned up every tab. Luna bought Mug tree in one catalog
+attempt and reported the failure. Luna's cost is an API-equivalent estimate.
+Use these as 28-attempt verification runs. They do not isolate a token
+savings effect from the code cleanup or compare directly to 42-attempt
+totals.
+
+### Luna: Port Haiku's checked catalog action sequence
+
+Both Haiku catalog passes in the 14 × 2 run used the existing browser
+pipeline with a destination click and Buy qualified by Enamel mug.
+The experimental Luna `EVAL_BROWSER_CLICK_PATH=1` exposed two typed
+label clicks through that same pipeline.
+
+Both Luna catalog attempts tried the path, but supplied the entire
+formatted table row as the qualifier. The browser stopped before Buy.
+Both workers recovered and bought Enamel mug with a separate action.
+This round verified that the shared pipeline rejects those targets.
+It did not demonstrate that Luna can consistently use the shortcut
+for the final click in a single call.
+
+The two-click experiment was removed. Luna now defaults to host-open
+and host cleanup. Use `EVAL_BROWSER_HOST_OPEN=0` for the original
+model-initiated open path.
