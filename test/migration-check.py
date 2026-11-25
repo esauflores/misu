@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / 'modules/wm/bin'
-AI_BIN = BIN / 'ai'
+AI_BIN = ROOT / 'modules/wm/ai'
 with tempfile.TemporaryDirectory() as directory:
     temp = Path(directory)
     config = temp / 'config/wm/config.json'

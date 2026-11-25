@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Measures how well agents get web tasks done with misu-web: each task in
-// tasks.mjs goes, as a plain request, to the misu-web command
-// (modules/wm/bin/misu-web), several at once, against a local site that
+// Measures how well agents get web tasks done with misu-ai-browser task:
+// each task in tasks.mjs goes, as a plain request, to that command
+// (modules/wm/ai/misu-ai-browser), several at once, against a local site that
 // records what they submit. Whether a task is done comes from those
 // records, not from what the agent says; time, tokens and cost come from
 // the model's own report, browser commands from the tool's own log.
@@ -10,14 +10,14 @@
 //   test/browser-eval/run.mjs --score DIR      score a finished run again
 //   test/browser-eval/run.mjs --compare NAME=RUN[,RUN...] NAME=RUN[,RUN...] [--tasks]
 //
-// Every model gets misu-web's one prompt and skill, the task's page opened
+// Every model gets the task agent's one prompt and skill, the task's page opened
 // first, its tabs closed after. M is a full model name or fable, opus,
 // sonnet, haiku, luna (pinned below, so history compares like with like);
 // gpt-* models run in Codex, which reports no cost, so it comes from its
 // tokens at CODEX_PRICES. Defaults: haiku, 2 repeats, 9 agents at a time.
 // Runs go to ~/.cache/misu-browser-eval/<time>-<model>/, with each agent's
 // transcript; history.jsonl there keeps a line per run. EVAL_HOST_OPEN=0
-// starts each agent on a blank tab (misu-web --no-open).
+// starts each agent on a blank tab (task --no-open).
 import { spawn, execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -29,8 +29,7 @@ const CODEX_PRICES = { 'gpt-6-luna': { input: 0.10, cached: 0.01, cacheWrite: 0.
 const isCodex = model => model.startsWith('gpt-');
 const here = new URL('.', import.meta.url).pathname;
 const home = `${process.env.HOME}/.cache/misu-browser-eval`;
-const tool = new URL('../../modules/wm/bin/ai/misu-ai-browser', import.meta.url).pathname;
-const webCommand = new URL('../../modules/wm/bin/misu-web', import.meta.url).pathname;
+const tool = new URL('../../modules/wm/ai/misu-ai-browser', import.meta.url).pathname;
 const seat = '1';
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args.splice(i, 2)[1]; };
@@ -60,8 +59,8 @@ async function runOne(run, out, model) {
   const state = `eval-${run.name}`;
   const text = `${run.task.prompt.replaceAll('SITE', `http://localhost:${port}`)}\n\nEnd with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
   const code = await new Promise(resolve => {
-    const child = spawn(webCommand, ['--model', model, ...(hostOpen ? [] : ['--no-open']), text], {
-      env: { ...process.env, MISU_BROWSER_STATE: state, MISU_BROWSER_LOG: `${dir}/commands.jsonl`, MISU_WEB_TRANSCRIPT: `${dir}/transcript.jsonl` },
+    const child = spawn(tool, ['task', '--model', model, ...(hostOpen ? [] : ['--no-open']), text], {
+      env: { ...process.env, MISU_BROWSER_STATE: state, MISU_BROWSER_LOG: `${dir}/commands.jsonl`, MISU_BROWSER_TASK_TRANSCRIPT: `${dir}/transcript.jsonl` },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '', stderr = '';
@@ -301,10 +300,10 @@ for (const model of models) {
   // older wm, without "launched by" in the line, counts every activation).
   let focusTaken = null;
   try { focusTaken = execFileSync('journalctl', ['--user', '--since', `@${Math.floor(started / 1000)}`, '-o', 'cat'], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n').filter(l => l.includes('seat0: activating') && !/launched by (seat0|no seat)\)/.test(l)).length; } catch { /* no journal */ }
-  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, hostOpen, how: 'misu-web command', runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
+  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, hostOpen, how: 'misu-ai-browser task', runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
   const total = score(out);
   const before = readLines(`${home}/history.jsonl`).findLast(h => h.model === model
-    // Only misu-web command runs of the same setup (older setups' lines stay in the file).
+    // Only task-command runs of the same setup (older setups' lines stay in the file).
     && h.runner && !h.skillFile && !h.clean && Boolean(h.hostOpen) === hostOpen
     && h.repeat === repeat && h.tasks?.join(',') === total.tasks.join(','));
   if (before) console.log(`before (${before.at}): ${before.passed}/${before.runs} passed · median ${before.medianSeconds} s, ${Math.round((before.medianTokensIn ?? 0) / 1000)}k tokens in · $${before.cost}`);

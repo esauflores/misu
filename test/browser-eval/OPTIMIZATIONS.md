@@ -1,7 +1,8 @@
-# misu-web: what is in effect, and how to measure a change
+# misu-ai-browser task: what is in effect, and how to measure a change
 
-misu-web is one prompt for every model: `modules/wm/skills/misu-web/prompt.md`
-with the misu-ai-browser skill, run by `modules/wm/bin/misu-web` in Claude
+`misu-ai-browser task "TASK"` hands a web task to a small clean agent: one
+prompt for every model, `modules/wm/skills/misu-ai-browser/task.md` with the
+skill from its first heading on (the part before it is for callers), in Claude
 (Haiku, the default) or Codex (`--model luna`). This file says what makes it
 cheap and reliable, why the tool works as it does, and how to measure a
 change. Git history keeps the rounds that led here.
@@ -31,7 +32,7 @@ coordinates. It also reads `guide` at the start of every task.
 ## The command
 
 1. **The cache: one fixed prefix, read at 0.1×.** A cache read costs 0.1×,
-   a write 1.25×, output 5×. The system prompt is misu-web's prompt and the
+   a write 1.25×, output 5×. The system prompt is the task agent's prompt and the
    skill, the same text on every call, so it is written once and read after.
 2. **A clean session.** Its own `claude -p` (or `codex exec`) from an empty
    folder: no git status, no CLAUDE.md or AGENTS.md, no connectors'
@@ -52,8 +53,12 @@ coordinates. It also reads `guide` at the start of every task.
    opened to its shell (`--add-dir`), so uploads work from anywhere.
 9. **Bash only.** No Read tool: a screenshot or file goes back as a path.
 
-Together, 1–4 halved the cost index against the old misu-web subagent at
+Together, 1–4 halved the cost index against the old misu-web subagent (the task agent's first form) at
 the same pass rate.
+
+It was the command misu-web, with a skill of its own for callers; merged
+into the tool as `task`, with one skill, it costs the same (cost index
++1.4%, within the 3–5% spread; 36/36 twice, 2026-11-25).
 
 ## The tool
 
@@ -117,7 +122,7 @@ needed.
 suite, one batch at a time (they share Brave and the agent seat), two full
 runs each. Identical runs differ by 5–8% in tokens in, so one run against one
 shows nothing smaller. One change per variant. Nothing the runs read may
-change mid-batch: the tool, the skill and misu-web are read live from the
+change mid-batch: the tool and the skill are read live from the
 checkout. Test on Haiku; Luna only when comparing models.
 
 ```sh

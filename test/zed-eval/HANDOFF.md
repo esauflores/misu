@@ -1,6 +1,6 @@
 # Handoff: Zed agents on Misu
 
-The goal: a Zed task handed to `misu-zed "TASK"` passes reliably, at the
+The goal: a Zed task handed to `misu-ai-zed task "TASK"` passes reliably, at the
 fewest tokens, and leaves no windows behind. One prompt serves every model:
 Haiku by default, `--model luna` in Codex. Read `OPTIMIZATIONS.md` before
 changing anything below; the browser's `HANDOFF.md` has the working
@@ -10,11 +10,10 @@ agreements with this user, which hold here too.
 
 | File | What it is |
 |---|---|
-| `modules/wm/bin/ai/misu-ai-zed` | The tool (bash): the agent seat's own Zed instance, its state from Zed's database, receipts. |
-| `modules/wm/skills/misu-ai-zed/SKILL.md` | Its skill, part of misu-zed's system prompt; its description is the whole usage for direct callers. |
-| `modules/wm/bin/misu-zed` | The command: one clean `claude -p` or `codex exec` per task, Zed's state handed over, the cost printed. |
-| `modules/wm/skills/misu-zed/prompt.md` | misu-zed's role, the first half of its system prompt. |
-| `modules/wm/skills/misu-zed/SKILL.md` | What callers see: how to hand a task over. |
+| `modules/wm/ai/misu-ai-zed` | The tool (bash): the agent seat's own Zed instance, its state from Zed's database, receipts. |
+| `modules/wm/skills/misu-ai-zed/SKILL.md` | Its skill: the description and the section before the first heading are for callers; the rest is part of the task agent's system prompt. The description is the whole usage for direct callers. |
+| `modules/wm/ai/misu-ai-zed-task.mjs` | `misu-ai-zed task`'s code: one clean `claude -p` or `codex exec` per task, Zed's state handed over, the cost printed. |
+| `modules/wm/skills/misu-ai-zed/task.md` | The task agent's role, the first half of its system prompt. |
 | `test/zed-eval/` | `run.mjs` (runs, scores and compares), `tasks.mjs` (9 tasks), `fixtures/`. Usage in `.agents/skills/zed-eval/SKILL.md`. |
 
 ## Gotchas

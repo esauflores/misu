@@ -1,7 +1,23 @@
 ---
 name: misu-ai-browser
-description: Drive your own Brave on Misu yourself, page by page, with misu-ai-browser - when you need each page in your own context (a site you are building, a page to read closely, a tab the user handed you). For a web task to get done, run `misu-web "TASK"` instead (the misu-web skill). Read this skill before the first command.
+description: The web on Misu, in your own Brave. For any web task (forms, orders, sign-ups, reading or comparing pages, downloads) run `misu-ai-browser task "TASK"`, where TASK is a complete brief (the goal, the URL, the data to enter, what counts as done, what to report): a small clean agent does it and prints its report and cost; several tasks at once, each in a background call. Drive the browser yourself, page by page, only when you need each page in your own context (a site you are building, a tab the user handed you): read this skill first.
 ---
+
+## A whole task: `misu-ai-browser task "TASK"`
+
+It runs in its own Claude (Haiku, this skill and a short prompt, nothing of
+your session) and its own tabs, which the user can watch. Its page is open
+before it starts, its tabs close when it ends, and it prints the report,
+then one line of turns, tokens and cost. Exit status 1: it failed or said so.
+
+- **The brief is all it knows**: exact names, amounts, choices, and how to
+  tell it is done.
+- **A person's step** (a sign-in, a bot check, a captcha): it stops, keeps
+  that tab open, and says which. Tell the user; run a new task once they're through.
+- **Files**: a screenshot or a download it didn't print comes back as a path.
+  To upload one, give its full path in the brief.
+- `--timeout MIN` (default 10), `--model M` (default haiku; `luna` runs it in
+  Codex), `--no-open` (start on a blank tab).
 
 # The web: your own Brave
 

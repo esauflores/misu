@@ -1,6 +1,6 @@
 ---
 name: misu-ai-seat
-description: Drive GUI apps on Misu through your own wm seat (seat 1), with its own focus, pointer, keyboard, AI workspace and screenshots, using misu-ai-seat. Use when a task needs a GUI app; the web and code have their own skills (misu-web, misu-ai-zed).
+description: Drive GUI apps on Misu through your own wm seat (seat 1), with its own focus, pointer, keyboard, AI workspace and screenshots, using misu-ai-seat. Use when a task needs a GUI app; the web and code have their own skills (misu-ai-browser, misu-ai-zed).
 ---
 
 # Your own seat

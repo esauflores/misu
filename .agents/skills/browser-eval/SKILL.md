@@ -1,12 +1,12 @@
 ---
 name: browser-eval
-description: Measure how well agents get web tasks done with misu-web and misu-ai-browser, by sending fixed tasks to parallel misu-web calls and scoring pass rate, time, tokens, cost and side effects. Use after changing misu-ai-browser, its skill or misu-web, to compare models, or to find where agents struggle.
+description: Measure how well agents get web tasks done with misu-ai-browser task, by sending fixed tasks to parallel task calls and scoring pass rate, time, tokens, cost and side effects. Use after changing misu-ai-browser, its skill or misu-web, to compare models, or to find where agents struggle.
 ---
 
 # Browser eval
 
 `test/browser-eval/` sends each task in `tasks.mjs` as a plain request to
-the `misu-web` command, several at a time, against a local
+`misu-ai-browser task`, several at a time, against a local
 site (`fixtures/`, served by `server.mjs`) that records what they submit.
 A task passes only if the site got the right result; the agent's own
 `RESULT:` line is compared with that, not trusted.
@@ -14,7 +14,7 @@ A task passes only if the site got the right result; the agent's own
 ```sh
 test/browser-eval/run.mjs                              # haiku, 13 default tasks, 2 runs each
 test/browser-eval/run.mjs --model haiku,sonnet,opus    # one batch per model, in turn
-test/browser-eval/run.mjs --model haiku,luna           # the same misu-web, in Claude and in Codex
+test/browser-eval/run.mjs --model haiku,luna           # the same task agent, in Claude and in Codex
 test/browser-eval/run.mjs --repeat 1 frame editor     # named tasks, once
 test/browser-eval/run.mjs order login frame dialog signup  # optional smoke checks
 test/browser-eval/run.mjs --score DIR                  # print a finished run again
@@ -22,7 +22,7 @@ test/browser-eval/run.mjs --compare control=RUN variant=RUN --tasks  # variants 
 node test/browser-eval/browser-check.mjs               # no model: upload, drag, print and pdf, ~30 s
 ```
 
-Each task goes to the `misu-web` command (`modules/wm/bin/misu-web`), as a
+Each task goes to `misu-ai-browser task` (`modules/wm/ai/misu-ai-browser`), as a
 caller's Bash call would in real use: one prompt for every model, the
 task's page opened first; its tokens, turns and cost come from the model's
 own report. `gpt-*` models (`luna` is `gpt-6-luna`) run in Codex (`codex
@@ -56,14 +56,14 @@ previous run of the same model (`~/.cache/misu-browser-eval/history.jsonl`).
 
 Runs are noisy: compare pass rates over 3+ runs per task, not single runs.
 
-Before changing misu-ai-browser, its skill or misu-web, read
+Before changing misu-ai-browser, its skill or its task agent, read
 `test/browser-eval/HANDOFF.md` (the state of the work and what's next) and
 `OPTIMIZATIONS.md` (what is in effect, and how to measure a change).
 
 ## Finding why
 
 Each run's folder (`~/.cache/misu-browser-eval/<time>-<model>/<task>-<n>/`)
-has `report.txt` (what misu-web printed), `transcript.jsonl` (every step the agent took),
+has `report.txt` (what the task command printed), `transcript.jsonl` (every step the agent took),
 `commands.jsonl` (each browser command, its time and exit code),
 `submissions.jsonl` (what the site received) and `stderr.txt`. For a failed
 or slow run, read the commands first, then the transcript around the first

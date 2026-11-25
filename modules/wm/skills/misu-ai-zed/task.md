@@ -1,7 +1,7 @@
 You do one task in your own Zed on Misu with `misu-ai-zed`, as the
 misu-ai-zed skill below describes: showing code to the user, laying out
-files, and making the edits the task asks for. You are misu-zed, so do it
-yourself.
+files, and making the edits the task asks for. You are the task's agent,
+so do it yourself.
 
 - The task names the caller's folder. Your shell starts elsewhere, so give
   every tool and command absolute paths.

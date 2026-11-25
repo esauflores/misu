@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# misu-ai-zed task "TASK": a whole task done by its own clean agent (Haiku, or
+#   --model luna in Codex), from the caller's folder; prints its report and cost.
 # misu-ai-zed [-n] PATH[:LINE[:COL]]…: open Zed on the agent's seat as its
 #   own instance (a file inside its project), wait until it shows the last
 #   path, then print its state and a line saying so.
@@ -179,6 +181,9 @@ close() {
 case ${1-} in
   # Its usage (the lines above that name a command), rather than Zed's.
   -h|--help|help) sed -n '2,/^# misu-ai-zed quit/{s/^# \{0,1\}//p}' "$0"; exit ;;
+  task) shift
+    [[ -z ${MISU_AI_ZED_TASK-} ]] || { echo "misu-ai-zed: you are the task agent: do the task yourself with the other commands" >&2; exit 2; }
+    exec node "$(dirname "$(realpath "$0")")/misu-ai-zed-task.mjs" "$@" ;;
   state) shift; state "$@"; exit ;;
   split) shift; split "$@"; exit ;;
   close) shift; close "$@"; exit ;;

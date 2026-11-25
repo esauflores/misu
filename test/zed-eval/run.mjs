@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Measures how well agents work in their own Zed with misu-zed: each task
-// in tasks.mjs goes, as a plain request, to the misu-zed command
-// (modules/wm/bin/misu-zed), one at a time, working on a fresh copy of the
+// Measures how well agents work in their own Zed with misu-ai-zed task:
+// each task in tasks.mjs goes, as a plain request, to that command
+// (modules/wm/ai/misu-ai-zed), one at a time, working on a fresh copy of the
 // fixture projects, with a Zed instance of its own (MISU_AI_ZED_DIR).
 // Whether a task is done comes from that Zed's state (misu-ai-zed state
 // --json) and the files after the run, not from what the agent says; time,
@@ -11,7 +11,7 @@
 //   test/zed-eval/run.mjs --score DIR      score a finished run again
 //   test/zed-eval/run.mjs --compare NAME=RUN[,RUN...] NAME=RUN[,RUN...] [--tasks]
 //
-// Every model gets misu-zed's one prompt and skill: fable, opus, sonnet,
+// Every model gets the task agent's one prompt and skill: fable, opus, sonnet,
 // haiku (default) in Claude, luna (any gpt-*) in Codex, which reports no
 // cost, so it comes from its tokens at API prices. Measure as
 // test/zed-eval/OPTIMIZATIONS.md sets out. One agent at a time: agents
@@ -28,15 +28,14 @@ const MODELS = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-5', sonnet: 'cl
 const CODEX_PRICES = { 'gpt-6-luna': { input: 0.10, cached: 0.01, output: 0.50 } };
 const here = new URL('.', import.meta.url).pathname;
 const home = `${process.env.HOME}/.cache/misu-zed-eval`;
-const zed = new URL('../../modules/wm/bin/ai/misu-ai-zed', import.meta.url).pathname;
+const zed = new URL('../../modules/wm/ai/misu-ai-zed', import.meta.url).pathname;
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args.splice(i, 2)[1]; };
 const scoreOnly = opt('--score');
-const misuZed = new URL('../../modules/wm/bin/misu-zed', import.meta.url).pathname;
 const requestedModel = opt('--model', 'haiku');
 const model = MODELS[requestedModel] ?? requestedModel;
 const codex = model.startsWith('gpt-');
-const how = 'misu-zed command';
+const how = 'misu-ai-zed task';
 const repeat = Number(opt('--repeat', 2));
 const timeoutMin = Number(opt('--timeout', 6));
 if (args[0] === '--compare') { compare(args.slice(1)); process.exit(0); }
@@ -82,9 +81,9 @@ async function runOne(run, out) {
   }
   const started = Date.now();
   const code = setupFailed ? null : await new Promise(resolve => {
-    // The misu-zed command, from the project's folder, as a caller runs it.
-    const child = spawn(misuZed, ['--model', model, '--timeout', String(timeoutMin), prompt(run.task, run)],
-      { cwd: run.proj, env: { ...env, MISU_ZED_TRANSCRIPT: `${dir}/transcript.jsonl` }, stdio: ['ignore', 'pipe', 'pipe'] });
+    // The task command, from the project's folder, as a caller runs it.
+    const child = spawn(zed, ['task', '--model', model, '--timeout', String(timeoutMin), prompt(run.task, run)],
+      { cwd: run.proj, env: { ...env, MISU_AI_ZED_TASK_TRANSCRIPT: `${dir}/transcript.jsonl` }, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     child.stdout.on('data', d => { stdout += d; });
     child.stderr.on('data', d => { stderr += d; });
@@ -265,7 +264,7 @@ function compare(argv) {
     avg.spread = per.length > 1 ? (Math.max(...per.map(p => p.index)) - Math.min(...per.map(p => p.index))) / avg.index : null;
     const byTask = {};
     for (const { runs } of batches) for (const r of runs.filter(r => !r.error)) (byTask[r.task] ??= []).push(r);
-    const harness = batches[0].total.how === 'misu-zed command' && !batches[0].total.variant ? 'misu-zed' : 'older harness';
+    const harness = ['misu-zed command', 'misu-ai-zed task'].includes(batches[0].total.how) && !batches[0].total.variant ? 'task agent' : 'older harness';
     return { name, n: batches.length, at: batches.map(b => b.total.at), model: batches[0].total.model, tasks, harness, avg, byTask };
   });
 

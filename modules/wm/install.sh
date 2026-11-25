@@ -32,10 +32,11 @@ link "$M/wm/xdpw.conf" "$home/.config/xdg-desktop-portal-wlr/config"
 link "$M/wm/portals.conf" "$home/.config/xdg-desktop-portal/portals.conf"
 # Links to commands the checkout no longer has (renamed or removed) go first.
 for link_ in "$home"/.local/bin/*; do
-  if [[ -L $link_ && $(readlink "$link_") == "$M/wm/bin/"* && ! -e $link_ ]]; then as_user rm "$link_"; fi
+  target=$(readlink "$link_" || true)
+  if [[ -L $link_ && ($target == "$M/wm/bin/"* || $target == "$M/wm/ai/"*) && ! -e $link_ ]]; then as_user rm "$link_"; fi
 done
-# bin/ai holds the agent seat's tools (misu-ai-*).
-for f in "$M"/wm/bin/* "$M"/wm/bin/ai/*; do
+# bin holds the desktop's commands, ai the agents' (misu-ai-*; misu-ai-zed-task.mjs, not executable, is misu-ai-zed task's code).
+for f in "$M"/wm/bin/* "$M"/wm/ai/*; do
   [[ -f $f && -x $f ]] || continue
   link "$f" "$home/.local/bin/${f##*/}"
 done
@@ -57,7 +58,7 @@ for skill in "$M"/wm/skills/*/; do
   link "$skill" "$home/.agents/skills/$name"
   for agent_dir in "$home/.claude/skills" "$home/.codex/skills"; do link "$home/.agents/skills/$name" "$agent_dir/$name"; done
 done
-# Subagents are gone (misu-web and misu-zed are commands, for Claude Code and
+# Subagents are gone (misu-ai-browser task and misu-ai-zed task are commands, for Claude Code and
 # Codex alike): links to the agents/ folder the checkout had go.
 for link_ in "$home"/.claude/agents/*.md "$home"/.codex/agents/*.toml; do
   [[ -L $link_ && $(readlink "$link_") == "$M/wm/agents/"* ]] || continue

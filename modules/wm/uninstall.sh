@@ -16,7 +16,8 @@ unlink_ours "$home/.config/xdg-desktop-portal-wlr/config"
 unlink_ours "$home/.config/xdg-desktop-portal/portals.conf"
 # Include retired commands whose source disappeared before this uninstall.
 for f in "$home"/.local/bin/*; do
-  [[ -L $f && $(readlink "$f") == "$M/wm/bin/"* ]] || continue
+  target=$(readlink "$f" || true)
+  [[ -L $f && ($target == "$M/wm/bin/"* || $target == "$M/wm/ai/"*) ]] || continue
   unlink_ours "$f"
 done
 unlink_ours "$home/.local/bin/misu-sidecar"

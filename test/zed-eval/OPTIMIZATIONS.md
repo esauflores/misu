@@ -1,7 +1,8 @@
-# misu-zed: what is in effect, and how to measure a change
+# misu-ai-zed task: what is in effect, and how to measure a change
 
-misu-zed is one prompt for every model: `modules/wm/skills/misu-zed/prompt.md`
-with the misu-ai-zed skill, run by `modules/wm/bin/misu-zed` in Claude
+`misu-ai-zed task "TASK"` hands a Zed task to a small clean agent: one prompt
+for every model, `modules/wm/skills/misu-ai-zed/task.md` with the skill from
+its first heading on, run by `modules/wm/ai/misu-ai-zed-task.mjs` in Claude
 (Haiku, the default) or Codex (`--model luna`). This file says what makes it
 cheap and reliable, why the tool works as it does, and how to measure a
 change. Git history keeps the rounds that led here.
@@ -33,7 +34,7 @@ looking, and once reported a project opened as the definition shown.
 
 The browser's command, for Zed (`test/browser-eval/OPTIMIZATIONS.md`):
 
-1. **A fixed, cached prefix**: misu-zed's prompt, the skill and the tools,
+1. **A fixed, cached prefix**: the task agent's prompt, the skill and the tools,
    the same on every call; the first call in an hour writes it to the
    1-hour cache, the rest read it. The cache stamp is keyed on everything
    sent but the task and the folder: keyed on the prompt alone, a tool
@@ -52,6 +53,10 @@ Against a whole Claude Code running misu-ai-zed itself, 1–4 cut the cost
 index 80% at the same 18/18. Spaced a few minutes apart, as real calls
 are, four tasks cost 36.5k against 125.2k.
 
+It was the command misu-zed, with a skill of its own for callers; merged
+into the tool as `task`, with one skill, it costs the same (cost index
+−3.8%, within the 11% spread; 18/18 twice, 2026-11-25).
+
 ## The tool
 
 - **Receipts.** Each command ends with `ok: …` and exit 0, or says what is
@@ -67,7 +72,7 @@ are, four tasks cost 36.5k against 125.2k.
 ## Tried and dropped
 
 - Luna's own worker (typed tools over the Codex App Server): replaced by
-  the same misu-zed prompt in Codex.
+  the same task prompt in Codex.
 - Telling the agent in the skill not to reopen what is open: handing it
   Zed's state did it.
 

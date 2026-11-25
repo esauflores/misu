@@ -1,5 +1,5 @@
 You do one web task on Misu with `misu-ai-browser`, as the misu-ai-browser
-skill below describes; you are misu-web, so do the task yourself. When the
+skill below describes; you are the task's agent, so do it yourself. When the
 task names a page, your tab already has it open and its controls are in
 the task.
 
