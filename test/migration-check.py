@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / 'modules/wm/bin'
+AI_BIN = BIN / 'ai'
 with tempfile.TemporaryDirectory() as directory:
     temp = Path(directory)
     config = temp / 'config/wm/config.json'
@@ -46,17 +47,18 @@ with tempfile.TemporaryDirectory() as directory:
     wm = fake / 'wm'
     wm.write_text('#!/usr/bin/env python3\nimport json, sys\nprint(json.dumps(sys.argv[1:]))\n')
     wm.chmod(0o755)
-    env |= {'PATH': str(fake) + ':' + str(BIN) + ':' + env['PATH'], 'MISU_AGENT_SEAT': '0'}
-    cases = [(['misu-ai-app', 'open', 'foot', '-e', 'btop'], ['spawn', 'foot', '-e', 'btop']),
-             (['misu-ai-pointer', 'type', 'a $value with spaces'], ['type', 'a $value with spaces']),
-             (['misu-ai-pointer', 'move', '10', '20'], ['pointer', '10', '20']),
-             (['misu-ai-app', 'focus', '42'], ['focus-window', '42']),
-             (['misu-ai-shot', '/tmp/test.png'], ['screenshot', '/tmp/test.png']),
-             (['misu-ai-workspace'], ['workspace', '0'])]
+    env |= {'PATH': str(fake) + ':' + str(AI_BIN) + ':' + env['PATH'], 'MISU_AGENT_SEAT': '0'}
+    cases = [(['misu-ai-seat', 'open', 'foot', '-e', 'btop'], ['spawn', 'foot', '-e', 'btop']),
+             (['misu-ai-seat', 'type', 'a $value with spaces'], ['type', 'a $value with spaces']),
+             (['misu-ai-seat', 'move', '10', '20'], ['pointer', '10', '20']),
+             (['misu-ai-seat', 'focus', '42'], ['focus-window', '42']),
+             (['misu-ai-seat', 'shot', '/tmp/test.png'], ['screenshot', '/tmp/test.png']),
+             (['misu-ai-seat', 'workspace'], ['workspace', '0']),
+             (['misu-ai-seat', 'animations', 'off'], ['animations', 'off'])]
     for args, expected in cases:
         result = subprocess.run(args, env=env, text=True, capture_output=True, check=True)
         assert json.loads(result.stdout) == ['msg', 'seat', '1'] + expected
-    refused = subprocess.run(['misu-ai-workspace', '9'], env=env, capture_output=True, check=False)
+    refused = subprocess.run(['misu-ai-seat', 'workspace', '9'], env=env, capture_output=True, check=False)
     assert refused.returncode != 0
     # Screenshots must use the user's screen even while another seat is active.
     tree = {'ok': True, 'result': {'seats': [

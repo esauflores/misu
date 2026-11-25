@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const here = new URL('.', import.meta.url).pathname;
-const tool = new URL('../../modules/wm/bin/misu-ai-browser', import.meta.url).pathname;
+const tool = new URL('../../modules/wm/bin/ai/misu-ai-browser', import.meta.url).pathname;
 const essay = join(here, 'fixtures/essay.txt');
 const text = readFileSync(essay, 'utf8').trim();
 const out = mkdtempSync(join(tmpdir(), 'browser-check-'));

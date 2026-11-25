@@ -68,15 +68,16 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   can't drive them, and the agent's if they keep the last (Zed); wm then
   carries the user's input to them through the agent's seat, so the user can
   still work in them. xdg-foreign puts a
-  portal's dialog over the window that asked for it. `misu-agent-seat` runs
-  `wm msg seat 1`; `misu-ai-app open <command>`, `misu-ai-shot`,
-  `misu-ai-pointer` and `misu-ai-workspace` wrap it; `misu-ai-browser` runs a seat's own Brave profile, driven over
+  portal's dialog over the window that asked for it. The `misu-ai-*` tools are in
+  `bin/ai/`: `misu-ai-seat` drives seat 1 (`open <command>`, `list`, `focus`,
+  pointer and keys, `shot`, `workspace`; anything else goes to `wm msg seat
+  1`); `misu-ai-browser` runs a seat's own Brave profile, driven over
   DevTools; `misu-ai-zed` a separate Zed instance with the user's settings,
   themes, extensions and trusted projects linked or copied in.
-  `skills/misu-agent-seat` teaches GUI agents to use them, with
+  `skills/misu-ai-seat` teaches GUI agents to use them, with
   `skills/misu-ai-browser` and `skills/misu-ai-zed` for those two; they are linked into
   `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`, like
-  `skills/misu-metrics`: `misu-metrics [section…]` prints how Misu is doing
+  `skills/misu-ai-metrics`: `misu-ai-metrics [section…]` prints how Misu is doing
   as JSON at any moment (frame pacing over the last minute via `wm msg stats
   peek`, which starts nothing over; wm's, the bar's and the system's CPU,
   memory, temperature, battery and power draw; GPU; top processes; session

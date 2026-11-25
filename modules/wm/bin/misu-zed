@@ -44,7 +44,7 @@ if (!task) { console.error('usage: misu-zed [--model M] [--effort E] [--timeout 
 const skill = front(readFileSync(join(here, '../skills/misu-ai-zed/SKILL.md'), 'utf8'))[2].trim();
 const system = `${role.trim()}\n\n<skill name="misu-ai-zed">\n${skill}\n</skill>`;
 const folder = process.cwd();
-const zed = join(here, 'misu-ai-zed');
+const zed = join(here, 'ai/misu-ai-zed');
 let shows = '';
 try { shows = execFileSync(zed, ['state'], { encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* none */ }
 task += `\n\nThe caller's folder: ${folder} (relative paths above are from it).\nYour Zed now shows: ${!shows || shows === 'not running' ? 'nothing (not running)' : `\n${shows}`}`;
@@ -58,8 +58,7 @@ try { last = JSON.parse(readFileSync(stamp, 'utf8')); } catch { /* none yet */ }
 const work = mkdtempSync(join(tmpdir(), 'misu-zed-'));
 const claudeArgs = ['-p', task, '--model', model, '--effort', effort, '--system-prompt', system,
   '--tools', 'Bash,Read,Edit,Grep', '--add-dir', folder,
-  '--allowedTools', 'Bash(misu-ai-zed *)', 'Bash(misu-ai-zed:*)', 'Bash(misu-ai-app *)', 'Bash(misu-ai-pointer *)',
-  'Bash(misu-ai-shot *)', 'Bash(misu-ai-shot)', 'Read', 'Edit', 'Grep',
+  '--allowedTools', 'Bash(misu-ai-zed *)', 'Bash(misu-ai-zed:*)', 'Bash(misu-ai-seat *)', 'Read', 'Edit', 'Grep',
   '--strict-mcp-config', '--setting-sources', 'project', '--disable-slash-commands', '--no-session-persistence',
   '--output-format', 'stream-json', '--verbose'];
 // The prefix is everything but the task and the folder (which come after

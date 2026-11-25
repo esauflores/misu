@@ -10,7 +10,7 @@ agreements with this user, which hold here too.
 
 | File | What it is |
 |---|---|
-| `modules/wm/bin/misu-ai-zed` | The tool (bash): the agent seat's own Zed instance, its state from Zed's database, receipts. |
+| `modules/wm/bin/ai/misu-ai-zed` | The tool (bash): the agent seat's own Zed instance, its state from Zed's database, receipts. |
 | `modules/wm/skills/misu-ai-zed/SKILL.md` | Its skill, part of misu-zed's system prompt; its description is the whole usage for direct callers. |
 | `modules/wm/bin/misu-zed` | The command: one clean `claude -p` or `codex exec` per task, Zed's state handed over, the cost printed. |
 | `modules/wm/skills/misu-zed/prompt.md` | misu-zed's role, the first half of its system prompt. |

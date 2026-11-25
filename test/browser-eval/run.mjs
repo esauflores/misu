@@ -29,7 +29,7 @@ const CODEX_PRICES = { 'gpt-6-luna': { input: 0.10, cached: 0.01, cacheWrite: 0.
 const isCodex = model => model.startsWith('gpt-');
 const here = new URL('.', import.meta.url).pathname;
 const home = `${process.env.HOME}/.cache/misu-browser-eval`;
-const tool = new URL('../../modules/wm/bin/misu-ai-browser', import.meta.url).pathname;
+const tool = new URL('../../modules/wm/bin/ai/misu-ai-browser', import.meta.url).pathname;
 const webCommand = new URL('../../modules/wm/bin/misu-web', import.meta.url).pathname;
 const seat = '1';
 const args = process.argv.slice(2);

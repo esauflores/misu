@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""misu-metrics [SECTION...] [--sample SECONDS]: how Misu is doing right now,
+"""misu-ai-metrics [SECTION...] [--sample SECONDS]: how Misu is doing right now,
 as one JSON object, for agents (and people) to ask at any moment. Reading it
 changes nothing: wm's frame stats are only peeked.
 

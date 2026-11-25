@@ -28,7 +28,7 @@ const MODELS = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-5', sonnet: 'cl
 const CODEX_PRICES = { 'gpt-6-luna': { input: 0.10, cached: 0.01, output: 0.50 } };
 const here = new URL('.', import.meta.url).pathname;
 const home = `${process.env.HOME}/.cache/misu-zed-eval`;
-const zed = new URL('../../modules/wm/bin/misu-ai-zed', import.meta.url).pathname;
+const zed = new URL('../../modules/wm/bin/ai/misu-ai-zed', import.meta.url).pathname;
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args.splice(i, 2)[1]; };
 const scoreOnly = opt('--score');
@@ -170,7 +170,7 @@ function score(out) {
       firstWrite: first?.cache_creation_input_tokens ?? 0,
       skillCalls: calls.filter(c => c.name === 'Skill').length,
       tokensOut: u?.output_tokens ?? null, turns: result.num_turns ?? null, cost: cost ?? null,
-      commands: bash.length, failedCommands: result.failedCommands ?? 0, shots: bash.filter(c => /misu-ai-shot/.test(c)).length, denied: result.permission_denials?.length ?? 0,
+      commands: bash.length, failedCommands: result.failedCommands ?? 0, shots: bash.filter(c => /misu-ai-seat shot/.test(c)).length, denied: result.permission_denials?.length ?? 0,
       error: info.setupFailed ?? (result.is_error ? String(result.result ?? 'error').slice(0, 80) : !result.type ? 'no result (crashed or timed out)' : null),
     };
   });

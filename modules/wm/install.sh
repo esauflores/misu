@@ -34,12 +34,13 @@ link "$M/wm/portals.conf" "$home/.config/xdg-desktop-portal/portals.conf"
 for link_ in "$home"/.local/bin/*; do
   if [[ -L $link_ && $(readlink "$link_") == "$M/wm/bin/"* && ! -e $link_ ]]; then as_user rm "$link_"; fi
 done
-for f in "$M"/wm/bin/*; do
+# bin/ai holds the agent seat's tools (misu-ai-*).
+for f in "$M"/wm/bin/* "$M"/wm/bin/ai/*; do
   [[ -f $f && -x $f ]] || continue
   link "$f" "$home/.local/bin/${f##*/}"
 done
 # Agent skills (skills/<name>/SKILL.md): how AI agents use the misu-* commands,
-# e.g. misu-agent-seat for independent input and screenshots. ~/.agents/skills holds them; ~/.claude/skills and
+# e.g. misu-ai-seat for independent input and screenshots. ~/.agents/skills holds them; ~/.claude/skills and
 # ~/.codex/skills get a link per skill to it, so the rest of those folders
 # stays the user's. Links to skills the checkout no longer has go first.
 for link_ in "$home"/.agents/skills/*; do

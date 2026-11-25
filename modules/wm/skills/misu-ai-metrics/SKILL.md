@@ -1,18 +1,18 @@
 ---
-name: misu-metrics
-description: Read how Misu is doing right now (frame pacing, wm and bar CPU and memory, system load, temperature, battery and power draw, GPU, top processes, session errors) as JSON with misu-metrics. Use whenever a question or a change touches Misu's speed, smoothness, power or health, before and after the change.
+name: misu-ai-metrics
+description: Read how Misu is doing right now (frame pacing, wm and bar CPU and memory, system load, temperature, battery and power draw, GPU, top processes, session errors) as JSON with misu-ai-metrics. Use whenever a question or a change touches Misu's speed, smoothness, power or health, before and after the change.
 ---
 
 # Misu's metrics
 
-`misu-metrics` prints one JSON snapshot of the running session. Asking
+`misu-ai-metrics` prints one JSON snapshot of the running session. Asking
 changes nothing, so ask whenever you like, as often as you like: wm's frame
 stats are only peeked (`wm msg stats peek`), never started over.
 
 ```sh
-misu-metrics                    # everything, CPU sampled over 1 s
-misu-metrics wm system          # just these sections
-misu-metrics top --sample 3     # a longer sample for steadier CPU figures
+misu-ai-metrics                    # everything, CPU sampled over 1 s
+misu-ai-metrics wm system          # just these sections
+misu-ai-metrics top --sample 3     # a longer sample for steadier CPU figures
 ```
 
 | Section | What's in it |

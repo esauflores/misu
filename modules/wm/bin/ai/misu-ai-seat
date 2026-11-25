@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# misu-ai-seat: drive the agent's seat (seat 1) and its AI workspace.
+#   open COMMAND…           start an app on your seat (an executable command)
+#   list | focus WINDOW_ID  the windows (wm's tree, JSON) | focus one
+#   click X Y | double-click X Y | move X Y | drag X1 Y1 X2 Y2 | scroll DX DY
+#   type TEXT | key COMBO   your pointer and keyboard
+#   shot [FILE]             a screenshot of your seat's view; prints where
+#   workspace               show the AI workspace
+#   anything else           passed on to wm msg seat 1 (animations off, …)
+set -euo pipefail
+seat() { exec wm msg seat 1 "$@"; }
+case ${1-} in
+  -h|--help|help) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//p}' "$0" ;;
+  open) shift; (( $# )) || { echo 'usage: misu-ai-seat open COMMAND…' >&2; exit 2; }; seat spawn "$@" ;;
+  list) seat tree ;;
+  focus) seat focus-window "${2:?usage: misu-ai-seat focus WINDOW_ID}" ;;
+  move) shift; seat pointer "$@" ;;
+  shot) seat screenshot "${2:-${XDG_RUNTIME_DIR:?}/misu-ai-seat.png}" ;;
+  workspace) (( $# == 1 )) || { echo 'usage: misu-ai-seat workspace' >&2; exit 2; }; seat workspace 0 ;;
+  '') echo 'usage: misu-ai-seat open|list|focus|click|double-click|move|drag|scroll|type|key|shot|workspace … (--help)' >&2; exit 2 ;;
+  *) seat "$@" ;;
+esac

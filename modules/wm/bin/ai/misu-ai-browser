@@ -1521,7 +1521,7 @@ async function open(url, state, fresh = false, pageOnly = false) {
   if (!(await up())) {
     mkdirSync(profile, { recursive: true });
     forgetTabs();
-    execFileSync('misu-ai-app', ['open', 'brave-origin', `--user-data-dir=${profile}`,
+    execFileSync('misu-ai-seat', ['open', 'brave-origin', `--user-data-dir=${profile}`,
       `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble',
       // An agent's tabs behind its current one keep running.
       '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'], { stdio: 'ignore' });
@@ -1827,7 +1827,7 @@ async function main() {
   if (!command || command === 'help' || command === '--help') return print(USAGE);
   // The skill's reference for the less common cases, beside this command in the checkout.
   if (command === 'run') return pipeline(rest, [...(asName ? [`--as=${asName}`] : []), ...(tabId ? [`--tab=${tabId}`] : [])]);
-  if (command === 'guide') return print(readFileSync(new URL('../skills/misu-ai-browser/reference.md', `file://${realpathSync(process.argv[1])}`), 'utf8'));
+  if (command === 'guide') return print(readFileSync(new URL('../../skills/misu-ai-browser/reference.md', `file://${realpathSync(process.argv[1])}`), 'utf8'));
   const COMMANDS = ['open', 'tabs', 'close-tab', 'keep', 'goto', 'back', 'forward', 'reload', 'snapshot', 'text', 'click', 'hover', 'type', 'fill', 'form', 'select', 'upload', 'drag', 'key', 'scroll', 'scroll-find', 'scan', 'wait', 'shot', 'pdf', 'eval', 'close'];
   if (!COMMANDS.includes(command)) fail(`no command ${command}; the commands: ${COMMANDS.join(', ')} (help: what each takes)`, 2);
   const path = (via ?? '').split('|').map(label => label.trim()).filter(Boolean);

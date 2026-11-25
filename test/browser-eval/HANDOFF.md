@@ -10,7 +10,7 @@ change) before changing anything below.
 
 | File | What it is |
 |---|---|
-| `modules/wm/bin/misu-ai-browser` | The tool (Node, DevTools over the agent seat's Brave). Linked from the checkout, so edits are live. |
+| `modules/wm/bin/ai/misu-ai-browser` | The tool (Node, DevTools over the agent seat's Brave). Linked from the checkout, so edits are live. |
 | `modules/wm/skills/misu-ai-browser/SKILL.md` | The compact skill, part of misu-web's system prompt (every word is read on every call). |
 | `modules/wm/skills/misu-ai-browser/reference.md` | The rare cases, printed by `misu-ai-browser guide`. |
 | `modules/wm/bin/misu-web` | The command: one clean `claude -p` or `codex exec` per task, the page opened first, its tabs closed after, the cost printed. |
@@ -27,7 +27,7 @@ change) before changing anything below.
 - Keep the prompt general: a fix for one site or one model goes in the tool
   (a clearer error, a new command), not the prompt.
 - Prefer fewer files: merge into an existing one before adding another.
-- GUI apps start only on seat 1 (`misu-ai-app open`), never from your shell.
+- GUI apps start only on seat 1 (`misu-ai-seat open`), never from your shell.
 
 ## Gotchas
 

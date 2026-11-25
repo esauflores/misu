@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-# misu-agent-seat COMMAND…: drive the agent's seat.
-set -euo pipefail
-exec wm msg seat 1 "$@"

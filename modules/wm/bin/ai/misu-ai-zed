@@ -87,13 +87,13 @@ restricted() {
   ids=${*:-$(state --json | jq -r '.windows[] | select(.trusted | not) | .wm // empty')}
   [[ -n $ids ]] || { echo "no untrusted window"; return; }
   for id in $ids; do
-    misu-ai-app focus "$id" >/dev/null
+    misu-ai-seat focus "$id" >/dev/null
     sleep 0.3
     tree=$(wm msg tree)
     read -r x y < <(jq -r --argjson id "$id" '.result as $r | ($r.seats[] | select(.index == 1) | .view) as $view
       | $r.workspaces[].windows[] | select(.id == $id) | "\(.x - $view + .width / 2 | floor) \(.y + 178)"' <<<"$tree")
-    misu-ai-pointer click "$x" "$y" >/dev/null
-    misu-ai-pointer key ctrl+alt+shift+s >/dev/null
+    misu-ai-seat click "$x" "$y" >/dev/null
+    misu-ai-seat key ctrl+alt+shift+s >/dev/null
     echo "window $id: trust prompt answered, Restricted Mode kept"
   done
 }
@@ -106,14 +106,14 @@ quit() {
   if [[ -z $id ]]; then
     pkill -f -- "--user-data-dir $cache( |$)" || true
   else
-    misu-ai-app focus "$id" >/dev/null
-    misu-ai-pointer key ctrl+q >/dev/null
+    misu-ai-seat focus "$id" >/dev/null
+    misu-ai-seat key ctrl+q >/dev/null
   fi
   for _ in $(seq 20); do
     pgrep -f -- "--user-data-dir $cache( |$)" >/dev/null || { echo "ok: Zed has quit"; return; }
     sleep 0.25
   done
-  echo "still running: something asks first (misu-ai-shot to see it)"
+  echo "still running: something asks first (misu-ai-seat shot to see it)"
   return 1
 }
 
@@ -139,9 +139,9 @@ split() {
   [[ -n $id ]] || { echo "not shown: $left" >&2; return 1; }
   panes() { state --json | jq --argjson id "$id" '[.windows[] | select(.wm == $id) | .panes | length][0] // 0'; }
   local before; before=$(panes)
-  misu-ai-app focus "$id" >/dev/null
-  misu-ai-pointer key ctrl+k >/dev/null
-  misu-ai-pointer key Right >/dev/null
+  misu-ai-seat focus "$id" >/dev/null
+  misu-ai-seat key ctrl+k >/dev/null
+  misu-ai-seat key Right >/dev/null
   for _ in $(seq 20); do (( $(panes) > before )) && break; sleep 0.25; done
   "$0" "$2" >/dev/null || true
   state
@@ -162,13 +162,13 @@ close() {
     id=$(state --json | jq -r --arg p "$p" '[.windows[] | select(any(.panes[].tabs[]; .path == $p)) | .wm // empty][0] // empty')
     [[ -n $id ]] || { left+=("${p##*/} (not open)"); continue; }
     "$0" "$p" >/dev/null || true
-    misu-ai-app focus "$id" >/dev/null
-    misu-ai-pointer key ctrl+w >/dev/null
+    misu-ai-seat focus "$id" >/dev/null
+    misu-ai-seat key ctrl+w >/dev/null
     for _ in $(seq 20); do
       state --json | jq -e --arg p "$p" 'any(.windows[].panes[].tabs[]; .path == $p)' >/dev/null || { done+=("${p##*/}"); continue 2; }
       sleep 0.25
     done
-    left+=("${p##*/} (still open: misu-ai-shot to see whether Zed asks something)")
+    left+=("${p##*/} (still open: misu-ai-seat shot to see whether Zed asks something)")
   done
   state
   (( ${#done[@]} )) && echo "ok: closed ${done[*]}"
@@ -263,7 +263,7 @@ if (( dirs == 0 )); then
 fi
 
 # Spawned as one shell line (`wm msg seat 1 spawn`): each argument quoted.
-reply=$(misu-ai-app open "$(printf '%q ' zeditor --user-data-dir "$cache" "${flags[@]}" "${args[@]}")")
+reply=$(misu-ai-seat open "$(printf '%q ' zeditor --user-data-dir "$cache" "${flags[@]}" "${args[@]}")")
 if ! jq -e .ok <<<"$reply" >/dev/null 2>&1; then echo "$reply" >&2; exit 1; fi
 
 # Until Zed shows each path (as a project or a tab, in a window wm has) and
@@ -282,7 +282,7 @@ for i in $(seq 40); do
   # Zed opens several files at once, so the last given may not end up the
   # one showing: halfway, it is opened again on its own.
   if (( i == 12 )) && [[ -n $last ]] && (( ${#want[@]} > 1 )); then
-    misu-ai-app open "$(printf '%q ' zeditor --user-data-dir "$cache" "$last${line:+:$line}")" >/dev/null
+    misu-ai-seat open "$(printf '%q ' zeditor --user-data-dir "$cache" "$last${line:+:$line}")" >/dev/null
   fi
   sleep 0.25
 done

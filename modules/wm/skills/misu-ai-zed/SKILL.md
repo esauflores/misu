@@ -32,8 +32,8 @@ Make edits with your own file tools, then open the file at the changed
 line: Zed reloads it from disk. Your Zed saves a file as soon as focus
 leaves it (the user's autosave), so whatever is typed into a file tab
 lands in the file. A command's window has your focus right after it, for
-keys (`misu-ai-pointer key …`); other GUI work in Zed (clicks, screenshots)
-goes through the misu-agent-seat skill's commands.
+keys (`misu-ai-seat key …`); other GUI work in Zed (clicks, screenshots)
+goes through `misu-ai-seat` (its skill).
 
 A project the user never trusted opens in Restricted Mode (no language
 servers) behind Zed's trust prompt, and the command says so. Trusting is the
