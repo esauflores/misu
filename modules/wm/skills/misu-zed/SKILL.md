@@ -17,4 +17,5 @@ cost. Exit status 1: it failed or reported a failure.
   file tools and hand it only the showing, when the edit needs your context.
 - **Trust**: a project the user never trusted opens in Restricted Mode;
   it says so, and trusting is the user's call.
-- `--timeout MIN` (default 6), `--model M` (default haiku).
+- `--timeout MIN` (default 6), `--model M` (default haiku; `luna` runs
+  the same prompt in Codex).

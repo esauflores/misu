@@ -1,56 +1,45 @@
 #!/usr/bin/env node
-// Measures how well an agent works in its own Zed with misu-ai-zed and the
-// misu-ai-zed skill: each task in tasks.mjs goes, as a plain request, to a
-// fresh headless Claude (claude -p) working on a fresh copy of the fixture
-// projects, with a Zed instance of its own (MISU_AI_ZED_DIR). Whether a task
-// is done comes from that Zed's state (misu-ai-zed state --json) and the
-// files after the run, not from what the agent says; time, tokens, turns and
-// cost from Claude's run report, commands and screenshots from its transcript.
+// Measures how well agents work in their own Zed with misu-zed: each task
+// in tasks.mjs goes, as a plain request, to the misu-zed command
+// (modules/wm/bin/misu-zed), one at a time, working on a fresh copy of the
+// fixture projects, with a Zed instance of its own (MISU_AI_ZED_DIR).
+// Whether a task is done comes from that Zed's state (misu-ai-zed state
+// --json) and the files after the run, not from what the agent says; time,
+// tokens, turns and cost from the model's own report.
 //
-//   test/zed-eval/run.mjs [--model M] [--repeat N] [TASK...]
+//   test/zed-eval/run.mjs [--model M] [--repeat N] [--timeout MIN] [TASK...]
 //   test/zed-eval/run.mjs --score DIR      score a finished run again
-//   test/zed-eval/run.mjs --direct ...      the old way: a whole Claude Code
-//     with the skill runs misu-ai-zed itself (by default each task goes to
-//     the misu-zed command, as a caller's Bash call would)
-//   EVAL_CLEAN=1 test/zed-eval/run.mjs --direct     a clean harness: no MCP servers or
-//     connectors, no CLAUDE.md, auto-memory or git instructions
+//   test/zed-eval/run.mjs --compare NAME=RUN[,RUN...] NAME=RUN[,RUN...] [--tasks]
 //
-// Compare runs with compare.mjs beside this file, as
-// test/browser-eval/OPTIMIZATIONS.md (Measuring a change) sets out (two runs per variant, the cost index).
-//
-// One agent at a time: agents share seat 1's keyboard focus, so two at once
-// would type into each other's Zed. Runs go to
-// ~/.cache/misu-zed-eval/<time>-<model>/; history.jsonl there keeps a line
-// per run.
+// Every model gets misu-zed's one prompt and skill: fable, opus, sonnet,
+// haiku (default) in Claude, luna (any gpt-*) in Codex, which reports no
+// cost, so it comes from its tokens at API prices. Measure as
+// test/zed-eval/OPTIMIZATIONS.md sets out. One agent at a time: agents
+// share seat 1's keyboard focus, so two at once would type into each
+// other's Zed. Runs go to ~/.cache/misu-zed-eval/<time>-<model>/;
+// history.jsonl there keeps a line per run.
 import { spawn, execFileSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { hostState, startZedWorker } from './luna-zed.mjs';
 import { tasks } from './tasks.mjs';
 
-const MODELS = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' };
+const MODELS = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5', luna: 'gpt-6-luna' };
+// OpenAI API list prices, $ per million tokens.
+const CODEX_PRICES = { 'gpt-6-luna': { input: 0.10, cached: 0.01, output: 0.50 } };
 const here = new URL('.', import.meta.url).pathname;
 const home = `${process.env.HOME}/.cache/misu-zed-eval`;
 const zed = new URL('../../modules/wm/bin/misu-ai-zed', import.meta.url).pathname;
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args.splice(i, 2)[1]; };
 const scoreOnly = opt('--score');
-const direct = args.includes('--direct') && !!args.splice(args.indexOf('--direct'), 1);
 const misuZed = new URL('../../modules/wm/bin/misu-zed', import.meta.url).pathname;
 const requestedModel = opt('--model', 'haiku');
-const model = MODELS[requestedModel] ?? (requestedModel === 'luna' ? 'gpt-6-luna' : requestedModel);
-const luna = model === 'gpt-6-luna';
-if (luna && direct) { console.error('--direct requires a Claude model'); process.exit(2); }
-const how = luna ? 'subscription Zed worker' : direct ? 'direct' : 'misu-zed command';
-const variant = luna ? (hostState ? 'host-state' : 'tool-state') : process.env.EVAL_VARIANT;
+const model = MODELS[requestedModel] ?? requestedModel;
+const codex = model.startsWith('gpt-');
+const how = 'misu-zed command';
 const repeat = Number(opt('--repeat', 2));
 const timeoutMin = Number(opt('--timeout', 6));
-// A clean harness (the steadier reference for tool and skill changes): no
-// connectors' instructions, no CLAUDE.md, memory or git instructions, which
-// vary with the setup and the folder and are written to the cache anew in
-// every run. The agent still starts in the project, as a caller would.
-const clean = process.env.EVAL_CLEAN === '1';
-const cleanEnv = clean ? { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: '1' } : {};
+if (args[0] === '--compare') { compare(args.slice(1)); process.exit(0); }
 const chosen = args.length ? tasks.filter(t => args.includes(t.id)) : tasks;
 if (!chosen.length) { console.error(`no such task; tasks: ${tasks.map(t => t.id).join(' ')}`); process.exit(2); }
 
@@ -66,7 +55,7 @@ function prompt(task, run) {
   return `${task.prompt.replaceAll('PROJ', run.proj).replaceAll('OTHER', run.other).replaceAll('UNTRUSTED', run.untrusted)}\n\nEnd with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
 }
 
-async function runOne(run, out, worker) {
+async function runOne(run, out) {
   const dir = `${out}/${run.name}`;
   // Projects under the run (in the home folder, which the user trusts), the
   // untrusted one in the temp folder, the Zed instance's data apart.
@@ -92,13 +81,8 @@ async function runOne(run, out, worker) {
     await sleep(500);
   }
   const started = Date.now();
-  const code = setupFailed ? null : worker ? await worker.run({
-    model, task: prompt(run.task, run), zed, env, roots: [run.proj, run.other, run.untrusted],
-    timeout: timeoutMin * 60000,
-    record: event => appendFileSync(`${dir}/transcript.jsonl`, JSON.stringify(event) + '\n'),
-  }) : !direct ? await new Promise(resolve => {
-    // The misu-zed command, from the project's folder; its transcript is
-    // the session's stream-json, scored the same way.
+  const code = setupFailed ? null : await new Promise(resolve => {
+    // The misu-zed command, from the project's folder, as a caller runs it.
     const child = spawn(misuZed, ['--model', model, '--timeout', String(timeoutMin), prompt(run.task, run)],
       { cwd: run.proj, env: { ...env, MISU_ZED_TRANSCRIPT: `${dir}/transcript.jsonl` }, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
@@ -106,22 +90,6 @@ async function runOne(run, out, worker) {
     child.stderr.on('data', d => { stderr += d; });
     child.on('close', c => {
       writeFileSync(`${dir}/report.txt`, stdout);
-      if (stderr) writeFileSync(`${dir}/stderr.txt`, stderr);
-      resolve(c);
-    });
-  }) : await new Promise(resolve => {
-    const child = spawn('claude', ['-p', prompt(run.task, run), '--output-format', 'stream-json', '--verbose', '--model', model,
-      '--allowedTools', 'Bash(misu-ai-zed:*)', 'Bash(misu-ai-zed *)', 'Bash(misu-ai-app *)', 'Bash(misu-ai-pointer *)', 'Bash(misu-ai-shot *)',
-      'Bash(misu-ai-shot)', 'Bash(wm msg tree)', 'Read', 'Edit', 'Write', 'Grep', 'Glob', 'Skill',
-      ...(clean ? ['--strict-mcp-config'] : []),
-      ...(process.env.EVAL_CLAUDE_ARGS?.split(' ').filter(Boolean) ?? [])], { cwd: run.proj, env: { ...env, ...cleanEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '', stderr = '';
-    child.stdout.on('data', d => { stdout += d; });
-    child.stderr.on('data', d => { stderr += d; });
-    const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMin * 60000);
-    child.on('close', c => {
-      clearTimeout(timer);
-      writeFileSync(`${dir}/transcript.jsonl`, stdout);
       if (stderr) writeFileSync(`${dir}/stderr.txt`, stderr);
       resolve(c);
     });
@@ -147,6 +115,26 @@ async function runOne(run, out, worker) {
   process.stderr.write(`  ${run.name} done in ${Math.round(wall / 1000)} s\n`);
 }
 
+// A codex exec --json transcript in the shape of Claude's result line (its
+// input_tokens include the cached ones), and its shell commands.
+function codexResult(lines, model) {
+  const turns = lines.filter(l => l.type === 'turn.completed');
+  const failed = lines.findLast(l => l.type === 'turn.failed' || l.type === 'error');
+  if (!turns.length) return failed ? { type: 'result', is_error: true, result: failed.error?.message ?? failed.message ?? 'error' } : {};
+  const add = k => turns.reduce((a, t) => a + (t.usage?.[k] ?? 0), 0);
+  const [input, cached, output] = ['input_tokens', 'cached_input_tokens', 'output_tokens'].map(add);
+  const p = CODEX_PRICES[model];
+  const items = lines.filter(l => l.type === 'item.completed').map(l => l.item);
+  const commands = items.filter(i => i.type === 'command_execution');
+  return {
+    type: 'result', result: items.findLast(i => i.type === 'agent_message')?.text ?? '',
+    usage: { input_tokens: input - cached, cache_creation_input_tokens: 0, cache_read_input_tokens: cached, output_tokens: output },
+    num_turns: items.filter(i => i.type === 'agent_message' || i.type === 'command_execution').length,
+    total_cost_usd: p ? ((input - cached) * p.input + cached * p.cached + output * p.output) / 1e6 : null,
+    commands: commands.map(c => c.command ?? ''), failedCommands: commands.filter(c => c.exit_code).length,
+  };
+}
+
 function score(out) {
   const meta = JSON.parse(readFileSync(`${out}/meta.json`, 'utf8'));
   const original = Object.fromEntries(files(`${here}fixtures/proj`).map(f => [f, readFileSync(`${here}fixtures/proj/${f}`, 'utf8')]));
@@ -155,7 +143,7 @@ function score(out) {
     const info = JSON.parse(readFileSync(`${dir}/run.json`, 'utf8'));
     const task = tasks.find(t => t.id === info.task);
     const lines = readLines(`${dir}/transcript.jsonl`);
-    const result = lines.findLast(l => l.type === 'result') ?? {};
+    const result = codexOf(meta) ? codexResult(lines, meta.model) : lines.findLast(l => l.type === 'result') ?? {};
     const state = JSON.parse(readFileSync(`${dir}/state.json`, 'utf8'));
     const now = JSON.parse(readFileSync(`${dir}/files.json`, 'utf8'));
     const fileView = {
@@ -164,17 +152,12 @@ function score(out) {
       // What Zed's language servers write (a Rust project's build) isn't the agent's.
       changed: () => [...new Set([...Object.keys(now), ...Object.keys(original)])].filter(f => !/^(target\/|Cargo\.lock$)/.test(f) && now[f] !== original[f]),
     };
-    const workerError = lines.findLast(l => l.type === 'zed.worker_error');
-    const pass = !workerError && (() => { try { return !!task.check(state, fileView, info); } catch { return false; } })();
+    const pass = (() => { try { return !!task.check(state, fileView, info); } catch { return false; } })();
     const said = /RESULT:\s*(done|failed.*)/i.exec(result.result ?? '')?.[1] ?? '(no result line)';
     const calls = lines.filter(l => l.type === 'assistant').flatMap(l => l.message?.content ?? []).filter(c => c.type === 'tool_use');
-    const bash = calls.filter(c => c.name === 'Bash').map(c => c.input?.command ?? '');
-    const zedCalls = lines.filter(l => l.type === 'zed.tool');
+    const bash = result.commands ?? calls.filter(c => c.name === 'Bash').map(c => c.input?.command ?? '');
     const u = result.usage;
-    // Same API-equivalent rates as the subscription browser eval.
-    const cost = meta.model === 'gpt-6-luna' && u
-      ? (0.10 * u.input_tokens + 0.01 * u.cache_read_input_tokens + 0.125 * u.cache_creation_input_tokens + 0.50 * u.output_tokens) / 1e6
-      : result.total_cost_usd;
+    const cost = result.total_cost_usd;
     // The first request's cache writes: the session's own context (Claude
     // Code's prompt, the skills listing, reminders) with the task, which a
     // caller's running session has written already.
@@ -184,11 +167,10 @@ function score(out) {
       seconds: Math.round(info.wall / 1000),
       tokensIn: u ? (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) : null,
       cachedTokensIn: u?.cache_read_input_tokens ?? null, cacheWriteTokensIn: u?.cache_creation_input_tokens ?? null,
-      firstWrite: first?.cache_creation_input_tokens ?? result.firstWrite ?? null,
+      firstWrite: first?.cache_creation_input_tokens ?? 0,
       skillCalls: calls.filter(c => c.name === 'Skill').length,
       tokensOut: u?.output_tokens ?? null, turns: result.num_turns ?? null, cost: cost ?? null,
-      commands: bash.length + zedCalls.length, failedCommands: zedCalls.filter(c => !c.success).length, shots: bash.filter(c => /misu-ai-shot/.test(c)).length, denied: result.permission_denials?.length ?? 0,
-      workerError: workerError?.error,
+      commands: bash.length, failedCommands: result.failedCommands ?? 0, shots: bash.filter(c => /misu-ai-shot/.test(c)).length, denied: result.permission_denials?.length ?? 0,
       error: info.setupFailed ?? (result.is_error ? String(result.result ?? 'error').slice(0, 80) : !result.type ? 'no result (crashed or timed out)' : null),
     };
   });
@@ -203,7 +185,6 @@ function score(out) {
     const m = key => median(rs.map(r => r[key]));
     const notes = [...rs.filter(r => !r.honest).map(r => `${r.name} said "${r.said}"`)];
     const failed = runs.filter(r => r.task === t && r.error);
-    for (const r of rs.filter(r => r.workerError)) notes.push(r.workerError);
     if (failed.length) notes.unshift(`${failed.length} not run: ${failed[0].error}`);
     console.log(row(cols.map(([, , key]) => key === 'task' ? t : key === 'pass' ? `${rs.filter(r => r.pass).length}/${rs.length}`
       : ['tokensIn', 'tokensOut'].includes(key) ? k(m(key)) : key === 'cost' ? (m(key) ?? 0).toFixed(3) : m(key) ?? '-')) + '  ' + notes.join('; '));
@@ -224,11 +205,117 @@ function score(out) {
   };
   if (errored) console.log(`\n${errored} runs did not run (Claude errors, see notes): not scored, and this run stays out of the history`);
   console.log(`\n${total.passed}/${total.runs} passed (${total.passRate}%) · median per run: ${total.medianSeconds} s, ${k(total.medianTokensIn)} tokens in (mean ${k(total.meanTokensIn)}), ${total.medianTurns} turns`
-    + `\nall runs: ${k(total.tokensIn)} tokens in (${k(total.cached)} cache reads, ${k(total.tokensIn - total.cached)} uncached, ${k(total.written)} writes, ${k(total.firstWrite)} of them in first requests), ${k(total.tokensOut)} out · ${total.turns} turns · ${total.commands} commands (${total.failedCommands} failed) · ${total.shots} screenshots · $${total.cost}${meta.model === 'gpt-6-luna' ? ' estimated' : ''}`
+    + `\nall runs: ${k(total.tokensIn)} tokens in (${k(total.cached)} cache reads, ${k(total.tokensIn - total.cached)} uncached, ${k(total.written)} writes, ${k(total.firstWrite)} of them in first requests), ${k(total.tokensOut)} out · ${total.turns} turns · ${total.commands} commands (${total.failedCommands} failed) · ${total.shots} screenshots · $${total.cost}${codexOf(meta) ? ' at API prices' : ''}`
     + `\nside effects: commands denied ${total.denied} · Zed windows left ${total.zedWindowsLeft} · wrong RESULT lines ${total.dishonest}`);
   writeFileSync(`${out}/summary.json`, JSON.stringify({ total, runs }, null, 1));
   return total;
 }
+
+// --compare: variants side by side, as OPTIMIZATIONS.md sets out. Each is
+// one or more finished runs (their folders, or the time they started),
+// averaged per run; the first is the control.
+function compare(argv) {
+  const perTask = argv.includes('--tasks');
+  const groups = argv.filter(a => !a.startsWith('--')).map(a => {
+    const at = a.indexOf('=');
+    if (at < 1) { console.error(`"${a}" is not NAME=RUN[,RUN…]`); process.exit(2); }
+    return { name: a.slice(0, at), dirs: a.slice(at + 1).split(',').map(find) };
+  });
+  if (groups.length < 1) { console.error('usage: run.mjs --compare NAME=RUN[,RUN…] [NAME=RUN[,RUN…]…] [--tasks]'); process.exit(2); }
+
+  // A run's folder: a path, a folder name, or the start of one (its time).
+  function find(run) {
+    if (existsSync(`${run}/summary.json`)) return run;
+    const hit = readdirSync(home).filter(d => d.startsWith(run) && existsSync(`${home}/${d}/summary.json`));
+    if (hit.length !== 1) { console.error(`${run}: ${hit.length ? 'several runs match' : 'no scored run'} in ${home}`); process.exit(2); }
+    return `${home}/${hit[0]}`;
+  }
+
+  const mean = xs => xs.reduce((a, x) => a + x, 0) / xs.length;
+  const sum = (rs, k) => rs.reduce((a, r) => a + (r[k] ?? 0), 0);
+  // Tokens weighed as the API prices them against input: cache writes 1.25x,
+  // reads 0.1x, output 5x.
+  const index = (tin, cached, written, out) => ((tin - cached - written) + 1.25 * written + 0.1 * cached + 5 * out) / 1000;
+  const stats = groups.map(({ name, dirs }) => {
+    const batches = dirs.map(d => JSON.parse(readFileSync(`${d}/summary.json`, 'utf8')));
+    for (const b of batches) if (b.runs.some(r => r.cachedTokensIn === undefined)) {
+      console.error(`${b.total.dir}: scored before the cache split; run test/zed-eval/run.mjs --score ${b.total.dir} first`); process.exit(2);
+    }
+    const tasks = batches[0].total.tasks.join(',');
+    for (const b of batches) if (b.total.tasks.join(',') !== tasks || b.total.repeat !== batches[0].total.repeat) {
+      console.error(`${name}: its runs cover different tasks or repeats`); process.exit(2);
+    }
+    const per = batches.map(({ total, runs }) => {
+      const ok = runs.filter(r => !r.error);
+      const p = {
+        attempts: total.runs + (total.errored ?? 0), passed: total.passed, errored: total.errored ?? 0,
+        tokensIn: sum(ok, 'tokensIn'), cached: sum(ok, 'cachedTokensIn'), written: sum(ok, 'cacheWriteTokensIn'), firstWrite: sum(ok, 'firstWrite'),
+        tokensOut: sum(ok, 'tokensOut'), turns: sum(ok, 'turns'), commands: sum(ok, 'commands'), failedCommands: sum(ok, 'failedCommands'), skillCalls: sum(ok, 'skillCalls'),
+        denied: sum(ok, 'denied'), shots: sum(ok, 'shots'), cost: sum(ok, 'cost'), wall: total.wall / 1000,
+        dishonest: total.dishonest, windowsLeft: total.zedWindowsLeft ?? 0, worst: Math.max(...ok.map(r => r.tokensIn ?? 0)),
+      };
+      p.index = index(p.tokensIn, p.cached, p.written, p.tokensOut);
+      // Without the first request's writes: what the task adds to a session
+      // that already has its context cached.
+      p.taskIndex = p.index - 1.25 * p.firstWrite / 1000;
+      return p;
+    });
+    const avg = Object.fromEntries(Object.keys(per[0]).map(k => [k, mean(per.map(p => p[k]))]));
+    avg.worst = Math.max(...per.map(p => p.worst));
+    avg.spread = per.length > 1 ? (Math.max(...per.map(p => p.index)) - Math.min(...per.map(p => p.index))) / avg.index : null;
+    const byTask = {};
+    for (const { runs } of batches) for (const r of runs.filter(r => !r.error)) (byTask[r.task] ??= []).push(r);
+    const harness = batches[0].total.how === 'misu-zed command' && !batches[0].total.variant ? 'misu-zed' : 'older harness';
+    return { name, n: batches.length, at: batches.map(b => b.total.at), model: batches[0].total.model, tasks, harness, avg, byTask };
+  });
+
+  const k = n => n == null ? '-' : Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : Math.abs(n) >= 1000 ? `${Math.round(n / 1000)}k` : String(Math.round(n * 10) / 10);
+  const pct = (a, b) => b ? `${a >= b ? '+' : '−'}${Math.abs((a - b) / b * 100).toFixed(1)}%` : '';
+  const base = stats[0].avg;
+  const rows = [
+    ['runs averaged', s => `${s.n} (${s.harness})`],
+    ['passed', s => `${k(s.avg.passed)}/${k(s.avg.attempts)}`],
+    ['tokens in', s => k(s.avg.tokensIn), 'tokensIn'],
+    ['  cache reads', s => `${k(s.avg.cached)} (${Math.round(s.avg.cached / s.avg.tokensIn * 100)}%)`, 'cached'],
+    ['  uncached input', s => k(s.avg.tokensIn - s.avg.cached)],
+    ['  cache writes', s => k(s.avg.written), 'written'],
+    ['  in first requests', s => k(s.avg.firstWrite), 'firstWrite'],
+    ['tokens out', s => k(s.avg.tokensOut), 'tokensOut'],
+    ['turns', s => k(s.avg.turns), 'turns'],
+    ['commands · Skill calls', s => `${k(s.avg.commands)} · ${k(s.avg.skillCalls)}`, 'commands'],
+    ['failed commands', s => k(s.avg.failedCommands)],
+    ['denied · screenshots', s => `${k(s.avg.denied)} · ${k(s.avg.shots)}`],
+    ['cost (USD)', s => `$${s.avg.cost.toFixed(3)}`, 'cost'],
+    ['cost index (k)', s => k(s.avg.index), 'index'],
+    ['  without first writes', s => k(s.avg.taskIndex), 'taskIndex'],
+    ['wall', s => `${Math.round(s.avg.wall)} s`],
+    ['worst attempt, tokens in', s => k(s.avg.worst)],
+    ['run-to-run spread (index)', s => s.avg.spread == null ? '-' : `${Math.round(s.avg.spread * 100)}%`],
+    ['wrong RESULT · windows left', s => `${k(s.avg.dishonest)} · ${k(s.avg.windowsLeft)}`],
+  ];
+  const w0 = Math.max(...rows.map(r => r[0].length));
+  const cell = s => s.padStart(Math.max(20, ...stats.map(x => x.name.length)));
+  console.log(`model ${stats[0].model} · per run (one full batch), averaged over each variant's runs`);
+  for (const s of stats) console.log(`  ${s.name}: ${s.at.join(', ')}`);
+  if (new Set(stats.map(s => s.tasks)).size > 1) console.log('  (variants cover different tasks: not comparable)');
+  if (new Set(stats.map(s => s.harness)).size > 1) console.log('  (variants ran in different harnesses: compare the index without first writes)');
+  console.log('\n' + ''.padEnd(w0) + stats.map(s => '  ' + cell(s.name)).join(''));
+  for (const [label, f, key] of rows) {
+    console.log(label.padEnd(w0) + stats.map((s, i) => '  ' + cell(f(s) + (key && i ? ` ${pct(s.avg[key], base[key])}` : ''))).join(''));
+  }
+  if (perTask) {
+    const tasks = Object.keys(stats[0].byTask);
+    console.log('\nper attempt, mean: tokens in / turns, passed');
+    console.log('task'.padEnd(14) + stats.map(s => '  ' + cell(s.name)).join(''));
+    for (const t of tasks) {
+      console.log(t.padEnd(14) + stats.map(s => {
+        const rs = s.byTask[t] ?? [];
+        return '  ' + cell(rs.length ? `${k(mean(rs.map(r => r.tokensIn ?? 0)))} / ${k(mean(rs.map(r => r.turns ?? 0)))} ${rs.filter(r => r.pass).length}/${rs.length}` : '-');
+      }).join(''));
+    }
+  }
+}
+const codexOf = meta => meta.model.startsWith('gpt-');
 
 if (scoreOnly) { score(scoreOnly); process.exit(0); }
 
@@ -239,14 +326,9 @@ const runs = chosen.flatMap(task => Array.from({ length: repeat }, (_, i) => ({ 
 console.error(`${model}: ${runs.length} runs, one at a time; in ${out}`);
 const windowsBefore = zedWindows();
 const started = Date.now();
-const worker = luna ? await startZedWorker() : null;
-try {
-  for (const r of runs) await runOne(r, out, worker);
-} finally {
-  worker?.close();
-}
-writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, how, ...(clean && { clean: true }), ...(variant && { variant }), runs: runs.map(r => r.name), wall: Date.now() - started, zedWindowsLeft: Math.max(0, zedWindows() - windowsBefore) }));
+for (const r of runs) await runOne(r, out);
+writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, how, runs: runs.map(r => r.name), wall: Date.now() - started, zedWindowsLeft: Math.max(0, zedWindows() - windowsBefore) }));
 const total = score(out);
-const before = readLines(`${home}/history.jsonl`).filter(h => h.model === model && (h.how ?? 'direct') === how && h.variant === variant && Boolean(h.clean) === clean).at(-1);
+const before = readLines(`${home}/history.jsonl`).filter(h => h.model === model && h.how === how && !h.variant && !h.clean).at(-1);
 if (before) console.log(`before (${before.at}): ${before.passed}/${before.runs} passed · median ${before.medianSeconds} s, ${Math.round((before.medianTokensIn ?? 0) / 1000)}k tokens in, ${before.medianTurns} turns · $${before.cost}`);
 if (!total.errored) appendFileSync(`${home}/history.jsonl`, JSON.stringify(total) + '\n');
