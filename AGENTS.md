@@ -106,6 +106,16 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   its settings, matugen theme `Misu`), Loupe and mpv (image, video and audio
   defaults; mpv keeps the last frame), Iotas, QGIS, Tailscale,
   Docker with Compose (socket-activated, user in the `docker` group, published ports kept behind ufw by `ufw-docker`), `test/vm.sh`'s QEMU, AI CLIs (Codex unrestricted, like Claude Code), the Archify skill (diagrams and explainers), fast-anything (its CLI and skill: hot functions ported to Rust, checked on recorded calls), and workflow skills (systematic-debugging, verification-before-completion, grill-me, handoff, writing-for-agents) for Claude Code and Codex
+- `games`: Steam from the multilib repository (enabled by it) with the Intel
+  GPU's 32-bit OpenGL and Vulkan drivers, and GE-Proton (`proton-ge-custom-bin`); Steam runs through xwayland-satellite.
+  Its uninstall turns multilib off once no `lib32-` package is left.
+- `android`: Waydroid (LineageOS 20, Android 13, Google Play image) in a
+  container on the stock kernel's binder, ARM apps through Intel's libhoudini
+  (`waydroid-extras` from `waydroid-script-git`, which supports only Android 11
+  and 13 images), clipboard shared through `python-pyclip`, and ufw rules for
+  its `waydroid0` bridge (DNS, DHCP, routing). The Play Store needs the device
+  registered once (`sudo waydroid-extras certified`). Uninstall keeps
+  `/var/lib/waydroid` and Android's data.
 
 When you add a package or an installed file, put it in its module's
 `packages.txt` or `install.sh`, undo it in `uninstall.sh`, and check both with

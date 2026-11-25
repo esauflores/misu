@@ -33,7 +33,7 @@ it: `ln -s /opt/misu ~/Projects/misu`.
 ## Layout
 
 - `modules/`: `base`, `intel`, `boot`, `greeter`, `wm`, `bar`, `theme`,
-  `shell` and `apps`, each with its `packages.txt`, `install.sh` and
+  `shell`, `apps`, `games` and `android`, each with its `packages.txt`, `install.sh` and
   `uninstall.sh`; `AGENTS.md` says what each holds
 - `wm/`: the compositor (see `wm/README.md`)
 - `test/vm.sh`: Arch test VM under KVM

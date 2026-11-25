@@ -13,7 +13,7 @@ set -euo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 M=$ROOT/modules
-MODULES=(base intel boot greeter wm bar theme shell apps)
+MODULES=(base intel boot greeter wm bar theme shell apps games android)
 
 DRY_RUN=0 UNINSTALL=0 PURGE=0 selected=()
 for arg; do

@@ -1,0 +1,12 @@
+# Steam (multilib; its games run under Proton, which Steam downloads itself)
+steam
+# GE-Proton (AUR), installed for every user under
+# /usr/share/steam/compatibilitytools.d and updated by yay with the rest; pick it
+# per game (Properties > Compatibility) or for all (Settings > Compatibility).
+proton-ge-custom-bin
+# Steam and Proton are 32-bit as well as 64: the Intel GPU's 32-bit OpenGL and
+# Vulkan drivers (DXVK and VKD3D turn Windows games' DirectX into Vulkan).
+# Listed here so Steam's lib32-vulkan-driver choice is Intel's, not the first
+# one --noconfirm would take.
+lib32-mesa
+lib32-vulkan-intel
