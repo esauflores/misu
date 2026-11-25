@@ -12,7 +12,7 @@ A task passes only if the site got the right result; the agent's own
 `RESULT:` line is compared with that, not trusted.
 
 ```sh
-test/browser-eval/run.mjs                              # haiku, 9 default tasks, 2 runs each
+test/browser-eval/run.mjs                              # haiku, 10 default tasks, 2 runs each
 test/browser-eval/run.mjs --model haiku,sonnet,opus    # one batch per model, in turn
 test/browser-eval/run.mjs --model haiku,luna           # Claude Code's misu-web against Codex's
 test/browser-eval/run.mjs --repeat 1 frame editor     # named tasks, once
@@ -20,6 +20,7 @@ test/browser-eval/run.mjs order login frame dialog signup  # optional smoke chec
 test/browser-eval/run.mjs --model luna --toon paged   # require a TOON page read
 test/browser-eval/run.mjs --model luna               # typed Luna via ChatGPT sign-in
 test/browser-eval/run.mjs --score DIR                  # print a finished run again
+node test/browser-eval/upload-check.mjs                # no model: misu-ai-browser upload's cases, ~15 s
 ```
 
 Each task goes to the `misu-web` command (`modules/wm/bin/misu-web`), as a
