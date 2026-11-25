@@ -1,4 +1,5 @@
 //@ pragma UseQApplication
+//@ pragma IconTheme Adwaita
 pragma ComponentBehavior: Bound
 
 import QtQuick

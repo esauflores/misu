@@ -117,9 +117,18 @@ Singleton {
                 entry = key ? DesktopEntries.heuristicLookup(key) : null;
                 if (entry && entry.icon) break;
             }
+            // else an entry named or filed after it (Brave Origin's stream is
+            // "Brave", running `brave`; its entry is "Brave Origin", brave-origin)
+            if (!(entry && entry.icon) && name) {
+                const want = name.toLowerCase();
+                entry = DesktopEntries.applications.values.find(e => e.icon
+                    && (e.name.toLowerCase().startsWith(want + " ") || e.id.toLowerCase().startsWith(want + "-"))) || null;
+            }
         }
         const icon = entry && entry.icon ? entry.icon : (bin || root.streamName(n).toLowerCase());
-        return Quickshell.iconPath(icon, "application-x-executable");
+        // checked, so a name with no icon (the binary's, before the entries
+        // load) takes the generic one without a warning
+        return Quickshell.iconPath(icon, true) || Quickshell.iconPath("application-x-executable");
     }
 
     function setOutput(n) { if (n) Pipewire.preferredDefaultAudioSink = n; }
