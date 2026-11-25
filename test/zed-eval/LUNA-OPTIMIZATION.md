@@ -16,7 +16,7 @@ Zed actions share the agent seat's focus.
 
 Run these on a Misu session with a signed-in Codex CLI. Each batch runs all
 nine tasks twice. Alternate modes and run two batches per mode, following
-the [metrics guide](../browser-eval/METRICS.md).
+the [metrics guide](../browser-eval/OPTIMIZATIONS.md#measuring-a-change).
 
 ```sh
 for mode in 0 1 0 1; do

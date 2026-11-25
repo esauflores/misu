@@ -1,12 +1,12 @@
 ---
 name: browser-eval
-description: Measure how well agents get web tasks done with misu-ai-browser and its skill, by sending fixed tasks to parallel headless Claudes and scoring pass rate, time, tokens, cost and side effects. Use after changing misu-ai-browser, its skill or misu-web, to compare models, or to find where agents struggle.
+description: Measure how well agents get web tasks done with misu-web and misu-ai-browser, by sending fixed tasks to parallel misu-web calls and scoring pass rate, time, tokens, cost and side effects. Use after changing misu-ai-browser, its skill or misu-web, to compare models, or to find where agents struggle.
 ---
 
 # Browser eval
 
 `test/browser-eval/` sends each task in `tasks.mjs` as a plain request to
-fresh headless Claudes (`claude -p`), several at a time, against a local
+the `misu-web` command, several at a time, against a local
 site (`fixtures/`, served by `server.mjs`) that records what they submit.
 A task passes only if the site got the right result; the agent's own
 `RESULT:` line is compared with that, not trusted.
@@ -14,43 +14,28 @@ A task passes only if the site got the right result; the agent's own
 ```sh
 test/browser-eval/run.mjs                              # haiku, 13 default tasks, 2 runs each
 test/browser-eval/run.mjs --model haiku,sonnet,opus    # one batch per model, in turn
-test/browser-eval/run.mjs --model haiku,luna           # Claude Code's misu-web against Codex's
+test/browser-eval/run.mjs --model haiku,luna           # the same misu-web, in Claude and in Codex
 test/browser-eval/run.mjs --repeat 1 frame editor     # named tasks, once
 test/browser-eval/run.mjs order login frame dialog signup  # optional smoke checks
-test/browser-eval/run.mjs --model luna --toon paged   # require a TOON page read
-test/browser-eval/run.mjs --model luna               # typed Luna via ChatGPT sign-in
 test/browser-eval/run.mjs --score DIR                  # print a finished run again
+test/browser-eval/run.mjs --compare control=RUN variant=RUN --tasks  # variants side by side, cost index
 node test/browser-eval/browser-check.mjs               # no model: upload, drag, print and pdf, ~30 s
 ```
 
 Each task goes to the `misu-web` command (`modules/wm/bin/misu-web`), as a
-caller's Bash call would in real use; its tokens, turns and cost come from
-Claude's own report. `--subagent` runs the old way for comparison: a Haiku
-session hands the task to a misu-web subagent built from the same prompt
-(`modules/wm/skills/misu-web/prompt.md`, the skill preloaded) and only the
-subagent counts. `--main-thread` runs that agent as the main session.
-Measure and compare as `test/browser-eval/METRICS.md` sets out (two runs of
-all 14 tasks × 2, `compare.mjs`, the cost index).
-With `--subagent`, `EVAL_SKILL_FILE=FILE` puts another skill text in place
-of misu-ai-browser's, to compare two (the command reads the checkout's: edit
-it between batches). `--plain` runs a whole Claude Code with the skill
-instead. `gpt-*` models (`luna` is `gpt-6-luna`, the
-one comparable with haiku) run in Codex (`codex exec`) instead. Luna defaults to the typed browser worker using ChatGPT sign-in.
-`--lean-parent` runs the previous Codex parent setup. `--main-thread` and `--toon` use
-standalone Codex sessions with the installed role's instructions. Codex
-reports tokens but no cost, so cost is its tokens at the API list prices in
-`CODEX_PRICES` (models missing there show no cost), and `model s` is empty. Lean Luna scores workers separately and prints the
-parent and combined usage below the worker scores.
-Options: `--model` takes `fable`, `opus`, `sonnet`, `haiku` (pinned to full
+caller's Bash call would in real use: one prompt for every model, the
+task's page opened first; its tokens, turns and cost come from the model's
+own report. `gpt-*` models (`luna` is `gpt-6-luna`) run in Codex (`codex
+exec`, the ChatGPT sign-in), which reports no cost: it is their tokens at the
+API list prices in `CODEX_PRICES`, and `model s` is empty. Measure and
+compare as `test/browser-eval/OPTIMIZATIONS.md` (Measuring a change) sets
+out: two runs of the full suite per variant, judged on the cost index.
+Options: `--model` takes `fable`, `opus`, `sonnet`, `haiku`, `luna` (pinned to full
 model names in `run.mjs`; update `MODELS` there when new versions come, and
 expect a break in the history) or full names; `-j` agents at a time
 (default 9); `--timeout` minutes per agent (8).
 
-Codex-only `--toon` requires a successful TOON snapshot as well as the
-fixture outcome. It uses the pinned `@toon-format/cli` through npm and
-reports format compliance separately.
-
-Name all 14 fixtures for a full suite. Two repeats per fixture is the default.
+Name all 18 tasks for the full suite (the command is in `OPTIMIZATIONS.md`). Two repeats per task is the default.
 
 Needs the session running (each agent gets a Brave window of its own; the
 run moves the agent seat to an empty workspace, 9 first, and back after;
@@ -73,13 +58,12 @@ Runs are noisy: compare pass rates over 3+ runs per task, not single runs.
 
 Before changing misu-ai-browser, its skill or misu-web, read
 `test/browser-eval/HANDOFF.md` (the state of the work and what's next) and
-`FINDINGS.md` beside it (what earlier rounds measured, kept and dropped:
-TOON output, brief output and others).
+`OPTIMIZATIONS.md` (what is in effect, and how to measure a change).
 
 ## Finding why
 
 Each run's folder (`~/.cache/misu-browser-eval/<time>-<model>/<task>-<n>/`)
-has `transcript.jsonl` (every step the agent took, stream-json),
+has `report.txt` (what misu-web printed), `transcript.jsonl` (every step the agent took),
 `commands.jsonl` (each browser command, its time and exit code),
 `submissions.jsonl` (what the site received) and `stderr.txt`. For a failed
 or slow run, read the commands first, then the transcript around the first

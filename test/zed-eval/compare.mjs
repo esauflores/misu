@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Compares variants of the Zed eval the way test/browser-eval/METRICS.md
+// Compares variants of the Zed eval the way test/browser-eval/OPTIMIZATIONS.md (Measuring a change)
 // sets out: each variant is one or more finished runs (their folders under
 // ~/.cache/misu-zed-eval, or the time they started), averaged per run; the
 // first variant is the control the others are measured against.

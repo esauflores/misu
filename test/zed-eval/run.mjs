@@ -16,7 +16,7 @@
 //     connectors, no CLAUDE.md, auto-memory or git instructions
 //
 // Compare runs with compare.mjs beside this file, as
-// test/browser-eval/METRICS.md sets out (two runs per variant, the cost index).
+// test/browser-eval/OPTIMIZATIONS.md (Measuring a change) sets out (two runs per variant, the cost index).
 //
 // One agent at a time: agents share seat 1's keyboard focus, so two at once
 // would type into each other's Zed. Runs go to

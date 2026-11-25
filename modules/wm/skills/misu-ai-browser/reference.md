@@ -25,8 +25,6 @@ misu-ai-browser drag 4 text:Done           # hold on 4, move to Done (sortable l
 misu-ai-browser drag 6 --offset=120,0      # a slider or a map, by DX,DY pixels
 misu-ai-browser pdf                        # the page as a PDF in the downloads folder (or pdf FILE)
 misu-ai-browser hover 4                    # menus that open on hover
-misu-ai-browser scan "Target label" --next="Next"  # follow an exact navigation label until the target appears
-misu-ai-browser scan --next="Next" --until="text:Target section"  # stop on visible page text
 misu-ai-browser wait text:Results          # until shown; or SELECTOR, url:PART, gone:SELECTOR (10 s)
 misu-ai-browser shot /tmp/page.png         # what the tab shows; its pixels are click X,Y
 misu-ai-browser eval 'document.title'      # JS in the tab, as in the console (await works)
@@ -34,7 +32,7 @@ misu-ai-browser eval 'document.title'      # JS in the tab, as in the console (a
 
 `click` also takes `text:WORDS` (a control showing them first; one that
 matched other words says what it clicked), a CSS selector, or X,Y as in
-`shot`. `--brief` shortens automatic output; `--find=WORD` filters the
+`shot`. `--find=WORD` filters the
 controls an action prints. `--expect=COND` (as in `wait`) on a click or
 form gives one verified receipt; if it times out, check what happened
 before repeating the action.

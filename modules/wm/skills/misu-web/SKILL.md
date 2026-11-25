@@ -19,5 +19,5 @@ turns, tokens and cost. Exit status 1: it failed or reported a failure.
 - **Files**: a screenshot or a download it didn't print comes back as a
   path. To upload one, give its full path in the brief; it can read files
   the brief names, and nothing else outside its empty folder.
-- `--timeout MIN` (default 10), `--model M` (default haiku), `--no-open`
-  (start on a blank tab).
+- `--timeout MIN` (default 10), `--model M` (default haiku; `luna` runs it
+  in Codex with the same prompt), `--no-open` (start on a blank tab).

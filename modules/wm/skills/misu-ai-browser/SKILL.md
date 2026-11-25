@@ -17,6 +17,7 @@ misu-ai-browser run 'click Customers' 'click Lin' "form 'Order number=42' --subm
 misu-ai-browser fill 'ada@example.com' 5   # one text field (dates, times too)
 misu-ai-browser select 7 'Option 2'        # a dropdown's option, by label or value
 misu-ai-browser key Enter                  # also Tab, Escape, arrows, ctrl+a
+misu-ai-browser drag 'text:Fix login' 'text:Done'   # a card onto a column; a slider: drag 4 --offset=DX,0
 misu-ai-browser scan WORD --via="Page 2|Page 3"   # collect matches across labeled pages in one call
 misu-ai-browser scroll-find Needle         # scroll a feed until the text shows
 misu-ai-browser snapshot --find=Sign       # controls matching, when one you need isn't listed
@@ -25,10 +26,12 @@ misu-ai-browser close-tab                  # close your current tab
 misu-ai-browser guide                      # the rest: more commands, frames, tabs, sign-ins, bot checks
 ```
 
-A page load prints the page's numbered controls and text; an action prints
-what changed and, when controls changed, the current controls. A control
-keeps its number until the next page load. Each step is a round trip, so take few: act on those, no
-`snapshot` or `text` after them unless they were cut short. Do a form with one `form … --submit=N`, and chain steps you
+Each command's output is the page as it is now: a page load prints its
+numbered controls and text; an action prints the text that changed and,
+when controls changed, the new (`+`) and gone (`-`) ones (all of them when
+most changed). A control keeps its number until the next page load. Act
+straight on that output; `snapshot` and `text` are for output that says it
+was cut short. Each step is a round trip, so take few. Do a form with one `form … --submit=N`, and chain steps you
 already know with `&&` (`click 3 && click 12 && click 5`). When the task or
 the page tells you the labels of the next steps, even on pages still to
 come, do them in one `run`: each step finds its control by label then

@@ -15,6 +15,9 @@
 //
 //   misu-web [--model M] [--effort E] [--no-open] [--timeout MIN] TASK…   (or the task on stdin)
 //
+// --model luna (or a gpt-* model) runs it in Codex (codex exec) with the same
+// prompt, page and cleanup; its cost is an estimate at API prices.
+//
 // MISU_WEB_TRANSCRIPT=FILE keeps the session's stream-json; MISU_BROWSER_STATE
 // set by the caller is the tab set (the eval's), else a fresh one.
 import { spawn, execFileSync } from 'node:child_process';
@@ -30,7 +33,10 @@ const flag = name => { const i = args.indexOf(name); return i >= 0 && !!args.spl
 const front = text => /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
 // Its role (the misu-web skill tells callers how to use this command).
 const role = readFileSync(join(here, '../skills/misu-web/prompt.md'), 'utf8');
-const model = opt('--model') ?? 'haiku';
+// luna (or any gpt-*) runs in Codex instead, with the same prompt.
+const asked = opt('--model') ?? 'haiku';
+const model = { luna: 'gpt-6-luna' }[asked] ?? asked;
+const codex = model.startsWith('gpt-');
 const effort = opt('--effort') ?? 'low';
 const timeout = Number(opt('--timeout') ?? 10) * 60000;
 const hostOpen = !flag('--no-open') && process.env.MISU_WEB_HOST_OPEN !== '0';
@@ -77,18 +83,24 @@ const long = last.prefix !== prefix || !(Date.now() - (last.at ?? 0) < 55 * 6000
 const ttl = process.env.CLAUDE_CODE_PROMPT_CACHE_TTL ?? (long ? '1h' : '5m');
 
 const work = mkdtempSync(join(tmpdir(), 'misu-web-'));
-const claudeArgs = ['-p', task, '--model', model, '--effort', effort, '--system-prompt', system,
-  ...[...dirs].flatMap(d => ['--add-dir', d]),
-  '--tools', 'Bash', '--allowedTools', 'Bash(misu-ai-browser *)', 'Bash(misu-ai-browser:*)',
-  '--strict-mcp-config', '--setting-sources', 'project', '--disable-slash-commands', '--no-session-persistence',
-  '--output-format', 'stream-json', '--verbose'];
+// Codex: the same system prompt in place of its own instructions, from the
+// same empty folder, with no apps, plugins or skills of yours. Its shell
+// isn't limited to misu-ai-browser, as Claude's Bash is here.
+const [cmd, cmdArgs, cmdEnv] = codex
+  ? (writeFileSync(join(work, '.system.md'), `${system}\n\nRun misu-ai-browser commands with your shell tool.`),
+    ['codex', ['exec', '--json', '--skip-git-repo-check', '--ephemeral', '-m', model, '-C', work, '-s', 'danger-full-access',
+      '-c', `model_reasoning_effort="${effort}"`, '-c', `model_instructions_file=${JSON.stringify(join(work, '.system.md'))}`,
+      '--disable', 'apps', '--disable', 'plugins', '--enable', 'skip_host_skill_discovery', '--enable', 'omit_skill_descriptions', task], env])
+  : ['claude', ['-p', task, '--model', model, '--effort', effort, '--system-prompt', system,
+    ...[...dirs].flatMap(d => ['--add-dir', d]),
+    '--tools', 'Bash', '--allowedTools', 'Bash(misu-ai-browser *)', 'Bash(misu-ai-browser:*)',
+    '--strict-mcp-config', '--setting-sources', 'project', '--disable-slash-commands', '--no-session-persistence',
+    '--output-format', 'stream-json', '--verbose'],
+    { ...env, CLAUDE_CODE_PROMPT_CACHE_TTL: ttl, CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+      CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }];
 const lines = [];
 const code = await new Promise(resolve => {
-  const child = spawn('claude', claudeArgs, {
-    cwd: work, stdio: ['ignore', 'pipe', 'inherit'],
-    env: { ...env, CLAUDE_CODE_PROMPT_CACHE_TTL: ttl, CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
-      CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
-  });
+  const child = spawn(cmd, cmdArgs, { cwd: work, stdio: ['ignore', 'pipe', codex ? 'ignore' : 'inherit'], env: cmdEnv });
   let buf = '';
   child.stdout.on('data', d => { buf += d; let at; while ((at = buf.indexOf('\n')) >= 0) { lines.push(buf.slice(0, at)); buf = buf.slice(at + 1); } });
   const timer = setTimeout(() => child.kill('SIGTERM'), timeout);
@@ -103,10 +115,27 @@ for (const l of quiet('tabs').split('\n').filter(l => l.includes('"id"'))) {
   if (!t.kept) quiet('close-tab', t.id);
 }
 
-const result = lines.map(l => { try { return JSON.parse(l); } catch { return null; } }).findLast(l => l?.type === 'result');
+const events = lines.map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+const k = n => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n ?? 0);
+if (codex) {
+  // Codex's stream: its last message, and each turn's tokens (input
+  // counting the cached ones), priced at the API's list prices.
+  const turns = events.filter(e => e.type === 'turn.completed');
+  const failed = events.findLast(e => e.type === 'turn.failed' || e.type === 'error');
+  const text = events.filter(e => e.type === 'item.completed' && e.item?.type === 'agent_message').at(-1)?.item.text;
+  if (!turns.length) { console.error(`misu-web: no result (codex exited ${code})${failed ? `: ${failed.error?.message ?? failed.message}` : ''}`); process.exit(1); }
+  const add = key => turns.reduce((a, t) => a + (t.usage?.[key] ?? 0), 0);
+  const [input, cached, output] = ['input_tokens', 'cached_input_tokens', 'output_tokens'].map(add);
+  const price = { 'gpt-6-luna': [0.10, 0.01, 0.50] }[model];
+  const commands = events.filter(e => e.type === 'item.completed' && e.item?.type === 'command_execution').length;
+  console.log((text ?? '').trim());
+  console.log(`\n(misu-web: ${model} · ${commands} commands · ${k(input)} in, ${k(cached)} cached · ${k(output)} out${price ? ` · $${(((input - cached) * price[0] + cached * price[1] + output * price[2]) / 1e6).toFixed(4)} at API prices` : ''})`);
+  process.exit(failed || code ? 1 : 0);
+}
+const result = events.findLast(l => l.type === 'result');
 if (!result) { console.error(`misu-web: no result (claude exited ${code})`); process.exit(1); }
 if (ttl === '1h' && !result.is_error) { mkdirSync(stateDir, { recursive: true }); writeFileSync(stamp, JSON.stringify({ prefix, at: Date.now() })); }
-const u = result.usage ?? {}, k = n => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n ?? 0);
+const u = result.usage ?? {};
 const written = u.cache_creation ?? {};
 console.log((result.result ?? '').trim());
 console.log(`\n(misu-web: ${result.num_turns} turns · ${k((u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0))} in, ${k(u.cache_read_input_tokens)} cached, written ${k(written.ephemeral_5m_input_tokens)} 5m + ${k(written.ephemeral_1h_input_tokens)} 1h · ${k(u.output_tokens)} out · $${(result.total_cost_usd ?? 0).toFixed(4)})`);

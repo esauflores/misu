@@ -9,7 +9,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve as resolvePath } from 'node:path';
 
-const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab=ID] [--dialog=accept[:TEXT]] [--brief]
+const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab=ID] [--dialog=accept[:TEXT]]
   open [URL]             start Brave if needed; load URL in your tab on that site
                          or a new one (no URL: your current tab, or a blank one)
                          --page-only prints the page observation without tab metadata
@@ -31,8 +31,7 @@ const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab
   text                   the page's visible text (--from=CHARS, --max=CHARS)
   click TARGET           TARGET: N (from snapshot), text:WORDS (the element
                          showing them), a CSS selector, or X,Y (CSS pixels,
-                         as in shot); --is=LABEL [--by=WORDS]: only if N is
-                         still that control (a Buy by the item named)
+                         as in shot)
   hover TARGET           move the pointer there (menus that open on hover)
   type TEXT [TARGET]     type TEXT at the cursor (clicking TARGET first)
   fill TEXT TARGET       replace a text field's text (dates and times too);
@@ -55,10 +54,6 @@ const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab
                          Brave's own F5, ctrl+r, alt+left/right, ctrl+w and
                          ctrl+t do what they do there
   scroll DY [TARGET]     scroll by DY pixels (down positive), over TARGET
-  scan LABEL --next=LABEL [--limit=4]
-                         follow an exact navigation label until LABEL appears
-  scan --next=LABEL --until=text:TEXT [--limit=4]
-                         follow a navigation control until page text appears
   scan WORD --via="VIEW 2|VIEW 3"
                          collect matching controls across named views; only
                          numbers on the last view can be clicked
@@ -75,12 +70,13 @@ const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab
                          too): to finish, use close-tab instead
 Click and form accept --expect=COND (as in wait) to verify a new outcome.
 Add --close-on-success to close your tab once the action succeeds (and --expect held).
---brief limits automatic page summaries. Add --find=TEXT to filter those controls, or use snapshot
---find=TEXT or text --max=CHARS when you need more.
+Add --find=TEXT to filter a page's controls, or use snapshot --find=TEXT or
+text --max=CHARS when you need more.
 Loading a page (open URL, goto, reload, an action leading to a page) prints
 its controls and other text, as snapshot and text would. An action that
 changes the page in place prints the text lines that appeared and went away,
-and, when controls changed, the current controls. Actions also print tabs they opened,
+and, when controls changed, those added (+) and gone (-) since the last listing
+(all of them when most changed). Actions also print tabs they opened,
 files they downloaded (to ${'~'}/Downloads/misu-agent-N), dialogs, bot checks
 that need a person. Dialogs are answered as they open: alerts accepted,
 confirms and prompts dismissed unless the command has --dialog=accept
@@ -883,6 +879,7 @@ async function snapshot(cdp, find, from, capture) {
   if (seen > skip + listed) lines.push(`(${seen - skip - listed} more; snapshot --from=${skip + listed + 1}${want ? ' --find=' + find : ''} or --find=TEXT)`);
   if (capture?.json) capture.nextFrom = seen > skip + listed ? skip + listed + 1 : null;
   if (!base) lines.push('(no controls)');
+  cdp.listing = !want && !skip && read.length === 1 ? lines.slice(1) : null;
   return lines.join('\n');
 }
 
@@ -948,6 +945,7 @@ async function act(cdp, page, state, action) {
   const before = await location() ?? page.url;
   const titleBefore = await evaluate(cdp, 'document.title', 1500).catch(() => null);
   const textBefore = await pageText(cdp), controlsBefore = await controlCount(cdp);
+  const listedBefore = await evaluate(cdp, 'window.misuLastListing ?? null', 1500).catch(() => null);
   const frameUrls = async () => {
     const urls = new Map();
     const walk = t => { if (t.frame.parentId) urls.set(t.frame.id, t.frame.url); for (const c of t.childFrames ?? []) walk(c); };
@@ -1045,16 +1043,16 @@ async function act(cdp, page, state, action) {
     const controlsChanged = controlsBefore && controlsAfter && JSON.stringify(controlsAfter) !== JSON.stringify(controlsBefore);
     if (frameChanged || controlsChanged) {
       // The snapshot assigns fresh references, including to controls from
-      // earlier screens that were replaced under the same label.
-      const current = await shortSnapshot(cdp, cdp.find).catch(() => '(could not read current controls; run snapshot)');
-      said.push('current controls:', current);
-    } else {
-      if (cdp.brief) said.push(`page: ${url}`);
-      if (controlsChanged) {
-        const d = controlsAfter.length - controlsBefore.length;
-        said.push(`(${d > 0 ? d + ' controls appeared' : d < 0 ? -d + ' controls went away' : 'controls changed'}: snapshot for their numbers)`);
-      }
-    }
+      // earlier screens that were replaced under the same label. Against
+      // the listing printed last, only what changed, when that is shorter.
+      const current = await shortSnapshot(cdp, cdp.find).catch(() => null);
+      const now = (listedBefore && !frameChanged && current && cdp.listing) || null;
+      const was = new Set(listedBefore ?? []), still = new Set(now ?? []);
+      const added = (now ?? []).filter(l => !was.has(l) && /^\[\d+\]/.test(l)), gone = (listedBefore ?? []).filter(l => !still.has(l) && /^\[\d+\]/.test(l));
+      if (now && added.length + gone.length < now.filter(l => /^\[\d+\]/.test(l)).length / 2) {
+        said.push('controls changed (the others as listed before):', ...added.map(l => `+ ${l}`), ...gone.map(l => `- ${l}`));
+      } else said.push('current controls:', current ?? '(could not read current controls; run snapshot)');
+    } else if (cdp.brief) said.push(`page: ${url}`);
   }
   // Tabs this tab opened (not ones another agent or the user opened meanwhile).
   const browser = await browserSession();
@@ -1119,9 +1117,14 @@ async function jsonSnapshot(cdp, { find, from, max }) {
   };
 }
 
+// A whole listing printed of one document is kept in the page (gone with it
+// on a load), so an action can print only the controls that changed since.
+const remember = cdp => evaluate(cdp, `window.misuLastListing = ${JSON.stringify(cdp.listing ?? null)}`, 2000).catch(() => {});
+
 async function shortSnapshot(cdp, find, showPageHint = false) {
   const page = showPageHint ? {} : undefined;
   const lines = (await snapshot(cdp, find, undefined, page)).split('\n');
+  await remember(cdp);
   const limit = cdp.brief ? 25 : 81;
   const out = lines.length <= limit ? lines : [...lines.slice(0, limit), `(${lines.length - limit} more lines: snapshot --find=WORD)`];
   const listed = lines.join('\n').toLowerCase();
@@ -1514,7 +1517,7 @@ async function navigate(cdp, url) {
   return null;
 }
 
-async function open(url, state, fresh = false, brief = false, pageOnly = false) {
+async function open(url, state, fresh = false, pageOnly = false) {
   if (!(await up())) {
     mkdirSync(profile, { recursive: true });
     forgetTabs();
@@ -1575,7 +1578,6 @@ async function open(url, state, fresh = false, brief = false, pageOnly = false) 
   saveState(state);
   busy(true, page.id);
   const cdp = await attach(page, undefined, true);
-  cdp.brief = brief;
   try {
     if (!fresh) await toFront(cdp, page.id);
     const note = (fresh || reuse) && url && url !== 'about:blank' ? await navigate(cdp, url) : null;
@@ -1611,26 +1613,6 @@ function forgetTabs() {
 function otherOwner(id) {
   const f = tabFiles().find(f => `${profile}/${f}` !== stateFile && ownIn(f).includes?.(id));
   return f ? f.slice(10, -5) || 'default' : null;
-}
-
-// click N --is=LABEL [--by=WORDS] (form … --submit=N too): only when N is
-// still that control (a Buy by the item named), as the page is now; else
-// nothing is clicked and the controls that fit are listed.
-async function checkTarget(cdp, ref, is, by) {
-  if (!/^\d+$/.test(ref ?? '')) fail('--is and --by check a numbered control: click N or --submit=N', 2);
-  const norm = t => String(t ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
-  const seen = {};
-  await snapshot(cdp, undefined, undefined, seen);
-  const rows = seen.controls ?? [];
-  const fits = c => (is === undefined || norm(c.label).includes(norm(is)))
-    && (by === undefined || norm(c.context).includes(norm(by)) || (c.row ?? []).some(([, v]) => norm(v).includes(norm(by))));
-  const hit = rows.find(r => String(r.ref) === ref);
-  if (hit && fits(hit)) return;
-  const say = c => `[${c.ref}] ${c.role} "${c.label}"${c.context ? ` (by "${c.context}")` : ''}`;
-  const want = `${is === undefined ? 'the control' : `"${is}"`}${by === undefined ? '' : ` by "${by}"`}`;
-  const others = rows.filter(fits);
-  fail(`nothing clicked: ${ref} is ${hit ? say(hit) : 'no control here'}, not ${want}; `
-    + (others.length ? `the ones that fit: ${others.slice(0, 8).map(say).join(', ')}` : 'none here fits'));
 }
 
 function option(args, name) {
@@ -1726,54 +1708,37 @@ async function pipeline(steps, shared) {
   }
 }
 
-async function scan(cdp, { target, path, next, limit, collect, until }) {
-  const needle = target?.trim().toLowerCase();
-  const reached = until && pageCondition(cdp, until);
+// scan WORD --via="VIEW 2|VIEW 3": the controls matching WORD here and on
+// each view reached by clicking those navigation labels in turn.
+async function scan(cdp, { target, path }) {
+  const needle = target.trim().toLowerCase();
   const views = [];
   const seen = new Set();
   let dialog = false;
   cdp.on('Page.javascriptDialogOpening', () => { dialog = true; });
-  for (let step = 0; step <= limit; step++) {
+  for (let step = 0; step <= path.length; step++) {
     if (step) execFileSync('wm', ['msg', 'seat', seat, 'busy'], { stdio: 'ignore' });
     const view = {};
-    const surface = await snapshot(cdp, undefined, undefined, view);
+    await snapshot(cdp, undefined, undefined, view);
     if (!view.controls || view.unsafe || dialog) fail('scan stopped: page is unreadable or a dialog or browser check is open');
     const screen = JSON.stringify([view.title, view.controls.map(row => row.line)]);
     const repeated = seen.has(screen);
     seen.add(screen);
-    if (reached && await reached()) {
-      if (dialog) fail('scan stopped after a dialog opened');
-      const lines = surface.split('\n');
-      await print(`found ${until}\n${lines.slice(0, 25).join('\n')}${lines.length > 25 ? '\n(more controls: snapshot --find=WORD)' : ''}`);
-      return;
-    }
-    const matches = needle ? view.controls.filter(row => collect
-      ? row.line.toLowerCase().includes(needle) : row.label.toLowerCase() === needle) : [];
-    const route = step ? path[step - 1] ?? next : 'starting view';
-    views.push({ route, ...view, matches });
-    if (!collect && matches.length) {
-      await print(`${view.title} (${route})\n${matches.slice(0, 20).map(row => row.line).join('\n')}`);
-      return;
-    }
-    if (repeated || step === limit || (!next && step === path.length)) break;
-    const label = (path[step] ?? next).trim().toLowerCase();
-    const candidates = view.controls.filter(row => row.label.toLowerCase() === label);
-    if (candidates.length !== 1 || !candidates[0].navigation) {
-      if (collect) break;
-      fail(`scan stopped at ${view.title}: navigation label "${path[step] ?? next}" is missing, ambiguous or unavailable`);
-    }
+    views.push({ route: step ? path[step - 1] : 'starting view', ...view, matches: view.controls.filter(row => row.line.toLowerCase().includes(needle)) });
+    if (repeated || step === path.length) break;
+    const candidates = view.controls.filter(row => row.label.toLowerCase() === path[step].trim().toLowerCase());
+    if (candidates.length !== 1 || !candidates[0].navigation) break;
     const link = await click(cdp, String(candidates[0].ref));
     if (dialog) fail('scan stopped after a dialog opened');
     await sleep(350);
     if (link) await loaded(cdp, 2000);
   }
-  if (!collect) fail(`scan did not find "${until ?? target}" after ${views.length - 1} navigation steps`);
   for (const [index, view] of views.entries()) {
     const current = index === views.length - 1;
     const matches = view.matches.slice(0, 20).map(row => current ? row.line : row.line.replace(/^\[\d+\] /, ''));
     await print(`${view.title} (${view.route}${current ? ', current view' : ''})\n${matches.join('\n') || '(no matches)'}${view.matches.length > 20 ? '\n(more matches omitted)' : ''}`);
   }
-  await print(`scanned ${views.length} views${!next && views.length === path.length + 1 ? ' (all requested views)' : ' (stopped at limit, repeated view, or unavailable control)'}`);
+  await print(`scanned ${views.length} views${views.length === path.length + 1 ? ' (all requested views)' : ' (stopped at a repeated view or an unavailable control)'}`);
   // The way to each view, numbered for this one: the scanned labels and the
   // starting view's own (the control marked current there).
   const labels = new Set([...path, views[0].controls.find(row => / current\b/.test(row.details ?? ''))?.label].filter(Boolean).map(l => l.toLowerCase()));
@@ -1837,15 +1802,10 @@ async function main() {
   let tabId = option(args, 'tab');
   const userTab = option(args, 'user-tab');
   const opts = { submit: option(args, 'submit'), dialog: option(args, 'dialog'), find: option(args, 'find'), from: option(args, 'from'), max: option(args, 'max'), timeout: option(args, 'timeout'), offset: option(args, 'offset') };
-  const next = option(args, 'next');
-  const is = option(args, 'is'), by = option(args, 'by');
   const via = option(args, 'via');
-  const until = option(args, 'until');
-  const limit = Number(option(args, 'limit') ?? 4);
-  const collect = flag(args, 'collect') || via !== undefined;
   const expect = option(args, 'expect');
+  if (args.some(a => /^--(is|by)(=|$)/.test(a))) fail("--by picks a control by label inside run steps: run 'click Buy --by=Blue mug'", 2);
   const closeAfter = flag(args, 'close-on-success');
-  const brief = flag(args, 'brief');
   const pageOnly = flag(args, 'page-only');
   const jsonOutput = flag(args, 'json');
   const all = flag(args, 'all');
@@ -1870,23 +1830,14 @@ async function main() {
   if (command === 'guide') return print(readFileSync(new URL('../skills/misu-ai-browser/reference.md', `file://${realpathSync(process.argv[1])}`), 'utf8'));
   const COMMANDS = ['open', 'tabs', 'close-tab', 'keep', 'goto', 'back', 'forward', 'reload', 'snapshot', 'text', 'click', 'hover', 'type', 'fill', 'form', 'select', 'upload', 'drag', 'key', 'scroll', 'scroll-find', 'scan', 'wait', 'shot', 'pdf', 'eval', 'close'];
   if (!COMMANDS.includes(command)) fail(`no command ${command}; the commands: ${COMMANDS.join(', ')} (help: what each takes)`, 2);
-  const path = via === undefined ? rest.slice(1) : via.split('|').map(label => label.trim());
+  const path = (via ?? '').split('|').map(label => label.trim()).filter(Boolean);
   const jsonMax = Number(opts.max ?? 4000);
   if (pageOnly && command !== 'open') fail('--page-only applies to open', 2);
   if (jsonOutput && command !== 'snapshot') fail('--json applies to snapshot', 2);
   if (jsonOutput && (!Number.isInteger(jsonMax) || jsonMax < 0 || jsonMax > 30000)) fail('snapshot --json --max must be 0–30000', 2);
   if (command === 'scan') {
     if (opts.dialog !== undefined || userTab) fail('scan uses your own tab and stops on dialogs', 2);
-    if (!Number.isInteger(limit) || limit < 1 || limit > 8) fail('scan limit must be 1–8', 2);
-    if (until !== undefined) {
-      if (!until.startsWith('text:') || !until.slice(5).trim() || !next?.trim() || collect || rest.length) {
-        fail('use scan --next=LABEL --until="text:TEXT"', 2);
-      }
-    } else if (!rest[0]?.trim() || path.some(label => !label.trim())
-        || (next === undefined ? !path.length || path.length > limit || (via !== undefined && rest.length !== 1)
-          : !next.trim() || rest.length !== 1 || via !== undefined)) {
-      fail('use scan LABEL --next=LABEL or scan WORD --via="VIEW 2|VIEW 3"', 2);
-    }
+    if (!rest[0]?.trim() || rest.length !== 1 || !path.length || path.length > 8) fail('use scan WORD --via="VIEW 2|VIEW 3" (up to 8 views)', 2);
   }
   if (expect !== undefined && !['click', 'form'].includes(command)) fail('--expect applies to click or form', 2);
   if (closeAfter && userTab) fail('--close-on-success needs a tab of your own', 2);
@@ -1916,14 +1867,14 @@ async function main() {
   if (command === 'key' && rest[0] && braveKey(rest[0])) {
     const as = braveKey(rest[0]);
     if (as === 'address') fail("Brave's address bar takes no keys from here: goto URL", 2);
-    if (as === 'new-tab') { await open('about:blank', loadState(), true, brief); return startGuard(); }
+    if (as === 'new-tab') { await open('about:blank', loadState(), true); return startGuard(); }
     hard = as.endsWith('--hard');
     [command, ...rest] = [as.split(' ')[0]];
   }
   const state = loadState();
   if (command === 'open') {
     busy(true);
-    try { await open(rest[0], state, false, brief, pageOnly); } finally { busy(false); }
+    try { await open(rest[0], state, false, pageOnly); } finally { busy(false); }
     return startGuard();
   }
   if (command === 'close') {
@@ -1980,7 +1931,8 @@ async function main() {
   saveState(state);
   busy(true, tabId);
   const cdp = await attach(page, opts.dialog, ['goto', 'reload', 'back', 'forward'].includes(command));
-  cdp.brief = brief || jsonOutput || command === 'scan';
+  // Shorter summaries where the output is the point (JSON, a scan's views).
+  cdp.brief = jsonOutput || command === 'scan';
   cdp.find = opts.find;
   try {
     const expected = expect === undefined ? null : pageCondition(cdp, expect);
@@ -1993,8 +1945,6 @@ async function main() {
       'scroll-find': [1, 'text to find'], wait: [1, 'a condition'], shot: [1, 'a file'], eval: [1, 'JavaScript'],
     }[command] ?? [0];
     if (rest.length < needs) fail(`${command} needs ${what}`, 2);
-    if ((is !== undefined || by !== undefined) && !['click', 'form'].includes(command)) fail('--is and --by apply to click or form --submit', 2);
-    if (is !== undefined || by !== undefined) await checkTarget(cdp, command === 'click' ? rest[0] : opts.submit, is, by);
     // Input actions that need nothing checked first, each saying what it caused (act).
     const actions = {
       back: () => history(cdp, -1),
@@ -2027,6 +1977,7 @@ async function main() {
       case 'snapshot':
         if (jsonOutput) return print(JSON.stringify(await jsonSnapshot(cdp, { ...opts, max: jsonMax })));
         await print(await snapshot(cdp, opts.find, opts.from));
+        await remember(cdp);
         break;
       case 'text': {
         const fs = await frames(cdp);
@@ -2117,7 +2068,7 @@ async function main() {
         break;
       }
       case 'scan':
-        await scan(cdp, { target: rest[0], path, next, limit, collect, until });
+        await scan(cdp, { target: rest[0], path });
         break;
       case 'scroll-find': {
         const target = rest[0].trim();

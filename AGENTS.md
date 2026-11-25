@@ -81,15 +81,16 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   peek`, which starts nothing over; wm's, the bar's and the system's CPU,
   memory, temperature, battery and power draw; GPU; top processes; session
   errors), for agents to check before and after a change. `misu-web "TASK"`
-  hands a web task to its own clean `claude -p` (Haiku; `skills/misu-web`:
-  its prompt.md with the misu-ai-browser skill as the whole system prompt,
-  Bash only for misu-ai-browser, no MCP, hooks or git status), which opens
-  the task's page first and closes its tabs after; `skills/misu-web` tells
-  callers to use it. `misu-zed "TASK"` does the same for Zed
+  hands a web task to its own clean `claude -p` (Haiku; `--model luna` runs
+  `codex exec` instead, same prompt; `skills/misu-web`: its prompt.md with
+  the misu-ai-browser skill as the whole system prompt, Bash only for
+  misu-ai-browser, no MCP, hooks or git status), which opens the task's page
+  first and closes its tabs after; `skills/misu-web` tells callers, Claude
+  Code and Codex alike, to use it. `misu-zed "TASK"` does the same for Zed
   (`skills/misu-zed`: misu-ai-zed's skill as its system prompt, Bash only
   for the `misu-ai-*` commands, the file tools in the caller's folder),
-  handed what Zed shows before it starts. Codex's own `misu-web` and
-  `misu-zed` subagents (`agents/*.toml`) go to `~/.codex/agents`.
+  handed what Zed shows before it starts. Codex's own `misu-zed` subagent
+  (`agents/misu-zed.toml`) goes to `~/.codex/agents`.
   No virtual-output workspace, uinput device or separate pointer overlay.
 - `bar`: the Quickshell bar (config name `misu`). `services/Wm.qml` follows
   `wm msg subscribe`; workspace actions target seat 0. The rail groups

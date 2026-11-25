@@ -1,12 +1,12 @@
 # Haiku Zed optimization
 
 This round took what the browser round learned
-(`test/browser-eval/HAIKU-OPTIMIZATION.md`) to Zed. It ends with
+(`test/browser-eval/OPTIMIZATIONS.md`) to Zed. It ends with
 `misu-zed "TASK"`, a clean Haiku worker like misu-web, at a fifth of the
 cost of a whole Claude Code running `misu-ai-zed` itself, with 18/18
 passed in every run. The full record is in `FINDINGS.md`.
 
-Measured as `test/browser-eval/METRICS.md` sets out: all 9 tasks × 2, two
+Measured as `test/browser-eval/OPTIMIZATIONS.md` (Measuring a change) sets out: all 9 tasks × 2, two
 runs per variant, the same day. It is judged on the cost index: tokens
 weighed as the API prices them against input (cache writes 1.25×, reads
 0.1×, output 5×).
@@ -122,7 +122,7 @@ The `misu-zed` skill is what callers see. Its one-line description is the
 whole usage: `misu-zed "TASK"` from the project's folder, with a complete
 brief. The misu-ai-zed skill stays for direct use, and its description
 now points to misu-zed for whole tasks. Codex gets its own `misu-zed` role
-(`agents/misu-zed.toml`), like `misu-web.toml`; it runs `misu-ai-zed state`
+(`agents/misu-zed.toml`); it runs `misu-ai-zed state`
 itself first.
 
 When to use which: the eval's "direct" way is a fresh session, which pays

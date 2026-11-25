@@ -42,7 +42,7 @@ The sections below are the direct way.
 
 ## Measuring
 
-- Measure the way `test/browser-eval/METRICS.md` sets out, with two
+- Measure the way `test/browser-eval/OPTIMIZATIONS.md` (Measuring a change) sets out, with two
   differences. The suite is all 9 tasks × 2 (`run.mjs`'s default), one run
   per change. Runs go one at a time, because agents share seat 1's
   keyboard focus, so a run takes about 4 minutes.
