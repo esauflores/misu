@@ -32,17 +32,15 @@ plugins/osd/           passive Ito-style volume, brightness and microphone displ
 The default rail groups related cards behind one button each, with a shared
 `popouts/PopoutGroup.qml` (tabs, or cards stacked with a hairline between):
 `ai` (the robot, or a usage glyph with
-one seat; its card stacks AI usage over the agent), `today` (the clock's card:
-calendar over notifications; a red dot on the clock while there are unread
-notifications, a dim one under Do Not Disturb) and the brand mark's card
-(`quicksettings`: settings over session). `mpris` shows only while there is a
-player and `record` only while recording. Every grouped card still opens alone
+one seat; its card stacks AI usage over the agent) and the brand mark's card
+(`quicksettings`: settings over session). `mpris` always shows; `record` only
+while recording. Every grouped card still opens alone
 over IPC, and its own rail id still works in `rail` config.
 
-Plugins: `audio`, `battery`, `bluetooth`, `calendar` (clock),
+Plugins: `audio`, `battery`, `bluetooth`, `calendar` (the clock), `notifications` (the bell under it),
 `aiusage` (Claude and Codex usage via the `ai-usagebar` CLI, a tab each),
 `agent` (seat 1 as a robot in the rail's middle, after record: it pulses while the agent works and opens a card with the On/Off switch, what the agent is doing and a row to its workspace; wm takes the switch only from the bar right after a real click, never as a command; hidden with one seat),
-`mpris`, `network`, `notifications`,
+`mpris`, `network`,
 `record` (screen recording over `wm`'s `misu-record`; a rail button and Super+Shift+R open it, a red dot while recording stops it),
 `settings` (the capture modes, whether the bar and the notification popups show in screenshots, shares and recordings, over `misu-bar-mode`; the cog at the rail's end),
 `launcher` (app search over the desktop entries; no rail button, Super+Space opens it),
@@ -75,7 +73,7 @@ its own names inline through `MaterialIcon { name: ...; size: ... }`.
 qs -c misu ipc call menu toggle audio       # any card: audio network bluetooth
                                             #   battery calendar notifications mpris aiusage
                                             #   launcher clipboard wallpaper keys session
-                                            #   record settings agent ai today
+                                            #   record settings agent ai
                                             #   quicksettings
 qs -c misu ipc call bar toggle              # hide/reveal the rail
 qs -c misu ipc call osd brightness          # refresh brightness OSD after brightnessctl
@@ -90,8 +88,8 @@ Optional `~/.config/misu/config.json` (live-reloaded). Every key has a default:
 | `rail.size` | `48` | rail width (px) |
 | `rail.reveal` | `true` | `false` hides the rail until hover |
 | `rail.top` | `["quick-settings","workspaces"]` | widget ids per zone |
-| `rail.center` | `["clock","ai","mpris","record"]` | |
-| `rail.bottom` | `["tray","audio-output","bluetooth","network","battery"]` | other ids: `audio-input`, `notifications`, `ai-usage`, `agent`, `settings` |
+| `rail.center` | `["clock","notifications","ai","mpris","record"]` | |
+| `rail.bottom` | `["tray","audio-output","bluetooth","network","battery"]` | other ids: `audio-input`, `ai-usage`, `agent`, `settings` |
 | `fontScale` | `1.0` | clamped 0.7–1.6; multiplied by Theme.cardScale (1.0) |
 | `fontFamily` | `"Space Grotesk"` | |
 | `frameThickness` / `frameCorner` / `frameOpacity` | `2` / `8` / `1` | |

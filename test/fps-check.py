@@ -11,7 +11,7 @@ Scenarios, on two empty workspaces it picks (never the AI's or yours):
   columns    three foot columns, focus left and right (column scrolls)
   browser    foot and a Brave Origin column (a throwaway profile), slides
   vkcube     vkcube steady, then slides over it (an app drawing every frame)
-  card       the bar's `today` card opening and closing
+  card       the bar's `calendar` card opening and closing
 and with --workspace N, slides between your workspace N and an empty one
 (nothing on it is touched).
 
@@ -209,10 +209,10 @@ def run(name):
         qs = lambda *a: subprocess.run(["qs", "-c", "misu", "ipc", "call", *a], capture_output=True, text=True)
         msg("workspace", B)
         time.sleep(SETTLE)
-        qs("menu", "toggle", "today")
+        qs("menu", "toggle", "calendar")
         time.sleep(0.5)
         card = json.loads(qs("inspect", "state").stdout or "{}").get("card")
-        qs("menu", "toggle", "today")
+        qs("menu", "toggle", "calendar")
         if not card:
             print("card: the bar opened no card; it may be on a placeholder screen (restart it: "
                   "qs kill -c misu; setsid -f qs -c misu)")
@@ -220,7 +220,7 @@ def run(name):
         time.sleep(SETTLE)
         msg("stats")
         for _ in range(ROUNDS):
-            qs("menu", "toggle", "today")
+            qs("menu", "toggle", "calendar")
             time.sleep(0.5)
         return stats()
 

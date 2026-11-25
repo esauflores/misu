@@ -5,13 +5,10 @@ import Quickshell
 import qs.services
 import "../../rail"
 import qs.plugins.calendar
-import qs.plugins.notifications
 
 // The rail clock: a SystemClock ticks the readout, HH:mm on one line on a
 // horizontal bar, hour over minute on a vertical one. A click opens the
-// today card (calendar and notifications); a small red dot near its corner
-// while there are notifications that card has not shown yet, a dim one under
-// Do Not Disturb.
+// calendar card (the notifications have their own bell, under it).
 RailSlot {
     id: root
 
@@ -41,16 +38,6 @@ RailSlot {
         label: root.timeText()
         labelSize: 13
         labelLineHeight: 17.2
-        onClicked: root.menuRequested("today", Qt.rect(btn.x, btn.y, btn.width, btn.height))
-    }
-
-    Rectangle {
-        visible: Notifs.hasUnread || Notifs.dnd
-        width: 5 * btn.glyphScale
-        height: width
-        radius: width / 2
-        color: Notifs.hasUnread ? Theme.error : Theme.surfaceVariantText
-        x: btn.x + btn.width - width - 4 * btn.glyphScale
-        y: btn.y + 4 * btn.glyphScale
+        onClicked: root.menuRequested("calendar", Qt.rect(btn.x, btn.y, btn.width, btn.height))
     }
 }

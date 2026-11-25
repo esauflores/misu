@@ -99,19 +99,26 @@ Singleton {
     function streamName(n) {
         return root.prop(n, "application.name") || root.nodeLabel(n);
     }
-    // The stream's own icon name, else its app's desktop entry (for streams
-    // that name no icon and run as a binary named unlike the icon), else
-    // the binary's name. Quickshell scans the desktop entries only once
-    // `applications` is read, and heuristicLookup alone doesn't trigger it, so
-    // read it here: that loads them and re-runs the binding when they land.
+    // The stream's own icon name when the theme has it (Brave Origin's streams
+    // name `brave-browser`, which it doesn't install), else its app's desktop
+    // entry by name or binary, else the binary's name. Quickshell scans the desktop entries only
+    // once `applications` is read, and heuristicLookup alone doesn't trigger
+    // it, so read it here: that loads them and re-runs the binding when they land.
     function streamIcon(n) {
         const bin = root.prop(n, "application.process.binary");
-        let icon = root.prop(n, "application.icon-name");
-        if (!icon) {
-            const entry = DesktopEntries.applications.values.length > 0
-                ? DesktopEntries.heuristicLookup(root.prop(n, "application.name") || bin.replace(/-bin$/, "")) : null;
-            icon = entry && entry.icon ? entry.icon : (bin || root.streamName(n).toLowerCase());
+        const named = root.prop(n, "application.icon-name");
+        const own = named ? Quickshell.iconPath(named, true) : "";
+        if (own) return own;
+        // by its name (Brave's input stream: "Brave input"), then its binary
+        let entry = null;
+        if (DesktopEntries.applications.values.length > 0) {
+            const name = root.prop(n, "application.name").replace(/ (input|output)$/i, "");
+            for (const key of [name, bin.replace(/-bin$/, "")]) {
+                entry = key ? DesktopEntries.heuristicLookup(key) : null;
+                if (entry && entry.icon) break;
+            }
         }
+        const icon = entry && entry.icon ? entry.icon : (bin || root.streamName(n).toLowerCase());
         return Quickshell.iconPath(icon, "application-x-executable");
     }
 

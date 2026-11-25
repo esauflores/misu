@@ -14,8 +14,6 @@ const plugins = {
     "quicksettings": { rail: ["quick-settings"], popout: { minWidth: 280, keyboard: "exclusive" } },
     // The robot (or a usage glyph); its card stacks AI usage over the agent.
     "ai": { rail: ["ai"], popout: { minWidth: 300 } },
-    // The clock's card: calendar over notifications.
-    "today": { rail: [], popout: { minWidth: 300 } },
     "audio": { rail: ["audio-output", "audio-input"], popout: { minWidth: 272 } },
     "battery": { rail: ["battery"], popout: { minWidth: 244 } },
     "calendar": { rail: ["clock"], popout: { minWidth: 272 } },

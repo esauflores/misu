@@ -6,10 +6,10 @@ import "../.."
 import qs.services
 import qs.plugins.agent
 
-// Agent card, flat like the record card: the switch for the agent's seat
-// (On, or Off: wm refuses everything the agent asks of its seat), a line
-// saying what it is doing, a hairline, then one row that shows its
-// workspace (Super+0). Mouse only: wm takes the switch only from a click.
+// Agent card, flat like the record card: its title with the switch for the
+// agent's seat beside it (On, or Off: wm refuses everything the agent asks of
+// its seat), a line saying what it is doing, a hairline, then one row that
+// shows its workspace (Super+0). Mouse only: wm takes the switch only from a click.
 PopoutBody {
     id: root
 
@@ -33,19 +33,27 @@ PopoutBody {
         anchors.margins: root.pad
         spacing: 4 * root.s
 
-        PopoutTitle {
-            text: "AGENT"
-            s: root.s
-            bottomPadding: 4 * root.s
-        }
-
-        PopoutSetting {
+        // the head: the title, and the switch on its right
+        Item {
             width: parent.width
-            s: root.s
-            name: "Agent"
-            options: root.states
-            value: Agent.paused ? "off" : "on"
-            onPicked: id => Agent.setOn(id === "on")
+            height: Math.max(title.implicitHeight, toggle.implicitHeight) + 4 * root.s
+            PopoutTitle {
+                id: title
+                anchors.left: parent.left
+                anchors.top: parent.top
+                text: "AGENT"
+                s: root.s
+            }
+            PopoutSetting {
+                id: toggle
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: title.verticalCenter
+                s: root.s
+                options: root.states
+                value: Agent.paused ? "off" : "on"
+                onPicked: id => Agent.setOn(id === "on")
+            }
         }
 
         // what it is doing, a dot pulsing while it works

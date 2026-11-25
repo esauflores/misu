@@ -29,7 +29,6 @@ import "../plugins/settings" as PluginSettings
 import "../plugins/share" as PluginShare
 import "../plugins/quicksettings" as PluginQuickSettings
 import "../plugins/ai" as PluginAi
-import "../plugins/today" as PluginToday
 
 // One rail card: plugins/<kind>/Popout.qml riding the shared Popout, sliding
 // out of the right rail. The card is built on first open and kept, so
@@ -77,7 +76,7 @@ Popout {
         calendar: calendarBody, clipboard: clipboardBody, keys: keysBody, launcher: launcherBody,
         mpris: mprisBody, network: networkBody, notifications: notificationsBody, record: recordBody, agent: agentBody,
         session: sessionBody, settings: settingsBody, share: shareBody, wallpaper: wallpaperBody,
-        quicksettings: quicksettingsBody, ai: aiBody, today: todayBody
+        quicksettings: quicksettingsBody, ai: aiBody
     })
     readonly property Component pluginBody: Plugins.hasPopout(root.kind) ? root.bodies[root.kind] ?? null : null
     // the loaded card
@@ -102,7 +101,6 @@ Popout {
     Component { id: wallpaperBody; PluginWallpaper.Popout {} }
     Component { id: quicksettingsBody; PluginQuickSettings.Popout {} }
     Component { id: aiBody; PluginAi.Popout {} }
-    Component { id: todayBody; PluginToday.Popout {} }
 
     property bool everOpened: false
     onMenuOpenChanged: if (root.menuOpen) { root.everOpened = true; scroller.contentY = 0; }
