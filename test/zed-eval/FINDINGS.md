@@ -7,6 +7,8 @@ records what was measured, what was kept and why, and what is still open.
 work (`test/browser-eval/HAIKU-OPTIMIZATION.md`). Since then, `run.mjs`
 hands each task to the `misu-zed` command by default; `--direct` is the
 old way (a whole Claude Code running misu-ai-zed).
+The separate [Luna optimization](LUNA-OPTIMIZATION.md) covers the
+subscription-backed worker and the initial Zed state handoff.
 
 ## misu-zed (2026-11-25, 9 tasks × 2, two runs each)
 

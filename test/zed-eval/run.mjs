@@ -164,12 +164,12 @@ function score(out) {
       // What Zed's language servers write (a Rust project's build) isn't the agent's.
       changed: () => [...new Set([...Object.keys(now), ...Object.keys(original)])].filter(f => !/^(target\/|Cargo\.lock$)/.test(f) && now[f] !== original[f]),
     };
+    const workerError = lines.findLast(l => l.type === 'zed.worker_error');
     const pass = !workerError && (() => { try { return !!task.check(state, fileView, info); } catch { return false; } })();
     const said = /RESULT:\s*(done|failed.*)/i.exec(result.result ?? '')?.[1] ?? '(no result line)';
     const calls = lines.filter(l => l.type === 'assistant').flatMap(l => l.message?.content ?? []).filter(c => c.type === 'tool_use');
     const bash = calls.filter(c => c.name === 'Bash').map(c => c.input?.command ?? '');
     const zedCalls = lines.filter(l => l.type === 'zed.tool');
-    const workerError = lines.findLast(l => l.type === 'zed.worker_error');
     const u = result.usage;
     // Same API-equivalent rates as the subscription browser eval.
     const cost = meta.model === 'gpt-6-luna' && u
