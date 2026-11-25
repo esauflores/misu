@@ -74,9 +74,9 @@ state() {
       panes: (group_by(.pane) | sort_by(.[0].pane_pos) | map({active: (.[0].pane_active == 1), tabs: [.[] | select(.kind) | {kind, path, active: (.active == 1), line, col}]}))
     }) | {running: true, windows: .}')
   if [[ ${1-} == --json ]]; then echo "$json"; return; fi
-  jq -r '.windows[] | "window \(.wm // "?") \(.project | join(" "))\(if .split then " (\(.split))" else "" end)\(if .trusted then "" else " (untrusted: Restricted Mode)" end)",
+  jq -r '.windows[] | .project as $proj | "window \(.wm // "?") \(.project | join(" "))\(if .split then " (\(.split))" else "" end)\(if .trusted then "" else " (untrusted: Restricted Mode)" end)",
     (.panes | (length > 1) as $split | to_entries[] | .key as $n | .value | (if $split then "  pane \($n + 1)\(if .active then " (active)" else "" end):" else empty end),
-      (.tabs[] | "  \(if .active then "*" else " " end) \(.path // (if .kind == "Editor" then "untitled" else .kind end))\(if .line then ":\(.line):\(.col)" else "" end)"))' <<<"$json"
+      (.tabs[] | "  \(if .active then "*" else " " end) \((.path // empty | . as $p | ([$proj[] | select(. as $r | $p | startswith($r + "/"))] | max_by(length)) as $r | if $r then $p[($r | length) + 1:] else $p end) // (if .kind == "Editor" then "untitled" else .kind end))\(if .line then ":\(.line):\(.col)" else "" end)"))' <<<"$json"
 }
 
 # Answers the trust prompt over WINDOW (or each untrusted window) with
@@ -177,6 +177,8 @@ close() {
 }
 
 case ${1-} in
+  # Its usage (the lines above that name a command), rather than Zed's.
+  -h|--help|help) sed -n '2,/^# misu-ai-zed quit/{s/^# \{0,1\}//p}' "$0"; exit ;;
   state) shift; state "$@"; exit ;;
   split) shift; split "$@"; exit ;;
   close) shift; close "$@"; exit ;;
@@ -285,15 +287,18 @@ for i in $(seq 40); do
   sleep 0.25
 done
 state
-where=$(state --json | jq -r --arg p "${last:-${want[-1]:-}}" '[.windows[] | select(any(.project[]; . == $p) or any(.panes[].tabs[]; .path == $p)) | .wm // empty][0] // "?"')
+now=$(state --json)
+where=$(jq -r --arg p "${last:-${want[-1]:-}}" '[.windows[] | select(any(.project[]; . == $p) or any(.panes[].tabs[]; .path == $p)) | .wm // empty][0] // "?"' <<<"$now")
+# PATH within the open project holding it.
+inproj() { local r; r=$(jq -r --arg p "$1" '[.windows[].project[] | select(. as $r | $p | startswith($r + "/"))] | max_by(length) // ""' <<<"$now"); echo "${1#${r:+$r/}}"; }
 if ((ok)) && [[ -n $last ]]; then
-  echo "ok: ${last}${line:+:$line} showing in window $where"
+  echo "ok: $(inproj "$last")${line:+:$line} showing in window $where"
 elif ((ok)); then
-  echo "ok: ${want[*]} open in window $where"
+  echo "ok: ${want[*]##*/} open in window $where"
 else
   echo "not shown after 10 s: misu-ai-zed state again in a moment"
 fi
-untrusted=$(state --json | jq -r --args '[.windows[] | select((.trusted | not) and any(.project[]; IN($ARGS.positional[]))) | .wm // empty] | join(" ")' "${want[@]}")
+untrusted=$(jq -r --args '[.windows[] | select((.trusted | not) and any(.project[]; IN($ARGS.positional[]))) | .wm // empty] | join(" ")' "${want[@]}" <<<"$now")
 if [[ -n $untrusted ]]; then
   echo "Untrusted: Zed asks over window $untrusted whether to trust the project, which is the user's call;"
   echo "misu-ai-zed restricted $untrusted keeps Restricted Mode and closes the prompt."

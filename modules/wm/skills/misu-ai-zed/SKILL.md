@@ -1,6 +1,6 @@
 ---
 name: misu-ai-zed
-description: Show code to the user in Zed on Misu, in the agent's own instance, with misu-ai-zed. This line is its complete usage, so run it straight away - `misu-ai-zed PATH[:LINE]…` (files open in their project's window as tabs, the last showing), `misu-ai-zed split LEFT[:LINE] RIGHT[:LINE]`, `misu-ai-zed -n DIR` (another window; open ones stay), `misu-ai-zed close FILE…`, `misu-ai-zed quit`, each in a call of its own (unchained). Each ends with an `ok:` receipt (done, nothing to check) or says what is missing and what to run. The skill itself covers typing and other GUI work in Zed.
+description: Show code to the user in Zed on Misu, in the agent's own instance, with misu-ai-zed. This line is its complete usage, so run it straight away - `misu-ai-zed PATH[:LINE]…` (files open in their project's window as tabs, the last showing), `misu-ai-zed split LEFT[:LINE] RIGHT[:LINE]`, `misu-ai-zed -n DIR` (another window; open ones stay), `misu-ai-zed close FILE…`, `misu-ai-zed quit`, each alone in its own call (no `cd`, `ls` or `echo $?` around it: chains need the user's approval). Each ends with an `ok:` receipt and exit 0 (done, nothing to check) or says what is missing and what to run; what is open stays open, so open only what is new. The skill itself covers typing and other GUI work in Zed. To hand off a whole Zed task, run `misu-zed "TASK"` instead (the misu-zed skill).
 ---
 
 # Code: your own Zed

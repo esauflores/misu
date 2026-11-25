@@ -85,8 +85,11 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   its prompt.md with the misu-ai-browser skill as the whole system prompt,
   Bash only for misu-ai-browser, no MCP, hooks or git status), which opens
   the task's page first and closes its tabs after; `skills/misu-web` tells
-  callers to use it. Codex's own `misu-web` subagent (`agents/misu-web.toml`)
-  goes to `~/.codex/agents`.
+  callers to use it. `misu-zed "TASK"` does the same for Zed
+  (`skills/misu-zed`: misu-ai-zed's skill as its system prompt, Bash only
+  for the `misu-ai-*` commands, the file tools in the caller's folder),
+  handed what Zed shows before it starts. Codex's own `misu-web` and
+  `misu-zed` subagents (`agents/*.toml`) go to `~/.codex/agents`.
   No virtual-output workspace, uinput device or separate pointer overlay.
 - `bar`: the Quickshell bar (config name `misu`). `services/Wm.qml` follows
   `wm msg subscribe`; workspace actions target seat 0. The rail groups
