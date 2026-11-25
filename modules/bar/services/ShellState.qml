@@ -27,7 +27,14 @@ Singleton {
     property var _managers: ({})
     function registerMenus(name, manager) {
         const next = Object.assign({}, root._managers);
-        if (manager) next[name] = manager; else delete next[name];
+        next[name] = manager;
+        root._managers = next;
+    }
+    function unregisterMenus(name, manager) {
+        // A replacement frame may already have registered under this name.
+        if (root._managers[name] !== manager) return;
+        const next = Object.assign({}, root._managers);
+        delete next[name];
         root._managers = next;
     }
     function focusedManager() {

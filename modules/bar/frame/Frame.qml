@@ -100,7 +100,7 @@ Scope {
                 group: QtObject { property color color: Theme.surface }
                 railClearance: Math.max(root.reserve, Config.frameThickness)
                 Component.onCompleted: ShellState.registerMenus(cards.monitorName, cards)
-                Component.onDestruction: ShellState.registerMenus(cards.monitorName, null)
+                Component.onDestruction: ShellState.unregisterMenus(cards.monitorName, cards)
             }
         }
     }
