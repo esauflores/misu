@@ -1,0 +1,14 @@
+<!doctype html><title>Receipt 1042</title>
+<style>@media print { nav, .actions { display: none } }</style>
+<nav><a href=index.html>Home</a> · <a href=shop.html>Shop</a></nav>
+<h1>Receipt 1042</h1><p>Blue mug × 2 — $18.00</p><p>Total paid: $18.00</p>
+<p class=actions><button onclick="window.print()">Print receipt</button></p>
+<form class=actions method=post action=/submit/print><h2>Warranty claim</h2>
+<p><label>Proof of purchase (the receipt as a PDF) <input type=file id=proof accept=application/pdf></label></p>
+<input type=hidden name=filename><input type=hidden name=magic><input type=hidden name=size><p><button>Submit claim</button></p></form>
+<script>
+proof.onchange = async () => {
+  const f = proof.files[0], form = document.forms[0]; if (!f) return;
+  form.filename.value = f.name; form.magic.value = await f.slice(0, 5).text(); form.size.value = f.size;
+};
+</script>

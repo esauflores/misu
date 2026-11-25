@@ -20,6 +20,10 @@ misu-ai-browser back                       # also forward, reload (--hard; --res
 misu-ai-browser snapshot --json --max=4000 # visible text and numbered controls as JSON
 misu-ai-browser type 'hello' 5             # click control 5, then type at the cursor
 misu-ai-browser upload 8 ~/report.pdf      # a file input, or a button that opens the file chooser (Upload, Browse)
+misu-ai-browser upload ~/report.pdf        # no target: the page's one file input, or its drop area
+misu-ai-browser drag 4 text:Done           # hold on 4, move to Done (sortable lists, cards); or X,Y
+misu-ai-browser drag 6 --offset=120,0      # a slider or a map, by DX,DY pixels
+misu-ai-browser pdf                        # the page as a PDF in the downloads folder (or pdf FILE)
 misu-ai-browser hover 4                    # menus that open on hover
 misu-ai-browser scan "Target label" --next="Next"  # follow an exact navigation label until the target appears
 misu-ai-browser scan --next="Next" --until="text:Target section"  # stop on visible page text
@@ -55,12 +59,15 @@ closed; another agent's never. Only when your prompt gives you a name, put
   says so.
 - Actions print a tab they opened (continue there with `--tab=ID`) and files
   downloaded (to `~/Downloads/misu-agent-N`; a small text file's lines too).
+  A page's own Print is saved there as a PDF (its path printed) instead of
+  opening Brave's print window.
 - Frames' controls (consent banners, embedded forms, other sites) are listed
   under a `--- frame ---` line and numbered like the rest; a frame that
   covers the page comes first. An open dialog's controls come first too;
   elements that only act clickable show as `clickable`.
 - `fill` and `type` fail on disabled or read-only fields, `click` on a file
-  input or a button that opens the file chooser (use `upload` on either). A click fails, naming what covers its target, when
+  input or a button that opens the file chooser (use `upload` on either, or
+  on a drop area). A click fails, naming what covers its target, when
   something does; parts of the same widget (a code editor over its text
   area) don't count.
 - A very large page's snapshot may answer "still reading": run it again a

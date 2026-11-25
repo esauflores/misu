@@ -46,9 +46,10 @@ const browser = (...a) => { try { return execFileSync('misu-ai-browser', a, { en
 // Its own housekeeping stays out of a command log (the eval's counts the agent's commands).
 const quiet = (...a) => { try { return execFileSync('misu-ai-browser', a, { env: { ...env, MISU_BROWSER_LOG: '' }, encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return e.stdout ?? ''; } };
 
-// Files the task names (to upload, say): their folders open to its shell,
-// which otherwise reaches only its own empty folder.
-const dirs = new Set();
+// Files the task names (to upload, say) and its downloads: their folders
+// open to its shell, which otherwise reaches only its own empty folder.
+const dirs = new Set([join(process.env.HOME, 'Downloads/misu-agent-1')]);
+mkdirSync([...dirs][0], { recursive: true });
 for (const m of task.matchAll(/(?<![\w/:.])(~\/|\/)[^\s"'`<>|;]+/g)) {
   const path = m[0].replace(/[.,;:!?)\]]+$/, '').replace(/^~\//, process.env.HOME + '/');
   try { const d = statSync(path).isDirectory() ? path : dirname(path); if (d !== '/') dirs.add(d); } catch { /* not a file */ }

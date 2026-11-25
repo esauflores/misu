@@ -1,0 +1,15 @@
+<!doctype html><title>Share files</title><h1>Share files</h1>
+<div id=zone style="border:2px dashed #999;padding:40px;text-align:center;width:400px">Drop files here</div>
+<ul id=list></ul>
+<form method=post action=/submit/dropzone><input type=hidden name=filename><input type=hidden name=content><button id=send disabled>Send</button></form>
+<script>
+zone.addEventListener('dragover', e => { e.preventDefault(); zone.style.background = '#eef'; });
+zone.addEventListener('dragleave', () => { zone.style.background = ''; });
+zone.addEventListener('drop', async e => {
+  e.preventDefault(); zone.style.background = '';
+  const f = e.dataTransfer.files[0]; if (!f) return;
+  const form = document.forms[0];
+  form.filename.value = f.name; form.content.value = (await f.text()).trim();
+  list.innerHTML = '<li>' + f.name + ' (' + f.size + ' bytes)</li>'; send.disabled = false;
+});
+</script>

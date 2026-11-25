@@ -6,8 +6,8 @@
 // events, so it needs neither the seat's pointer nor focus, and screenshots
 // work off screen too. Run without arguments for usage.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { resolve as resolvePath } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, join, resolve as resolvePath } from 'node:path';
 
 const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab=ID] [--dialog=accept[:TEXT]] [--brief]
   open [URL]             start Brave if needed; load URL in your tab on that site
@@ -42,9 +42,15 @@ const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab
                          option, checkboxes on/off, radios on), then click N;
                          a field's label works in place of its N
   select TARGET OPTION   pick a dropdown's option by its label or value
-  upload TARGET FILE...  give a file input these files, or click a button
+  upload [TARGET] FILE...
+                         give a file input these files, or click a button
                          that opens the file chooser and give it them (the
-                         system file window never opens)
+                         system file window never opens), or drop them on
+                         a drop area; no TARGET: the page's one file input
+                         or its one area that says drop or drag
+  drag FROM TO           hold the mouse down on FROM and move to TO (a target
+                         or X,Y), or --offset=DX,DY (sliders, sortable lists,
+                         draggable cards, canvases)
   key COMBO              Enter, Tab, Escape, arrows, F1-F12, ctrl+a, shift+Tab;
                          Brave's own F5, ctrl+r, alt+left/right, ctrl+w and
                          ctrl+t do what they do there
@@ -61,6 +67,9 @@ const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab
   wait COND              until COND: SELECTOR or text:T shows, url:PART, or
                          gone:SELECTOR / gone:text:T (--timeout=MS, 10000)
   shot FILE              PNG of what the tab shows, one pixel per CSS pixel
+  pdf [FILE]             the page as a PDF, as Brave's Save as PDF (default:
+                         the downloads folder, named by the page's title);
+                         a page's own Print does this too
   eval JS                run JS in the tab (await allowed), print the value
   close                  quit this seat's Brave, every tab in it (the user's
                          too): to finish, use close-tab instead
@@ -900,12 +909,13 @@ const LIFT = `function (x, y) {
 // A target's center in top-page CSS pixels, scrolled into view at once
 // (smooth scrolling would move it after it was measured); fails if
 // something else covers it there.
-async function point(cdp, target) {
+// block: 'nearest' scrolls only a target out of view (drag's two ends).
+async function point(cdp, target, block = 'center') {
   const xy = /^(-?[0-9.]+),(-?[0-9.]+)$/.exec(target);
   if (xy) return { x: Number(xy[1]), y: Number(xy[2]) };
   const { frame, value: p } = await onTarget(cdp, target, `
     if (!misuShown(el)) return { hidden: true };
-    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    el.scrollIntoView({ block: ${JSON.stringify(block)}, inline: ${JSON.stringify(block)}, behavior: 'instant' });
     const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
     window.misuWidget = null;
     const cover = misuCover(el, x, y);
@@ -970,6 +980,7 @@ async function act(cdp, page, state, action) {
   const quietFor = () => evaluate(cdp, `(() => { const w = window; if (!w.misuObserver) { w.misuChanged = 0; w.misuObserver = new MutationObserver(() => { w.misuChanged = performance.now(); }); w.misuObserver.observe(document, { subtree: true, childList: true, characterData: true, attributes: true }); } return performance.now() - w.misuChanged; })()`, 500).catch(() => Infinity);
   await quietFor();
   const files = await downloads();
+  await catchPrint(cdp);
   // A link to another page is watched longer: in-page routers can take seconds.
   const link = await action();
   let url = before;
@@ -994,6 +1005,10 @@ async function act(cdp, page, state, action) {
   // A navigation asked for: it lands, turns into a download, or ends (failed, a 204).
   for (const until = Date.now() + 10000; requested && !loadedNew && !navEnded && !files.count() && Date.now() < until;) await sleep(50);
   url = await location() ?? url;
+  if (cdp.printAsked) {
+    cdp.printAsked = null;
+    cdp.notes.push(`the page asked to print (Brave's print window would have frozen the tab), so it was saved as a PDF: ${await savePdf(cdp)}`);
+  }
   const said = [];
   if (url !== before || loadedNew) {
     await loaded(cdp);
@@ -1252,7 +1267,18 @@ async function fill(cdp, text, target) {
     if (el.tagName === 'INPUT') return { file: 'file', checkbox: 'toggle', radio: 'toggle', submit: 'button', button: 'button', reset: 'button', image: 'button' }[el.type]
       ?? (['date', 'time', 'datetime-local', 'month', 'week', 'color', 'range'].includes(el.type) ? 'value' : 'text');
     if (el.tagName === 'TEXTAREA' || el.isContentEditable || ['textbox', 'searchbox', 'combobox'].includes(el.getAttribute('role'))) return 'text';
+    if (el.getAttribute('role') === 'slider') {
+      // Its track: the nearest ancestor wider than the knob.
+      let track = el.parentElement;
+      while (track && track.getBoundingClientRect().width <= el.getBoundingClientRect().width * 1.5) track = track.parentElement;
+      const a = n => el.getAttribute('aria-value' + n);
+      return 'slider:' + (a('now') ?? '?') + ':' + (a('min') ?? '?') + ':' + (a('max') ?? '?') + ':' + Math.round(track?.getBoundingClientRect().width ?? 0);
+    }
     return el.tagName === 'SELECT' ? 'select' : 'other';`);
+  if (kind.startsWith('slider:')) {
+    const [, now, min, max, width] = kind.split(':');
+    fail(`${target} is a slider (now ${now}, from ${min} to ${max}${width > 0 ? `, along ${width} px` : ''}): drag ${target} --offset=DX,0 (DX in pixels, right positive)`);
+  }
   const wrong = {
     file: `${target} is a file input: upload ${target} FILE`, toggle: `${target} is a checkbox or radio: click it`,
     select: `${target} is a dropdown: select ${target} OPTION`, button: `${target} is a button: click it`,
@@ -1322,8 +1348,11 @@ async function choose(cdp, target, option) {
 }
 
 async function upload(cdp, target, files) {
-  // The files first and the target last works too.
-  if (existsSync(resolvePath(target)) && !existsSync(resolvePath(files.at(-1)))) [target, files] = [files.at(-1), [target, ...files.slice(0, -1)]];
+  // The files first and the target last works too, and no target: the
+  // page's one file input, else the area that says to drop or drag files.
+  if (existsSync(resolvePath(target)) && files.every(f => existsSync(resolvePath(f)))) [target, files] = [await uploadTarget(cdp), [target, ...files]];
+  else if (existsSync(resolvePath(target)) && !existsSync(resolvePath(files.at(-1)))) [target, files] = [files.at(-1), [target, ...files.slice(0, -1)]];
+  if (!files.length) fail(`no file ${resolvePath(target)}`);
   const paths = files.map(f => resolvePath(f));
   for (const f of paths) if (!existsSync(f)) fail(`no file ${f}`);
   const f = await locate(cdp, target);
@@ -1331,15 +1360,133 @@ async function upload(cdp, target, files) {
     const el = misuFind(${JSON.stringify(target)});
     return el?.tagName === 'INPUT' && el.type === 'file' ? el : null; })()`, ...(f.contextId && { contextId: f.contextId }) }, 5000, f.sessionId);
   if (r.result.objectId) return cdp.send('DOM.setFileInputFiles', { files: paths, objectId: r.result.objectId }, 5000, f.sessionId);
+  // A drop area: the files dropped on it, as from a file manager. A page
+  // that takes no drop there sees nothing happen.
+  if (await dropFiles(cdp, target, paths)) return cdp.notes.push(`dropped ${paths.length === 1 ? 'the file' : `${paths.length} files`} on ${target}`);
   // A button that opens the file chooser (most sites hide their file input):
   // clicked with the chooser caught, whose input then takes the files. The
   // system file window never opens.
   const chooser = await click(cdp, target, paths);
-  if (!chooser) fail(`${target} is not a file input, and clicking it opened no file chooser (it may have opened a menu or dialog: take a snapshot and upload to the control that opens the chooser, often "Browse" or "Upload")`);
+  if (!chooser) fail(`${target} is not a file input, takes no dropped files, and clicking it opened no file chooser (it may have opened a menu or dialog: take a snapshot and upload to the control that opens the chooser, often "Browse" or "Upload", or to the drop area)`);
   if (chooser.mode === 'selectSingle' && paths.length > 1) fail(`the file chooser ${target} opened takes one file; upload them one at a time`);
   if (!chooser.backendNodeId) fail(`the file chooser ${target} opened has no file input to fill (a folder picker or the File System Access API)`);
   await cdp.send('DOM.setFileInputFiles', { files: paths, backendNodeId: chooser.backendNodeId }, 5000, chooser.sessionId);
   cdp.notes.push(`${target} opened a file chooser, given ${paths.length === 1 ? 'the file' : `${paths.length} files`}`);
+}
+
+// Where files go on a page when no target is given: its one file input, else
+// the innermost shown element saying to drop or drag files there.
+async function uploadTarget(cdp) {
+  const found = [];
+  for (const f of await frames(cdp)) {
+    const r = await run(cdp, f, `(() => { ${PAGE}
+      for (const el of document.querySelectorAll('[data-misu-upload]')) el.removeAttribute('data-misu-upload');
+      const inputs = [...document.querySelectorAll('input[type=file]')];
+      const say = /\\b(drop|drag)\\b/i;
+      const areas = [...document.querySelectorAll('body *')].filter(el => misuShown(el) && say.test(el.innerText || '')
+        && ![...el.children].some(c => say.test(c.innerText || '')));
+      const mark = el => { el.setAttribute('data-misu-upload', ''); return 1; };
+      return { inputs: inputs.length, areas: areas.length, marked: inputs.length === 1 ? mark(inputs[0]) && 'input' : areas.length === 1 ? mark(areas[0]) && 'area' : null };
+    })()`, 5000).catch(() => null);
+    if (r) found.push(r);
+  }
+  const inputs = found.reduce((n, r) => n + r.inputs, 0), areas = found.reduce((n, r) => n + r.areas, 0);
+  if (inputs === 1 || (!inputs && areas === 1)) return '[data-misu-upload]';
+  fail(inputs > 1 ? `the page has ${inputs} file inputs: upload TARGET FILE (snapshot shows them as file)`
+    : areas > 1 ? `the page has ${areas} places that mention dropping or dragging files: upload TARGET FILE`
+    : 'the page has no file input or drop area: upload TARGET FILE to the button that opens the file chooser (Upload, Browse, Add file)', 2);
+}
+
+const MIME = { pdf: 'application/pdf', zip: 'application/zip', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+  webp: 'image/webp', svg: 'image/svg+xml', txt: 'text/plain', md: 'text/markdown', csv: 'text/csv', json: 'application/json', html: 'text/html',
+  mp3: 'audio/mpeg', mp4: 'video/mp4', webm: 'video/webm', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
+
+// Files dropped on a target as a file manager would drop them: dragenter,
+// dragover and, only if the page takes them there (its dragover handler
+// says so), drop; else dragleave, and nothing happened. Up to 25 MB.
+async function dropFiles(cdp, target, paths) {
+  if (paths.reduce((n, p) => n + statSync(p).size, 0) > 25e6) return false;
+  const files = paths.map(p => ({ name: basename(p), type: MIME[extname(p).slice(1).toLowerCase()] ?? '', data: readFileSync(p).toString('base64') }));
+  const { value } = await onTarget(cdp, target, `
+    const dt = new DataTransfer();
+    for (const f of ${JSON.stringify(files)}) {
+      const bin = atob(f.data), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      dt.items.add(new File([bytes], f.name, { type: f.type }));
+    }
+    const r = el.getBoundingClientRect(), at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    const fire = type => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, composed: true, dataTransfer: dt, ...at }));
+    fire('dragenter');
+    if (fire('dragover')) { fire('dragleave'); return false; }
+    fire('drop');
+    return true;`);
+  return value;
+}
+
+// Drag FROM to TO (a target or X,Y) or by --offset=DX,DY: the button held
+// while the mouse moves there in steps (sliders, sortable lists, canvases);
+// an HTML5 drag (draggable elements) is caught from DevTools and dropped at TO.
+async function drag(cdp, from, to, offset) {
+  const a = await point(cdp, from, 'nearest');
+  let b;
+  if (to !== undefined) {
+    b = await point(cdp, to, 'nearest');
+    const again = await point(cdp, from, 'nearest');
+    if (Math.abs(again.x - a.x) > 1 || Math.abs(again.y - a.y) > 1) fail(`${from} and ${to} don't fit on screen at once; drag in steps (to a target between them, or --offset=DX,DY)`);
+  } else {
+    const m = /^(-?[0-9.]+),(-?[0-9.]+)$/.exec(offset ?? '');
+    if (!m) fail('drag needs where to: TO (a target or X,Y) or --offset=DX,DY', 2);
+    b = { x: a.x + Number(m[1]), y: a.y + Number(m[2]) };
+  }
+  if (!cdp.hearsDrag) { cdp.hearsDrag = true; cdp.on('Input.dragIntercepted', p => { cdp.dragData = p.data; }); }
+  cdp.dragData = null;
+  await cdp.send('Input.setInterceptDrags', { enabled: true }, 3000).catch(() => {});
+  try {
+    await mouse(cdp, 'mouseMoved', a);
+    await mouse(cdp, 'mousePressed', a, { button: 'left', buttons: 1, clickCount: 1 });
+    const steps = 12;
+    for (let i = 1; i <= steps && !cdp.dragData; i++) {
+      await mouse(cdp, 'mouseMoved', { x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }, { button: 'left', buttons: 1 });
+      await sleep(16);
+    }
+    if (cdp.dragData) {
+      for (const type of ['dragEnter', 'dragOver', 'dragOver', 'drop']) await cdp.send('Input.dispatchDragEvent', { type, x: b.x, y: b.y, data: cdp.dragData }, 5000);
+    }
+    await mouse(cdp, 'mouseReleased', b, { button: 'left', buttons: 0, clickCount: 1 });
+  } finally { await cdp.send('Input.setInterceptDrags', { enabled: false }, 3000).catch(() => {}); }
+}
+
+// A page's own print: Brave's print preview would freeze the tab until a
+// person closed it. window.print, in the page and its same-origin frames,
+// reports to us instead, and the action saves the page as a PDF.
+async function catchPrint(cdp) {
+  if (cdp.printAsked !== undefined) return;
+  cdp.printAsked = null;
+  cdp.on('Runtime.bindingCalled', p => { if (p.name === 'misuPrinted') cdp.printAsked ??= p.payload || 'page'; });
+  await cdp.send('Runtime.addBinding', { name: 'misuPrinted' }, 3000).catch(() => {});
+  const stub = `(function stub(w) { try {
+    if (!w.misuPrintStub) { w.misuPrintStub = true; w.print = function print() { try { (w.misuPrinted || top.misuPrinted)(w.location.href); } catch {} }; }
+    for (let i = 0; i < w.frames.length; i++) stub(w.frames[i]);
+  } catch {} })(window)`;
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: stub }, 3000).catch(() => {});
+  await cdp.send('Runtime.evaluate', { expression: stub }, 3000).catch(() => {});
+}
+
+// The page as Brave's "Save as PDF" makes it (print styles, backgrounds),
+// to FILE or the downloads folder under the page's title.
+async function savePdf(cdp, file) {
+  if (!file) {
+    const title = String(await evaluate(cdp, 'document.title', 2000).catch(() => '') || 'page').replace(/[^\w .,()-]+/g, '_').trim().slice(0, 80) || 'page';
+    file = join(downloadDir, `${title}.pdf`);
+    for (let n = 2; existsSync(file); n++) file = join(downloadDir, `${title} (${n}).pdf`);
+  }
+  const { data } = await cdp.send('Page.printToPDF', { printBackground: true }, 60000);
+  const pdf = Buffer.from(data, 'base64');
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, pdf);
+  const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page(?![a-z])/g) ?? []).length;
+  return `${file} (${pages} page${pages === 1 ? '' : 's'})`;
 }
 
 async function loaded(cdp, timeout = 15000) {
@@ -1689,7 +1836,7 @@ async function main() {
   if (args[0] === '--guard') return guard();
   let tabId = option(args, 'tab');
   const userTab = option(args, 'user-tab');
-  const opts = { submit: option(args, 'submit'), dialog: option(args, 'dialog'), find: option(args, 'find'), from: option(args, 'from'), max: option(args, 'max'), timeout: option(args, 'timeout') };
+  const opts = { submit: option(args, 'submit'), dialog: option(args, 'dialog'), find: option(args, 'find'), from: option(args, 'from'), max: option(args, 'max'), timeout: option(args, 'timeout'), offset: option(args, 'offset') };
   const next = option(args, 'next');
   const is = option(args, 'is'), by = option(args, 'by');
   const via = option(args, 'via');
@@ -1721,7 +1868,7 @@ async function main() {
   // The skill's reference for the less common cases, beside this command in the checkout.
   if (command === 'run') return pipeline(rest, [...(asName ? [`--as=${asName}`] : []), ...(tabId ? [`--tab=${tabId}`] : [])]);
   if (command === 'guide') return print(readFileSync(new URL('../skills/misu-ai-browser/reference.md', `file://${realpathSync(process.argv[1])}`), 'utf8'));
-  const COMMANDS = ['open', 'tabs', 'close-tab', 'keep', 'goto', 'back', 'forward', 'reload', 'snapshot', 'text', 'click', 'hover', 'type', 'fill', 'form', 'select', 'upload', 'key', 'scroll', 'scroll-find', 'scan', 'wait', 'shot', 'eval', 'close'];
+  const COMMANDS = ['open', 'tabs', 'close-tab', 'keep', 'goto', 'back', 'forward', 'reload', 'snapshot', 'text', 'click', 'hover', 'type', 'fill', 'form', 'select', 'upload', 'drag', 'key', 'scroll', 'scroll-find', 'scan', 'wait', 'shot', 'pdf', 'eval', 'close'];
   if (!COMMANDS.includes(command)) fail(`no command ${command}; the commands: ${COMMANDS.join(', ')} (help: what each takes)`, 2);
   const path = via === undefined ? rest.slice(1) : via.split('|').map(label => label.trim());
   const jsonMax = Number(opts.max ?? 4000);
@@ -1838,11 +1985,11 @@ async function main() {
   try {
     const expected = expect === undefined ? null : pageCondition(cdp, expect);
     if (expected && await expected()) fail(`already observed ${expect}; no action taken`);
-    if (['click', 'hover', 'type', 'fill', 'select', 'upload', 'key', 'scroll', 'scroll-find', 'scan', 'shot'].includes(command)) await toFront(cdp, tabId);
+    if (['click', 'hover', 'type', 'fill', 'select', 'upload', 'drag', 'key', 'scroll', 'scroll-find', 'scan', 'shot'].includes(command)) await toFront(cdp, tabId);
     // The arguments each command needs.
     const [needs, what] = {
       goto: [1, 'a URL'], click: [1, 'a target'], hover: [1, 'a target'], type: [1, 'text'], fill: [2, 'text and a target'],
-      select: [2, 'a target and an option'], upload: [2, 'a target and files'], key: [1, 'a key'], scroll: [1, 'pixels'],
+      select: [2, 'a target and an option'], upload: [1, 'files (and a target)'], drag: [1, 'what to drag'], key: [1, 'a key'], scroll: [1, 'pixels'],
       'scroll-find': [1, 'text to find'], wait: [1, 'a condition'], shot: [1, 'a file'], eval: [1, 'JavaScript'],
     }[command] ?? [0];
     if (rest.length < needs) fail(`${command} needs ${what}`, 2);
@@ -1856,6 +2003,7 @@ async function main() {
       hover: async () => mouse(cdp, 'mouseMoved', await point(cdp, rest[0])),
       select: async () => { const note = await choose(cdp, rest[0], rest[1]); if (note) cdp.notes.push(note); },
       upload: () => upload(cdp, rest[0], rest.slice(1)),
+      drag: () => drag(cdp, rest[0], rest[1], opts.offset),
       key: () => key(cdp, rest[0]),
     };
     if (actions[command]) await act(cdp, page, state, actions[command]);
@@ -2022,6 +2170,9 @@ async function main() {
         await print(`${rest[0]} (${v.width}x${v.height}, click X,Y in these pixels)`);
         break;
       }
+      case 'pdf':
+        await print(`saved: ${await savePdf(cdp, rest[0] && resolvePath(rest[0]))}`);
+        break;
       case 'eval': {
         // As in the DevTools console: top-level await; elements described.
         const r = await cdp.send('Runtime.evaluate', { expression: rest[0], awaitPromise: true, replMode: true }, Number(opts.timeout) || 20000);

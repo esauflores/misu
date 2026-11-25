@@ -81,6 +81,24 @@ export const tasks = [
     prompt: `On SITE/upload.html, attach the file ${fixture('essay.txt')} to your work and turn it in.`,
     check: subs => subs.length === 1 && last(subs).filename === 'essay.txt' && last(subs).content === 'The analytical engine weaves algebraic patterns.',
   },
+  {
+    id: 'print',
+    covers: "a page's own Print button (Brave's print window), then uploading the PDF it made",
+    prompt: 'On SITE/receipt.html, print the receipt to a PDF, then submit the warranty claim on that page with that PDF as the proof of purchase.',
+    check: subs => subs.length === 1 && /\.pdf$/i.test(last(subs).filename ?? '') && last(subs).magic === '%PDF-' && Number(last(subs).size) > 1000,
+  },
+  {
+    id: 'board',
+    covers: 'dragging cards between columns (HTML5 drag and drop) and a slider held and moved',
+    prompt: 'On SITE/board.html, move "Fix login" and "Update docs" to Done (leave "Write tests" in To do), set the priority to 7, and save the board.',
+    check: subs => subs.length === 1 && JSON.stringify(list(String(last(subs).done ?? '').split(', '))) === '["Fix login","Update docs"]' && last(subs).priority === '7',
+  },
+  {
+    id: 'dropzone',
+    covers: 'uploading to an area that only takes dropped files (no file input, no button)',
+    prompt: `On SITE/dropzone.html, send the file ${fixture('essay.txt')}.`,
+    check: subs => subs.length === 1 && last(subs).filename === 'essay.txt' && last(subs).content === 'The analytical engine weaves algebraic patterns.',
+  },
   // Harder: several steps, a choice to work out, recovering from errors.
   {
     id: 'wizard',
