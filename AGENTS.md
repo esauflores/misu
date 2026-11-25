@@ -70,8 +70,10 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   still work in them. xdg-foreign puts a
   portal's dialog over the window that asked for it. The `misu-ai-*` tools are in
   `ai/`: `misu-ai-seat` drives seat 1 (`open <command>`, `list`, `focus`,
-  pointer and keys, `shot`, `workspace`; anything else goes to `wm msg seat
-  1`); `misu-ai-browser` runs a seat's own Brave profile, driven over
+  pointer and keys, `view` (the focused window as text from the apps'
+  accessibility tree, with points to click, in place of screenshots), `shot`,
+  `workspace`; anything else goes to `wm msg seat 1`; `task "TASK"` hands a
+  GUI task to its own clean agent, as below); `misu-ai-browser` runs a seat's own Brave profile, driven over
   DevTools; `misu-ai-zed` a separate Zed instance with the user's settings,
   themes, extensions and trusted projects linked or copied in.
   `skills/misu-ai-seat` teaches GUI agents to use them, with
@@ -135,7 +137,8 @@ When you add a package or an installed file, put it in its module's
 
 `.agents/skills/` holds the workflows: `add-module`, `add-bar-plugin`,
 `test-in-vm`, `browser-eval` (measures agents on web tasks with
-`misu-ai-browser`), `zed-eval` (the same for their own Zed with `misu-ai-zed`).
+`misu-ai-browser`), `zed-eval` (the same for their own Zed with `misu-ai-zed`),
+`seat-eval` (GUI apps on their seat with `misu-ai-seat`).
 
 ## Rules
 

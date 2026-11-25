@@ -91,11 +91,15 @@ def bad_log_lines():
 
 
 try:
-    # A D-Bus session of its own, so the notifications are this bar's.
+    # A D-Bus session of its own, so the notifications are this bar's. What it
+    # starts (the accessibility bus the bar's Qt asks for) lives in the check's
+    # runtime folder: in the desktop's, it took over and, on exit, deleted the
+    # desktop's own accessibility bus socket.
     read, write = os.pipe()
     with open(tmp / "dbus.log", "w") as log:
         procs.append(subprocess.Popen(["dbus-daemon", "--session", "--nofork", f"--print-address={write}"],
                                       pass_fds=(write,), stdout=subprocess.DEVNULL, stderr=log,
+                                      env={**os.environ, "XDG_RUNTIME_DIR": str(runtime)},
                                       start_new_session=True))
     os.close(write)
     os.environ["DBUS_SESSION_BUS_ADDRESS"] = os.fdopen(read).readline().strip()
