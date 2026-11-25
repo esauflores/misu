@@ -1,5 +1,5 @@
-# Codex's misu-web, the counterpart of misu-web.md (Claude Code's); keep the two
-# in step.
+# Codex's misu-web: the counterpart of Claude Code's misu-web command, whose
+# role is modules/wm/skills/misu-web/prompt.md; keep the two in step.
 name = "misu-web"
 description = "Does a web task in the agent seat's own Brave with misu-ai-browser (browsing, forms, sign-ins the user completes, downloads, reading pages) and reports back. Give it a complete prompt: the goal, URLs, the data to enter, what counts as done and what to report."
 model = "gpt-6-luna"

@@ -56,8 +56,9 @@ for skill in "$M"/wm/skills/*/; do
   link "$skill" "$home/.agents/skills/$name"
   for agent_dir in "$home/.claude/skills" "$home/.codex/skills"; do link "$home/.agents/skills/$name" "$agent_dir/$name"; done
 done
-# Subagents, e.g. misu-web: web tasks on a small model with a short prompt of
-# their own. Claude Code's are agents/<name>.md, Codex's agents/<name>.toml.
+# Subagents with a short prompt of their own: Codex's misu-web (Claude Code
+# runs the misu-web command instead). Claude Code's are agents/<name>.md,
+# Codex's agents/<name>.toml.
 # Links to ones the checkout no longer has go first.
 for link_ in "$home"/.claude/agents/*.md "$home"/.codex/agents/*.toml; do
   [[ -L $link_ && $(readlink "$link_") == "$M/wm/agents/"* && ! -e $link_ ]] || continue

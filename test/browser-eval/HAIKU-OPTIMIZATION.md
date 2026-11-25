@@ -86,6 +86,15 @@ claude.ai connector, which misu-web can't even call.
      survives the gaps between real calls, while each task's own writes
      stay at 1.25×.
 
+## For callers
+
+The `misu-web` skill (`modules/wm/skills/misu-web/SKILL.md`) is what
+callers see: its one-line description is the whole usage, `misu-web "TASK"`
+with a complete brief, several tasks in background calls. The worker's role
+is `prompt.md` beside it. The subagent file and its Stop hook are gone; Codex
+keeps its own `misu-web` role (`agents/misu-web.toml`). `run.mjs` measures
+the command by default, and `--subagent` the old way.
+
 ## Tried and dropped
 
 - **Skill examples for a radio and Next in one `form`, and a named final
@@ -123,9 +132,5 @@ stays in the 1-hour cache. Half the cost here too.
 - **Unavoidable per call**: the `userEmail` reminder and the environment
   block, about 400 tokens written each time; thinking (Haiku 5.5 can't turn
   it off; effort is already low).
-- **Callers still use the subagent.** The misu-agent-seat skill, the
-  subagent file and AGENTS.md should point to `misu-web "…"` (with
-  `run_in_background` for parallel tasks), and the Stop hook and subagent
-  file retire.
 - The cost index counts every write at 1.25×; the hourly 1-hour write
   costs 2×.

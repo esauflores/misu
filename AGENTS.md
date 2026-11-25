@@ -80,8 +80,13 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   as JSON at any moment (frame pacing over the last minute via `wm msg stats
   peek`, which starts nothing over; wm's, the bar's and the system's CPU,
   memory, temperature, battery and power draw; GPU; top processes; session
-  errors), for agents to check before and after a change. Subagents in
-  `agents/` (`misu-web`) go to `~/.claude/agents` and `~/.codex/agents`.
+  errors), for agents to check before and after a change. `misu-web "TASK"`
+  hands a web task to its own clean `claude -p` (Haiku; `skills/misu-web`:
+  its prompt.md with the misu-ai-browser skill as the whole system prompt,
+  Bash only for misu-ai-browser, no MCP, hooks or git status), which opens
+  the task's page first and closes its tabs after; `skills/misu-web` tells
+  callers to use it. Codex's own `misu-web` subagent (`agents/misu-web.toml`)
+  goes to `~/.codex/agents`.
   No virtual-output workspace, uinput device or separate pointer overlay.
 - `bar`: the Quickshell bar (config name `misu`). `services/Wm.qml` follows
   `wm msg subscribe`; workspace actions target seat 0. The rail groups

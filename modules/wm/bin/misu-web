@@ -28,10 +28,10 @@ const args = process.argv.slice(2);
 const opt = name => { const i = args.indexOf(name); return i < 0 ? undefined : args.splice(i, 2)[1]; };
 const flag = name => { const i = args.indexOf(name); return i >= 0 && !!args.splice(i, 1); };
 const front = text => /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
-const [, head, role] = front(readFileSync(join(here, '../agents/misu-web.md'), 'utf8'));
-const field = k => new RegExp(`^${k}: (.*)$`, 'm').exec(head)?.[1];
-const model = opt('--model') ?? field('model') ?? 'haiku';
-const effort = opt('--effort') ?? field('effort') ?? 'low';
+// Its role (the misu-web skill tells callers how to use this command).
+const role = readFileSync(join(here, '../skills/misu-web/prompt.md'), 'utf8');
+const model = opt('--model') ?? 'haiku';
+const effort = opt('--effort') ?? 'low';
 const timeout = Number(opt('--timeout') ?? 10) * 60000;
 const hostOpen = !flag('--no-open') && process.env.MISU_WEB_HOST_OPEN !== '0';
 let task = args.join(' ').trim();

@@ -72,11 +72,16 @@ const openHook = new URL('./misu-web-open', import.meta.url).pathname;
 // A clean harness: agents start in an empty folder outside git (no git
 // status, no AGENTS.md) with no MCP servers (no connector instructions).
 const clean = process.env.EVAL_CLEAN === '1';
-// misu-web as a command (modules/wm/bin/misu-web): each task goes straight
-// to it, as a caller's Bash call would, with no main session in between.
+// misu-web as a command (modules/wm/bin/misu-web), the default for Claude
+// models: each task goes straight to it, as a caller's Bash call would.
+// --subagent runs the old misu-web subagent instead (its prompt and the
+// skill inlined, handed the task by a Haiku session), for comparisons.
+const subagentAt = args.indexOf('--subagent');
+const subagentMode = subagentAt >= 0;
+if (subagentMode) args.splice(subagentAt, 1);
 const runnerAt = args.indexOf('--runner');
-const runner = runnerAt >= 0;
-if (runner) args.splice(runnerAt, 1);
+if (runnerAt >= 0) args.splice(runnerAt, 1);
+const runner = !subagentMode && !args.includes('--plain') && !mainThread;
 const webCommand = new URL('../../modules/wm/bin/misu-web', import.meta.url).pathname;
 // The misu-web subagent (its own short system prompt, the skill preloaded),
 // as the main model hands web work over; --plain: a whole Claude Code instead.
@@ -85,9 +90,11 @@ if (leanParent && (mainThread || plain || toonSnapshot || models.some(model => m
   console.error('--lean-parent requires --model luna and its own run mode.');
   process.exit(2);
 }
-const agentFile = new URL('../../modules/wm/agents/misu-web.md', import.meta.url).pathname;
+// The old subagent, rebuilt from the command's role (the subagent file is gone).
+const roleFile = new URL('../../modules/wm/skills/misu-web/prompt.md', import.meta.url).pathname;
 function agentJson(inline = mainThread) {
-  const [, head, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(readFileSync(agentFile, 'utf8'));
+  const head = 'description: Does one web task with misu-ai-browser and reports back.\ntools: Bash\neffort: low\nomitClaudeMd: true\nskills:\n  - misu-ai-browser';
+  const body = readFileSync(roleFile, 'utf8');
   const field = k => new RegExp(`^${k}: (.*)$`, 'm').exec(head)?.[1];
   const skills = [...head.matchAll(/^  - (.+)$/gm)].map(m => m[1]);
   // A subagent gets its skills' text preloaded; --agent (the main thread)
@@ -156,6 +163,7 @@ Use the web through \`misu-ai-browser\` only, as the misu-ai-browser skill descr
 // copies of a task don't mix their records or sign-ins).
 async function runOne(run, out, model) {
   const dir = `${out}/${run.name}`;
+  const useRunner = runner && !isCodex(model);
   mkdirSync(dir, { recursive: true });
   const port = await freePort();
   const server = spawn(process.execPath, [`${here}server.mjs`, String(port), dir], { stdio: 'ignore' });
@@ -167,7 +175,7 @@ async function runOne(run, out, model) {
   const work = `${dir}/work`;
   mkdirSync(work, { recursive: true });
   const agent = isCodex(model) && codexAgent();
-  const [cmd, cmdArgs] = runner ? [webCommand, ['--model', model, ...(process.env.EVAL_HOST_OPEN === '0' ? ['--no-open'] : []), text]]
+  const [cmd, cmdArgs] = useRunner ? [webCommand, ['--model', model, ...(process.env.EVAL_HOST_OPEN === '0' ? ['--no-open'] : []), text]]
     : isCodex(model)
     ? ['codex', ['exec', '--json', '--skip-git-repo-check', '-m', model, '-C', work, '-s', 'danger-full-access',
       ...(agent.effort ? ['-c', `model_reasoning_effort="${agent.effort}"`] : []), '-c', `developer_instructions=${JSON.stringify(agent.instructions)}`,
@@ -178,7 +186,7 @@ async function runOne(run, out, model) {
   const code = await new Promise(resolve => {
     const child = spawn(cmd, cmdArgs, {
       cwd: isCodex(model) || clean ? work : undefined,
-      env: { ...process.env, MISU_BROWSER_STATE: state, MISU_BROWSER_LOG: `${dir}/commands.jsonl`, ...(runner && { MISU_WEB_TRANSCRIPT: `${dir}/transcript.jsonl` }) },
+      env: { ...process.env, MISU_BROWSER_STATE: state, MISU_BROWSER_LOG: `${dir}/commands.jsonl`, ...(useRunner && { MISU_WEB_TRANSCRIPT: `${dir}/transcript.jsonl` }) },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '', stderr = '';
@@ -187,13 +195,13 @@ async function runOne(run, out, model) {
     const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMin * 60000);
     child.on('close', c => {
       clearTimeout(timer);
-      writeFileSync(runner ? `${dir}/report.txt` : `${dir}/transcript.jsonl`, stdout);
+      writeFileSync(useRunner ? `${dir}/report.txt` : `${dir}/transcript.jsonl`, stdout);
       if (stderr) writeFileSync(`${dir}/stderr.txt`, stderr);
       resolve(c);
     });
   });
   server.kill();
-  const own = !runner && subagentFile(dir, readLines(`${dir}/transcript.jsonl`));
+  const own = !useRunner && subagentFile(dir, readLines(`${dir}/transcript.jsonl`));
   if (own) copyFileSync(own, `${dir}/subagent.jsonl`);
   // Tabs it left open: counted, then closed.
   const left = tabLines(state);
@@ -554,7 +562,7 @@ for (const model of models) {
   // older wm, without "launched by" in the line, counts every activation).
   let focusTaken = null;
   try { focusTaken = execFileSync('journalctl', ['--user', '--since', `@${Math.floor(started / 1000)}`, '-o', 'cat'], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n').filter(l => l.includes('seat0: activating') && !/launched by (seat0|no seat)\)/.test(l)).length; } catch { /* no journal */ }
-  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, ...(hostOpen && !isCodex(model) && { hostOpen: true }), ...(runner && { runner: true, hostOpen: process.env.EVAL_HOST_OPEN !== '0' }), ...(clean && !isCodex(model) && { clean: true }), ...(process.env.EVAL_SKILL_FILE && { skillFile: process.env.EVAL_SKILL_FILE }), ...(browserWorker && { browserWorker, browserBoundedScan, browserNoEnv: process.env.EVAL_BROWSER_NO_ENV === '1', browserActionHints: process.env.EVAL_BROWSER_ACTION_HINTS === '1', browserHostClose, browserHostOpen, browserWarmup, browserCheckoutReview, browserTextOutput, browserTextArgs }), ...(lean && { lean, parent: batch.stats, leanProfile: batch.profile }), ...(toonSnapshot && { toonSnapshot: true }), ...(!runner && !plain && !mainThread && !isCodex(model) && { subagent: true }), how: runner ? 'misu-web command' : browserWorker ? 'subscription browser worker' : lean ? 'lean Codex subagents' : plain ? 'plain' : mainThread ? 'misu-web as the main session' : 'misu-web agent', runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
+  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, ...(hostOpen && !isCodex(model) && { hostOpen: true }), ...(runner && !isCodex(model) && { runner: true, hostOpen: process.env.EVAL_HOST_OPEN !== '0' }), ...(clean && !isCodex(model) && { clean: true }), ...(process.env.EVAL_SKILL_FILE && { skillFile: process.env.EVAL_SKILL_FILE }), ...(browserWorker && { browserWorker, browserBoundedScan, browserNoEnv: process.env.EVAL_BROWSER_NO_ENV === '1', browserActionHints: process.env.EVAL_BROWSER_ACTION_HINTS === '1', browserHostClose, browserHostOpen, browserWarmup, browserCheckoutReview, browserTextOutput, browserTextArgs }), ...(lean && { lean, parent: batch.stats, leanProfile: batch.profile }), ...(toonSnapshot && { toonSnapshot: true }), ...(!runner && !plain && !mainThread && !isCodex(model) && { subagent: true }), how: runner && !isCodex(model) ? 'misu-web command' : browserWorker ? 'subscription browser worker' : lean ? 'lean Codex subagents' : plain ? 'plain' : mainThread ? 'misu-web as the main session' : 'misu-web agent', runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
   const total = score(out);
   const before = readLines(`${home}/history.jsonl`).findLast(h => h.model === model
     && !h.promptVariant
