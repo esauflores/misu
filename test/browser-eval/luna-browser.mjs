@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { checkoutReview } from './checkout-review.mjs';
 
+export const browserBoundedScan = process.env.EVAL_BROWSER_BOUNDED_SCAN === '1';
 export const browserHostOpen = process.env.EVAL_BROWSER_HOST_OPEN === '1';
 export const browserTextArgs = process.env.EVAL_BROWSER_TEXT_ARGS === '1';
 export const browserTextOutput = process.env.EVAL_BROWSER_TEXT_OUTPUT === '1';
@@ -39,6 +40,10 @@ const browserTool = {
       confirm: { type: 'boolean', description: 'Accept the expected confirmation dialog on click or form.' },
       find: { type: 'string', description: 'Text to find in the snapshot, scan, or scroll_find.' },
       via: { type: 'array', items: { type: 'string' }, description: 'Observed page labels to visit during a scan.' },
+      ...(browserBoundedScan && {
+        next: { type: 'string', description: 'For scan, the exact label of the control that repeatedly advances the view.' },
+        until: { type: 'string', description: 'For scan with next, visible destination text. The scan stops there or after four clicks.' },
+      }),
     },
   },
 };
@@ -124,7 +129,12 @@ function browserCommand(args, origin) {
       return ['form', ...fields, '--brief', ...confirm];
     }
     case 'scroll_find': return ['scroll-find', search(args.find), '--brief'];
-    case 'scan': return ['scan', search(args.find), `--via=${args.via.map(search).join('|')}`, '--brief'];
+    case 'scan':
+      if (browserBoundedScan && (args.next != null || args.until != null)) {
+        if (args.find != null || args.via != null) throw Error('Use next and until together, or find and via together.');
+        return ['scan', `--next=${search(args.next)}`, `--until=text:${search(args.until)}`, '--limit=4', '--brief'];
+      }
+      return ['scan', search(args.find), `--via=${args.via.map(search).join('|')}`, '--brief'];
     case 'close':
       if (browserHostClose) throw Error('The host closes the tab when this turn ends.');
       return ['close-tab'];
@@ -227,6 +237,9 @@ export async function startBrowserWorker() {
         baseInstructions: 'You are a browser fixture worker. Use the supplied browser function.',
         developerInstructions: [
           notes, process.env.EVAL_BROWSER_ACTION_HINTS === '1' ? actionHints : '',
+          browserBoundedScan && !browserTextArgs
+            ? 'To reach known text by repeatedly using the same navigation control, use scan with next set to its observed label and until set to the destination text. Then inspect the destination and choose the intended control.'
+            : '',
         ].filter(Boolean).join('\n'),
         dynamicTools: [{
           type: browserTool.type, name: browserTool.name,

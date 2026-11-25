@@ -27,9 +27,16 @@ const body = req => new Promise(resolve => {
   });
 });
 
+// The first page served clears what the browser kept for this origin: the
+// agents' Brave profile is shared, and a port used by an earlier run would
+// otherwise bring back its localStorage (a draft already deleted).
+let fresh = true;
 createServer(async (req, res) => {
   const url = new URL(req.url.replace(/^\/+/, '/'), `http://${req.headers.host}`);
-  const send = (code, text, type = 'text/html; charset=utf-8', headers = {}) => { res.writeHead(code, { 'content-type': type, ...headers }); res.end(text); };
+  const send = (code, text, type = 'text/html; charset=utf-8', headers = {}) => {
+    if (fresh && type.startsWith('text/html')) { fresh = false; headers = { 'clear-site-data': '"storage"', ...headers }; }
+    res.writeHead(code, { 'content-type': type, ...headers }); res.end(text);
+  };
   // A task's result: recorded, then a plain thank-you page.
   const submit = /^\/submit\/([a-z0-9-]+)$/.exec(url.pathname);
   if (submit && req.method === 'POST') {

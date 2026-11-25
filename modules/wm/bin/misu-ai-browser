@@ -5,7 +5,7 @@
 // on the seat's current workspace. Input goes through DevTools as trusted
 // events, so it needs neither the seat's pointer nor focus, and screenshots
 // work off screen too. Run without arguments for usage.
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 
@@ -14,6 +14,10 @@ const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab
                          or a new one (no URL: your current tab, or a blank one)
   tabs                   your tabs (* the current one); --all: every tab
   close-tab [ID]         close your current tab (or tab ID)
+  keep                   leave your current tab open when you finish (one the user needs)
+  run 'STEP' 'STEP'…     several commands in one call, across page loads: click and
+                         --submit name controls by label (--by=WORDS: the one by that
+                         text); stops at a label that doesn't fit, showing that page
   goto URL               load URL in the tab ("example.com" means https://)
   back, forward, reload  as Brave's buttons (reload --hard skips the cache;
                          a page from a sent form needs reload --resend)
@@ -26,7 +30,8 @@ const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab
   text                   the page's visible text (--from=CHARS, --max=CHARS)
   click TARGET           TARGET: N (from snapshot), text:WORDS (the element
                          showing them), a CSS selector, or X,Y (CSS pixels,
-                         as in shot)
+                         as in shot); --is=LABEL [--by=WORDS]: only if N is
+                         still that control (a Buy by the item named)
   hover TARGET           move the pointer there (menus that open on hover)
   type TEXT [TARGET]     type TEXT at the cursor (clicking TARGET first)
   fill TEXT TARGET       replace a text field's text (dates and times too);
@@ -63,7 +68,7 @@ Add --close-on-success to close your tab once the action succeeds (and --expect 
 Loading a page (open URL, goto, reload, an action leading to a page) prints
 its controls and other text, as snapshot and text would. An action that
 changes the page in place prints the text lines that appeared and went away,
-and, when controls changed, the current controls with fresh numbers. Actions also print tabs they opened,
+and, when controls changed, the current controls. Actions also print tabs they opened,
 files they downloaded (to ${'~'}/Downloads/misu-agent-N), dialogs, bot checks
 that need a person. Dialogs are answered as they open: alerts accepted,
 confirms and prompts dismissed unless the command has --dialog=accept
@@ -73,7 +78,8 @@ with --tab (one of yours; an ID's first characters will do). A tab of the
 user's only with --user-tab=ID, when the user handed it to you (never closed);
 another agent's never. --as=NAME on every command keeps a set of tabs of your
 own when other agents may use this Brave at the same time. Numbers come from the latest snapshot (a page load's
-counts or an action's current controls).`;
+counts or an action's current controls); on a page without frames a control
+keeps its number until the next page load.`;
 
 const seat = '1';
 const profile = `${process.env.XDG_CACHE_HOME || process.env.HOME + '/.cache'}/misu-agent-brave-${seat}`;
@@ -132,7 +138,9 @@ function loadState() {
   let s = null;
   try { s = JSON.parse(readFileSync(stateFile, 'utf8')); } catch { /* none yet */ }
   const own = Array.isArray(s?.own) ? s.own.filter(id => typeof id === 'string') : [];
-  return { own, current: typeof s?.current === 'string' ? s.current : null };
+  // keep: tabs the user still needs (a sign-in to finish), left open when the agent finishes.
+  const keep = Array.isArray(s?.keep) ? s.keep.filter(id => own.includes(id)) : [];
+  return { own, keep, current: typeof s?.current === 'string' ? s.current : null };
 }
 const alive = pid => { if (!(pid > 0)) return false; try { process.kill(pid, 0); return true; } catch { return false; } };
 const pidIn = file => { try { return Number(readFileSync(file, 'utf8')) || 0; } catch { return 0; } };
@@ -561,11 +569,20 @@ async function onTarget(cdp, target, body) {
 // elements with a name or role, and elements that only act clickable (an
 // onclick, a pointer cursor) outside any control; headings as context; an
 // open dialog's controls first.
-const SNAPSHOT = (base, brief) => `(() => { ${PAGE}
+// Stable (a page without frames): a control keeps its number until the page
+// loads anew, as does one drawn again in its place (same role and label: a
+// date picker's "Next month"); new controls take the next unused ones.
+const SNAPSHOT = (base, brief, stable) => `(() => { ${PAGE}
   window.misuSnapshot = { running: true, at: Date.now() };
   const CONTROL = 'a[href], button, input:not([type=hidden]), textarea, select, summary, [contenteditable=""], [contenteditable=true], [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=textbox], [role=searchbox], [role=combobox], [role=slider], [role=treeitem]';
   const DIALOGS = 'dialog[open], [aria-modal=true], [role=dialog], [role=alertdialog]';
-  for (const el of misuAll(document, '[data-misu-ref]')) el.removeAttribute('data-misu-ref');
+  const before = new Map();
+  for (const el of misuAll(document, '[data-misu-ref]')) { ${stable ? 'before.set(el, Number(el.dataset.misuRef));' : ''} el.removeAttribute('data-misu-ref'); }
+  let next = ${stable ? `Math.max(${base}, window.misuMaxRef ?? 0)` : base};
+  const held = new Set(before.values()), oldSigs = ${stable ? 'window.misuSigs ?? {}' : '{}'}, sigs = {};
+  const bySig = {};
+  for (const [k, sig] of Object.entries(oldSigs)) if (!held.has(Number(k))) (bySig[sig] ??= []).push(Number(k));
+  const numberOf = (el, sig) => before.get(el) ?? bySig[sig]?.shift() ?? ++next;
   const onScreen = el => { const r = el.getBoundingClientRect(); return r.x < innerWidth && r.y < innerHeight && r.x + r.width > 0 && r.y + r.height > 0; };
   const clip = (t, n = 80) => (t ?? '').replace(/[\\u200B-\\u200D\\uFEFF]/g, '').replace(/\\s+/g, ' ').trim().slice(0, n);
   const labeled = el => (el.getAttribute('aria-labelledby') ?? '').split(' ')
@@ -623,8 +640,7 @@ const SNAPSHOT = (base, brief) => `(() => { ${PAGE}
   const dialogs = misuAll(document, DIALOGS).filter(d => misuShown(d) && onScreen(d) && d.getAttribute('aria-hidden') !== 'true');
   const inDialog = el => dialogs.some(d => d.contains(el));
   const ordered = dialogs.length ? [...candidates.filter(inDialog), ...candidates.filter(el => !inDialog(el))] : candidates;
-  const items = [], refs = [], named = [];
-  let n = ${base};
+  const items = [], refs = [], nums = [], named = [];
   for (const el of ordered) {
     if (/^H[1-3]$/.test(el.tagName)) { items.push({ h: '#'.repeat(Number(el.tagName[1])) + ' ' + clip(el.innerText) }); continue; }
     if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
@@ -635,13 +651,16 @@ const SNAPSHOT = (base, brief) => `(() => { ${PAGE}
     }
     refs.push(el);
     const label = name(el);
-    named.push({ el, label, item: items.length });
     const kind = role(el);
+    const num = numberOf(el, kind + '|' + label);
+    nums.push(num);
+    sigs[num] = kind + '|' + label;
+    named.push({ el, label, item: items.length });
     const current = el.getAttribute('aria-current');
     const navigation = !misuOff(el) && (!current || current === 'false')
       && (kind === 'link' || kind === 'button' && !el.form);
     const details = state(el);
-    items.push({ ref: ++n, label, role: kind, navigation, details, line: '[' + n + '] ' + kind + ' "' + label + '"' + details });
+    items.push({ ref: num, label, role: kind, navigation, details, line: '[' + num + '] ' + kind + ' "' + label + '"' + details });
   }
   // Controls with the same label (a "Buy" on every row) say which row: the
   // text of the largest part of the page around each that holds no other.
@@ -678,14 +697,44 @@ const SNAPSHOT = (base, brief) => `(() => { ${PAGE}
   }
   // Numbers are written after everything is read: a write between reads
   // makes the page work its styles out again, once per control.
-  refs.forEach((el, i) => el.setAttribute('data-misu-ref', String(${base} + i + 1)));
+  refs.forEach((el, i) => el.setAttribute('data-misu-ref', String(nums[i])));
+  window.misuMaxRef = Math.max(next, ...nums);
+  window.misuSigs = sigs;
   // Only suggest a one-call comparison for an identifiable group of
   // sibling page controls. Reuse their snapshot labels and eligibility.
   const currentPages = named.filter(c => c.el.getAttribute('aria-current') === 'page');
   const pager = currentPages.length === 1 ? currentPages[0].el.parentElement : null;
   const pageLabels = pager ? named.filter(c => c.el.parentElement === pager && items[c.item].navigation)
     .map(c => c.label) : [];
-  const result = { count: n - ${base}, items, pageLabels, dialog: dialogs.length ? name(dialogs[0]).slice(0, 60) || 'unnamed' : null };
+  // Controls on screen that a popup covers (a promo, a consent box, not a
+  // sticky header) in the page's first listing: said first, so the first
+  // click closes it. (A popup that opens later, as a date picker does from a
+  // click, is the agent's own doing.)
+  const covers = new Map(), firstListing = !window.misuListed;
+  window.misuListed = true;
+  refs.forEach((el, i) => {
+    if (!firstListing || !onScreen(el)) return;
+    const r = el.getBoundingClientRect();
+    window.misuWidget = null;
+    const cover = misuCover(el, r.left + r.width / 2, r.top + r.height / 2);
+    window.misuWidget = null;
+    if (!cover) return;
+    let box = cover.closest('dialog, [role=dialog], [role=alertdialog], [aria-modal=true]');
+    if (!box) for (let e = cover; e && e !== document.body; e = e.parentElement) if (['fixed', 'absolute'].includes(getComputedStyle(e).position)) box = e;
+    if (!box || box.contains(el)) return;
+    if (!covers.has(box)) covers.set(box, []);
+    covers.get(box).push(nums[i]);
+  });
+  for (const [box, covered] of [...covers].slice(0, 2).reverse()) {
+    const say = e => (e.innerText || e.value || e.getAttribute('aria-label') || e.title || '').replace(/\\s+/g, ' ').trim().slice(0, 40);
+    const title = (box.querySelector('h1, h2, h3, h4, [role=heading]')?.innerText || box.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 50);
+    const own = [...box.querySelectorAll('[data-misu-ref]')].slice(0, 6).map(e => '[' + e.dataset.misuRef + '] "' + say(e) + '"');
+    const spans = [];
+    for (const k of covered.sort((a, b) => a - b)) { const last = spans.at(-1); if (last && last[1] === k - 1) last[1] = k; else spans.push([k, k]); }
+    items.unshift({ note: 'a popup' + (title ? ' "' + title + '"' : '') + ' covers ' + spans.map(([a, b]) => a === b ? '[' + a + ']' : '[' + a + ']-[' + b + ']').join(', ')
+      + ': close it first' + (own.length ? ' (' + own.join(', ') + ')' : '') });
+  }
+  const result = { count: refs.length, items, pageLabels, dialog: dialogs.length ? name(dialogs[0]).slice(0, 60) || 'unnamed' : null };
   window.misuSnapshot = { result, href: location.href, at: Date.now(), running: false };
   return result;
 })()`;
@@ -736,9 +785,10 @@ async function snapshot(cdp, find, from, capture) {
     if (s.href !== location.href || Date.now() - s.at > 60000 || s.claimed) return null;
     s.claimed = true; return s.result; })()`, 3000).catch(() => null);
   if (kept === 'running') return `${await evaluate(cdp, 'document.title + " — " + location.href')}\n(still reading this very large page: run snapshot again in a few seconds)`;
-  for (const f of all.filter(f => f.top || f.box.visible)) {
+  const read = all.filter(f => f.top || f.box.visible);
+  for (const f of read) {
     if (f.top && kept) { base += kept.count; parts.push({ f, ...kept }); continue; }
-    const r = await run(cdp, f, SNAPSHOT(base, Boolean(cdp.brief)), 10000).catch(e => ({ count: 0, items: [], error: e.message.split('\n')[0] }));
+    const r = await run(cdp, f, SNAPSHOT(base, Boolean(cdp.brief), read.length === 1), 10000).catch(e => ({ count: 0, items: [], error: e.message.split('\n')[0] }));
     // (The page can't answer anything else until it is done.)
     if (f.top && /timed out/.test(r.error ?? '')) return '(still reading this very large page: run snapshot again in a few seconds)';
     if (f.top && r.error) fail(`could not read the page: ${r.error}`);
@@ -932,9 +982,9 @@ async function act(cdp, page, state, action) {
     const elapsed = Date.now() - started;
     if (elapsed >= 150 && !inflight.size && !frameLoading.size) {
       const quiet = await quietFor();
-      // A brief receipt should include feedback scheduled after a response.
-      // A DOM change can settle sooner than the post-response grace period.
-      const waitingForFeedback = cdp.brief && responseAt && Date.now() - responseAt < 400 && quiet >= Date.now() - responseAt;
+      // Feedback scheduled after a response (a toast) is part of the action's
+      // output. A DOM change can settle sooner than the post-response grace period.
+      const waitingForFeedback = responseAt && Date.now() - responseAt < 400 && quiet >= Date.now() - responseAt;
       if (!waitingForFeedback && quiet >= 150 && (elapsed >= 400 || requestSeen || quiet < elapsed)) break;
     }
   }
@@ -943,7 +993,6 @@ async function act(cdp, page, state, action) {
   url = await location() ?? url;
   const said = [];
   if (url !== before || loadedNew) {
-    cdp.loadedPage = true;
     await loaded(cdp);
     if (!loadedNew) {
       // An in-page route: routers swap the content and title after the URL.
@@ -965,7 +1014,6 @@ async function act(cdp, page, state, action) {
     for (const [id, u] of await frameUrls()) {
       if (framesBefore.has(id) && framesBefore.get(id) !== u) {
         frameChanged = true;
-        cdp.frameLoaded = true;
         said.push(`a frame is now at: ${u}`);
         // What it shows now (a confirmation, often), as the page's text would be.
         const f = (await frames(cdp, false).catch(() => [])).find(f => f.id === id);
@@ -1389,6 +1437,26 @@ function otherOwner(id) {
   return f ? f.slice(10, -5) || 'default' : null;
 }
 
+// click N --is=LABEL [--by=WORDS] (form … --submit=N too): only when N is
+// still that control (a Buy by the item named), as the page is now; else
+// nothing is clicked and the controls that fit are listed.
+async function checkTarget(cdp, ref, is, by) {
+  if (!/^\d+$/.test(ref ?? '')) fail('--is and --by check a numbered control: click N or --submit=N', 2);
+  const norm = t => String(t ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const seen = {};
+  await snapshot(cdp, undefined, undefined, seen);
+  const rows = seen.controls ?? [];
+  const fits = c => (is === undefined || norm(c.label).includes(norm(is)))
+    && (by === undefined || norm(c.context).includes(norm(by)) || (c.row ?? []).some(([, v]) => norm(v).includes(norm(by))));
+  const hit = rows.find(r => String(r.ref) === ref);
+  if (hit && fits(hit)) return;
+  const say = c => `[${c.ref}] ${c.role} "${c.label}"${c.context ? ` (by "${c.context}")` : ''}`;
+  const want = `${is === undefined ? 'the control' : `"${is}"`}${by === undefined ? '' : ` by "${by}"`}`;
+  const others = rows.filter(fits);
+  fail(`nothing clicked: ${ref} is ${hit ? say(hit) : 'no control here'}, not ${want}; `
+    + (others.length ? `the ones that fit: ${others.slice(0, 8).map(say).join(', ')}` : 'none here fits'));
+}
+
 function option(args, name) {
   const at = args.findIndex(a => a === `--${name}` || a.startsWith(`--${name}=`));
   if (at < 0) return undefined;
@@ -1397,6 +1465,89 @@ function option(args, name) {
 function flag(args, name) {
   const at = args.indexOf(`--${name}`);
   return at >= 0 && !!args.splice(at, 1);
+}
+
+// run STEP…: several commands in one call, across page loads. A step names
+// its control by label (click Add to cart --by=Blue mug, form … --submit=Pay),
+// found anew on the page as it is then; numbers only in the first step. A
+// label that is missing or fits several controls stops the run there, with
+// that page's controls. Each step but the last says one line.
+function words(step) {
+  const out = [];
+  let cur = null, quote = null;
+  for (const ch of step) {
+    if (quote) { if (ch === quote) quote = null; else cur += ch; continue; }
+    if (ch === "'" || ch === '"') { quote = ch; cur ??= ''; continue; }
+    if (/\s/.test(ch)) { if (cur !== null) out.push(cur), cur = null; continue; }
+    cur = (cur ?? '') + ch;
+  }
+  if (cur !== null) out.push(cur);
+  return out;
+}
+function runStep(args, shared) {
+  const r = spawnSync(process.execPath, [process.argv[1], ...args, ...shared], { encoding: 'utf8', env: process.env, maxBuffer: 1 << 26 });
+  return { code: r.status ?? 1, out: (r.stdout ?? '').trimEnd(), err: (r.stderr ?? '').trim().replace(/^misu-ai-browser: /, '') };
+}
+function resolveLabel(label, by, shared) {
+  const norm = t => String(t ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const r = runStep(['snapshot', '--json', '--max=0', `--find=${label}`], shared);
+  if (r.code) return { error: r.err || r.out };
+  const controls = JSON.parse(r.out).controls ?? [];
+  const fits = list => by === undefined ? list : list.filter(c => norm(c.context ?? '').includes(norm(by)) || (c.row ?? []).some(([, v]) => norm(v).includes(norm(by))));
+  let found = fits(controls.filter(c => norm(c.label) === norm(label)));
+  if (!found.length) found = fits(controls.filter(c => norm(c.label).includes(norm(label))));
+  const say = c => `[${c.ref}] ${c.role} "${c.label}"${c.context ? ` (by "${c.context}")` : ''}`;
+  if (found.length === 1) return { ref: String(found[0].ref), said: say(found[0]) };
+  if (!found.length) return { error: `no control "${label}"${by ? ` by "${by}"` : ''} here` };
+  return { error: `several controls fit "${label}": ${found.slice(0, 8).map(say).join(', ')}; add --by=WORDS (the text it is by)` };
+}
+async function pipeline(steps, shared) {
+  if (!steps.length) fail('run takes steps, each one quoted: run \'click Add to cart --by=Blue mug\' \'click Check out\'', 2);
+  // A step that is only options (--dialog=accept) belongs to the one before.
+  steps = steps.reduce((all, step) => (/^--/.test(step.trim()) && all.length ? [...all.slice(0, -1), all.at(-1) + ' ' + step] : [...all, step]), []);
+  const done = [];
+  let loadedSince = false;
+  const stop = async (i, message) => {
+    const page = runStep(['snapshot'], shared);
+    await print([...done, `step ${i + 1} (${steps[i]}) stopped: ${message}`, 'the page now:', page.out || page.err].join('\n'));
+    process.exitCode = 1;
+  };
+  for (const [i, step] of steps.entries()) {
+    // The listing's own form: Buy (by "Enamel mug").
+    let args = words(step.replace(/\(by\s+["']?([^"')]+)["']?\)/, (_, by) => `--by='${by}'`));
+    // --by=Blue mug: the words up to the next option.
+    const at = args.findIndex(a => a.startsWith('--by='));
+    if (at >= 0) { let end = at + 1; while (end < args.length && !args[end].startsWith('--')) end++; args.splice(at, end - at, args.slice(at, end).join(' ')); }
+    const by = option(args, 'by');
+    const [cmd, ...rest] = args;
+    let said = '';
+    if (cmd === 'click' || cmd === 'hover') {
+      const flags = rest.filter(a => a.startsWith('--')), target = rest.filter(a => !a.startsWith('--')).join(' ');
+      if (/^\d+$/.test(target) && loadedSince) return stop(i, 'numbers change after a page load: name the control by its label');
+      if (!/^\d+$/.test(target) && !/^(text:|\d+,\d+$)/.test(target)) {
+        const r = resolveLabel(target, by, shared);
+        if (r.error) return stop(i, r.error);
+        args = [cmd, r.ref, ...flags];
+        said = r.said;
+      }
+    }
+    const submit = args.findIndex(a => a.startsWith('--submit='));
+    if (submit >= 0 && !/^\d+$/.test(args[submit].slice(9))) {
+      const r = resolveLabel(args[submit].slice(9), by, shared);
+      if (r.error) return stop(i, r.error);
+      args[submit] = `--submit=${r.ref}`;
+      said = `then ${r.said}`;
+    } else if (submit >= 0 && loadedSince) return stop(i, 'numbers change after a page load: name the button by its label');
+    const r = runStep(args, shared);
+    if (r.code) return stop(i, r.err || r.out);
+    if (i === steps.length - 1) return print([...done, r.out].join('\n'));
+    const lines = r.out.split('\n');
+    const t = lines.findIndex(l => / — \S+:\/\//.test(l));
+    const loaded = t >= 0 && !lines.slice(0, t).some(l => /^(the page now shows|no longer shows|current controls):/.test(l)) && lines[t];
+    const shows = lines[lines.indexOf('the page now shows:') + 1];
+    if (loaded) loadedSince = true;
+    done.push(`${i + 1}. ${step}${said ? ` (${said})` : ''}: ok${loaded ? `, now ${loaded}` : shows && lines.includes('the page now shows:') ? `, shows ${shows.trim()}` : ''}`);
+  }
 }
 
 async function scan(cdp, { target, path, next, limit, collect, until }) {
@@ -1498,6 +1649,7 @@ async function closeOwnedTab(state, tabId) {
   const response = await fetch(`${api}/json/close/${tabId}`);
   if (!response.ok) fail(`could not close tab ${tabId}: ${response.status}`);
   state.own = state.own.filter(id => id !== tabId);
+  state.keep = state.keep.filter(id => id !== tabId);
   if (state.current === tabId) state.current = state.own.at(-1) ?? null;
   saveState(state);
   await print(state.current ? `closed; current tab now ${state.current}` : 'closed; no tabs of yours left');
@@ -1510,6 +1662,7 @@ async function main() {
   const userTab = option(args, 'user-tab');
   const opts = { submit: option(args, 'submit'), dialog: option(args, 'dialog'), find: option(args, 'find'), from: option(args, 'from'), max: option(args, 'max'), timeout: option(args, 'timeout') };
   const next = option(args, 'next');
+  const is = option(args, 'is'), by = option(args, 'by');
   const via = option(args, 'via');
   const until = option(args, 'until');
   const limit = Number(option(args, 'limit') ?? 4);
@@ -1536,8 +1689,9 @@ async function main() {
   if (command === 'form') rest = rest.map(a => a.replace(/^\[(\d+)\]=/, '$1='));
   if (!command || command === 'help' || command === '--help') return print(USAGE);
   // The skill's reference for the less common cases, beside this command in the checkout.
+  if (command === 'run') return pipeline(rest, [...(asName ? [`--as=${asName}`] : []), ...(tabId ? [`--tab=${tabId}`] : [])]);
   if (command === 'guide') return print(readFileSync(new URL('../skills/misu-ai-browser/reference.md', `file://${realpathSync(process.argv[1])}`), 'utf8'));
-  const COMMANDS = ['open', 'tabs', 'close-tab', 'goto', 'back', 'forward', 'reload', 'snapshot', 'text', 'click', 'hover', 'type', 'fill', 'form', 'select', 'upload', 'key', 'scroll', 'scroll-find', 'scan', 'wait', 'shot', 'eval', 'close'];
+  const COMMANDS = ['open', 'tabs', 'close-tab', 'keep', 'goto', 'back', 'forward', 'reload', 'snapshot', 'text', 'click', 'hover', 'type', 'fill', 'form', 'select', 'upload', 'key', 'scroll', 'scroll-find', 'scan', 'wait', 'shot', 'eval', 'close'];
   if (!COMMANDS.includes(command)) fail(`no command ${command}; the commands: ${COMMANDS.join(', ')} (help: what each takes)`, 2);
   const path = via === undefined ? rest.slice(1) : via.split('|').map(label => label.trim());
   const jsonMax = Number(opts.max ?? 4000);
@@ -1604,12 +1758,13 @@ async function main() {
   startGuard();
   const list = await pages();
   state.own = state.own.filter(id => list.some(p => p.id === id));
+  state.keep = state.keep.filter(id => state.own.includes(id));
   if (command === 'tabs') {
     saveState(state);
     const shown = list.filter(p => all || state.own.includes(p.id));
     if (!shown.length) return print('(no tabs of yours: open URL)');
     for (const p of shown) {
-      await print((p.id === state.current ? '* ' : '  ') + JSON.stringify({ id: p.id, title: p.title, url: p.url }) + (state.own.includes(p.id) ? '' : ' (not yours)'));
+      await print((p.id === state.current ? '* ' : '  ') + JSON.stringify({ id: p.id, title: p.title, url: p.url, ...(state.keep.includes(p.id) && { kept: true }) }) + (state.own.includes(p.id) ? '' : ' (not yours)'));
     }
     return;
   }
@@ -1637,6 +1792,12 @@ async function main() {
   }
   const page = list.find(p => p.id === tabId);
   if (command === 'close-tab') return closeOwnedTab(state, tabId);
+  if (command === 'keep') {
+    if (!state.own.includes(tabId)) fail(`${tabId} is not one of your tabs`);
+    if (!state.keep.includes(tabId)) state.keep.push(tabId);
+    saveState(state);
+    return print(`kept: this tab stays open when you finish (${page.url}); say so in your report`);
+  }
   if (state.own.includes(tabId)) state.current = tabId;
   saveState(state);
   busy(true, tabId);
@@ -1654,6 +1815,8 @@ async function main() {
       'scroll-find': [1, 'text to find'], wait: [1, 'a condition'], shot: [1, 'a file'], eval: [1, 'JavaScript'],
     }[command] ?? [0];
     if (rest.length < needs) fail(`${command} needs ${what}`, 2);
+    if ((is !== undefined || by !== undefined) && !['click', 'form'].includes(command)) fail('--is and --by apply to click or form --submit', 2);
+    if (is !== undefined || by !== undefined) await checkTarget(cdp, command === 'click' ? rest[0] : opts.submit, is, by);
     // Input actions that need nothing checked first, each saying what it caused (act).
     const actions = {
       back: () => history(cdp, -1),
@@ -1736,12 +1899,17 @@ async function main() {
         // Several fields in one go: N=VALUE each, then --submit=N clicks.
         let fields = rest.map(a => /^([^=]+)=([\s\S]*)$/.exec(a) ?? fail(`"${a}" is not N=VALUE (N from snapshot, or the field's label)`));
         // A field named by its label, as the snapshot shows it: exact first, then the one label starting with it.
-        if (fields.some(f => !/^\d+$/.test(f[1]))) {
+        // Both at once, 1=Full name=Ada: the label is dropped from the value.
+        if (fields.some(f => !/^\d+$/.test(f[1]) || /^[^=\d][^=]{0,40}=/.test(f[2]))) {
           const seen = {};
           await snapshot(cdp, undefined, undefined, seen);
           const rows = (seen.controls ?? []).filter(r => r.label);
           fields = fields.map(([a, n, v]) => {
-            if (/^\d+$/.test(n)) return [a, n, v];
+            if (/^\d+$/.test(n)) {
+              const label = rows.find(r => String(r.ref) === n)?.label.trim().toLowerCase();
+              const named = /^([^=]+)=([\s\S]*)$/.exec(v);
+              return [a, n, label && named && label.startsWith(named[1].trim().toLowerCase()) ? named[2] : v];
+            }
             const want = n.trim().toLowerCase();
             const hit = [rows.filter(r => r.label.toLowerCase() === want), rows.filter(r => r.label.toLowerCase().startsWith(want))].find(h => h.length === 1)?.[0];
             if (!hit) fail(`no single field labeled "${n}": use its number from the snapshot`);
@@ -1843,10 +2011,6 @@ async function main() {
       await print(`verified: ${expect}`);
     }
     if (closeAfter) await closeOwnedTab(state, tabId);
-    // A submit or a new page often ends a task: the tab is still open.
-    else if (!userTab && ['click', 'form', 'fill', 'type'].includes(command) && (cdp.loadedPage || cdp.frameLoaded || opts.submit)) {
-      await print('(when the task is done, close this tab: misu-ai-browser close-tab)');
-    }
   } finally {
     cdp.close();
     busy(false);
@@ -1862,7 +2026,7 @@ function logged(code, error) {
   } catch { /* no log then */ }
 }
 main().then(
-  () => { logged(0); process.exit(0); },
+  () => { logged(process.exitCode ?? 0); process.exit(process.exitCode ?? 0); },
   async err => {
     logged(err.code ?? 1, err.message);
     await write(process.stderr, `misu-ai-browser: ${err.message}`);

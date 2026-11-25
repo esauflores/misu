@@ -76,7 +76,8 @@ closed; another agent's never. Only when your prompt gives you a name, put
 
 - When a sign-in is needed, ask the user to sign in in that window (tell
   them its workspace). Sign-in popups open as bare windows, so after one,
-  `open` the next page so work continues in a tab.
+  `open` the next page so work continues in a tab. Leave that tab to them
+  with `misu-ai-browser keep` (misu-web's other tabs close when it finishes).
 - A Cloudflare check ("Just a moment...", "Verify you are human") often
   passes by itself, and the tool waits for that. When it says the check needs
   a person, ask the user to complete it in your Brave window; never click it

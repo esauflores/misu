@@ -113,6 +113,84 @@ In the skill (one example, a short rule) and the help.
   read (skill example + misu-web line, worded positively); 2 runs. Drop
   `run` if still flat or worse.
 
+## Round 10: ports from the Luna rounds, and the cache (14 tasks × 2)
+
+Measured as `METRICS.md` sets out, two runs each, the same morning:
+baseline `06-37-30`, `06-39-16`; host-open `06-41-02`, `06-42-46` (first
+hook) and `06-48-48`, `06-50-29` (fixed); skill example + `--is`
+`06-44-51`, `06-46-33`; skill inlined `06-52-20`, `06-54-06`.
+
+| per run | baseline | host-open (fixed) | skill example + `--is` | skill in system prompt |
+|---|---:|---:|---:|---:|
+| passed | 27/28 | 28/28 | 27/28 | 28/28 |
+| tokens in | 808k | 712k (−11.9%) | 891k (+10.3%) | 796k (−1.4%) |
+| cache writes | 136k | 134k | 142k | 105k (−22.4%) |
+| turns | 123 | 105.5 (−14.2%) | 130.5 (+6.1%) | 122.5 |
+| cost | $0.057 | $0.055 (−2.1%) | $0.060 (+6.2%) | $0.051 (−9.3%) |
+| worst attempt | 65k | 83k | 79k | 61k |
+| spread | 2% | 2% | 1% | 3% |
+
+- **Host-open** (`misu-web-open`, the caller's PreToolUse hook on the Agent
+  tool, `EVAL_HOST_OPEN=1`): the hook opens the task's first URL and adds the
+  page to misu-web's prompt. One turn fewer on most tasks, but cost
+  −2%: the turn it removes is the cheapest (its context is cache reads at
+  0.1×). The first version pasted `open`'s JSON line with the tab ID, and a
+  Haiku took the ID for a user's tab (`--user-tab=ID` on every command);
+  the hook now drops that line (0 uses after). calendar and spa still read
+  worse (57k, 47k), with the same snapshot/`run` patterns as the baseline.
+- **Skill example + `--is`** (dropped): radio + Next in one `form` was used
+  in all wizard runs, and wizard still rose 53k → 58k. `--is` went on nearly
+  every final click; in feed it refused the right Like twice (`--by=Needle`:
+  a feed's Like rows carry no row text). The `--is/--by` flag stays in the
+  tool, untaught, until `--by` reads the item's heading.
+- **Where the cache misses** (a logging proxy on one misu-web call): the
+  cached prefix is the Bash tool, the SDK line and misu-web's prompt (2,562
+  tokens). Claude Code caches at the end of the system prompt and of the
+  messages, and its first message is: git status (~0.5k, the checkout's,
+  useless to a web agent), **the task**, the preloaded skill (~0.8k), then
+  the environment block (~0.25k). All but the task are the same every call,
+  yet all are written again, at 1.25×, as they sit around the task.
+- **Skill in the system prompt** (`EVAL_SKILL_FILE`, misu-web's own prompt):
+  first requests read 3,673 instead of 2,562 (25 of the first batch's 28,
+  all 28 of the second), writes −22%, cost −9.3% with the same turns.
+  `includeGitInstructions: false` removes the git status block (checked
+  through the proxy), but it is a session setting, not misu-web's.
+- A warm-up attempt (Luna round 4) isn't needed: the shared prefix was
+  already cached in every first request; with the skill inlined only 3 of
+  56 first requests found it cold.
+
+- **Clean harness** (`EVAL_CLEAN=1`: agents start in an empty folder
+  outside git, `--strict-mcp-config`), skill inlined, runs `07-01-01`,
+  `07-02-34`: 27.5/28, 660k tokens in (−18.3%), writes 58k (−57%), tokens
+  out −17%, turns 127, **cost $0.037 (−34% on the baseline, −28% on the
+  skill inlined alone)**. The failure: a Haiku fetched the download with
+  `curl` (refused by the allowlist) and gave up. So the user's setup (git
+  status, the claude.ai connectors' instructions) costs misu-web about a
+  quarter of its cost. No per-agent switch removes them in Claude Code
+  2.1.330: `mcpServers: []` and `disallowedTools` on the connector's tools
+  leave its instructions in; `omitGitStatus` exists but is set only for the
+  built-in Explore and Plan agents and SDK custom prompts, not from an
+  agent's file or `--agents`. Session-wide, `ENABLE_CLAUDEAI_MCP_SERVERS=false`
+  or `--strict-mcp-config`, and `includeGitInstructions: false`, remove them.
+
+- **misu-web as a command** (`modules/wm/bin/misu-web`, `run.mjs --runner`):
+  one clean `claude -p` per task: `--system-prompt` is misu-web's prompt
+  and the skill, `--tools Bash` allowed only for misu-ai-browser,
+  `--strict-mcp-config`, `--setting-sources project` (none of the user's
+  hooks), from an empty folder; host-open and tab cleanup built in; the
+  first call in an hour writes the prefix to the 1-hour cache, the others
+  use the 5-minute one. Runs `07-22-48`, `07-24-00`: 28/28 twice, 432k
+  tokens in (−46.5% on the baseline), 95 turns, cost index 183k (−48.4%;
+  −20% on the clean harness), worst attempt 38k, spread 0%. Reported cost
+  $0.018 is Claude's own, not comparable with a subagent's share: judge
+  on the index (`compare.mjs`).
+
+- **Spaced calls** (one task every 6 minutes, frame, wizard, search,
+  calendar; runs `07-25-18` to `07-45`): the command's cost index 32.4k
+  against 65.1k for the subagent (skill inlined, the user's setup), all
+  passed. The subagent's 5-minute cache expires between calls and its
+  prefix is written again each time (23.8k written against 9.5k).
+
 ## Open ideas
 
 From a research pass (2026-11-25); each needs measuring:
@@ -605,3 +683,31 @@ about 230 s to interruption. The recovery verified zero owned tabs
 remaining, but missed the original before/after user-seat checks.
 The harness now rejects requests after App Server exit, verified with
 a local process-exit stub.
+
+### Luna round 5: Bounded scans in the typed browser tool
+
+Enabled with `EVAL_BROWSER_BOUNDED_SCAN=1`. The new typed arguments
+forward to the existing CLI scan with its four-click bound, preserving
+the existing via-list scan. Smoke verified that the destination result
+for January 2027 shows the disabled Monday and enabled Tuesday.
+The full run held host-open, warm-up, model, and concurrency fixed.
+
+| Metric | Host-open + warm-up | Bounded scan |
+|---|---:|---:|
+| Passes, including interruption as a failed attempt | 40/42 | 38/42 |
+| Total input including interrupted attempts | 3,411,614 | 2,334,220 |
+| Total output including interrupted attempts | 7,862 | 7,540 |
+| Cached share including interrupted attempts | 90.9% | 75.1% |
+| Estimated cost including interrupted attempts | $0.066 | $0.079 |
+| Wall | about 230 s | 128 s |
+
+Every calendar attempt reached January. One booked Tuesday as asked.
+Two interpreted the fallback as seeking another Monday. They used
+10 and 24 bounded scans with new month targets. The 24-scan attempt
+was interrupted and its 411,109 input tokens are included above.
+The App Server shutdown fix worked and the host closed all 42 tabs.
+On the 40 matching attempts that exclude calendar copies 2 and 3,
+input was 1,772,662 vs 1,756,538 and passes were 39/40 vs 38/40.
+Keep the new tool option off by default. A cross-call repeat guard
+or a precise fallback interpretation addresses different failure modes
+from a single scan's click limit.

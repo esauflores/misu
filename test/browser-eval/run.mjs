@@ -21,7 +21,7 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:net';
-import { browserCheckoutReview, browserHostClose, browserHostOpen, browserTextArgs, browserTextOutput, startBrowserWorker } from './luna-browser.mjs';
+import { browserBoundedScan, browserCheckoutReview, browserHostClose, browserHostOpen, browserTextArgs, browserTextOutput, startBrowserWorker } from './luna-browser.mjs';
 import { tasks } from './tasks.mjs';
 
 const MODELS = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5', luna: 'gpt-6-luna' };
@@ -65,6 +65,19 @@ const repeat = Number(opt('--repeat', 3));
 const jobs = Number(opt('-j', 9));
 const timeoutMin = Number(opt('--timeout', 8));
 const browserWarmup = process.env.EVAL_BROWSER_CACHE_WARMUP === '1';
+// The caller's host-open hook (misu-web-open): the task's page is opened
+// before misu-web starts, and handed to it with the prompt.
+const hostOpen = process.env.EVAL_HOST_OPEN === '1';
+const openHook = new URL('./misu-web-open', import.meta.url).pathname;
+// A clean harness: agents start in an empty folder outside git (no git
+// status, no AGENTS.md) with no MCP servers (no connector instructions).
+const clean = process.env.EVAL_CLEAN === '1';
+// misu-web as a command (modules/wm/bin/misu-web): each task goes straight
+// to it, as a caller's Bash call would, with no main session in between.
+const runnerAt = args.indexOf('--runner');
+const runner = runnerAt >= 0;
+if (runner) args.splice(runnerAt, 1);
+const webCommand = new URL('../../modules/wm/bin/misu-web', import.meta.url).pathname;
 // The misu-web subagent (its own short system prompt, the skill preloaded),
 // as the main model hands web work over; --plain: a whole Claude Code instead.
 const plain = args.includes('--plain') && args.splice(args.indexOf('--plain'), 1);
@@ -86,7 +99,9 @@ function agentJson(inline = mainThread) {
   const inlined = inline ? skills : skills.filter(name => process.env.EVAL_SKILL_FILE && name === 'misu-ai-browser');
   const prompt = [body.trim(), ...inlined.map(name => `<skill name="${name}">\n${skillText(name)}\n</skill>`)].join('\n\n');
   const preload = skills.filter(name => !inlined.includes(name));
-  return JSON.stringify({ 'misu-web': { description: field('description'), prompt, tools: field('tools').split(/,\s*/), skills: preload, ...(field('effort') && { effort: field('effort') }), omitClaudeMd: field('omitClaudeMd') === 'true' } });
+  // Its Stop hooks (misu-web-stop), as Claude Code would run them from the file; EVAL_NO_HOOK leaves them out.
+  const stopHooks = [...(head.match(/^hooks:\n[\s\S]*/m)?.[0] ?? '').matchAll(/^ +command: (.+)$/gm)].map(m => m[1]);
+  return JSON.stringify({ 'misu-web': { description: field('description'), prompt, tools: field('tools').split(/,\s*/), skills: preload, ...(field('effort') && { effort: field('effort') }), omitClaudeMd: field('omitClaudeMd') === 'true', ...(stopHooks.length && !process.env.EVAL_NO_HOOK && { hooks: { Stop: [{ hooks: stopHooks.map(command => ({ type: 'command', command })) }] } }) } });
 }
 // Codex's misu-web: the role file's model settings and instructions, given to
 // a codex exec session directly.
@@ -102,6 +117,19 @@ if (args.includes('--prompt-variant')) {
 const chosen = tasks.filter(task => args.length ? args.includes(task.id) : !task.smoke);
 if (!chosen.length) { console.error(`no such task; tasks: ${tasks.map(t => t.id).join(' ')}`); process.exit(2); }
 
+// The subagent's own transcript: kept in the run's folder, or (older runs)
+// found by the session's ID where Claude Code saves it.
+function subagentFile(dir, transcript) {
+  if (existsSync(`${dir}/subagent.jsonl`)) return `${dir}/subagent.jsonl`;
+  const sid = transcript.find(l => l.session_id)?.session_id;
+  const projects = `${process.env.HOME}/.claude/projects`;
+  if (!sid || !existsSync(projects)) return '';
+  for (const p of readdirSync(projects)) {
+    const sub = `${projects}/${p}/${sid}/subagents`;
+    if (existsSync(sub)) return readdirSync(sub).filter(f => f.endsWith('.jsonl')).map(f => `${sub}/${f}`)[0] ?? '';
+  }
+  return '';
+}
 const readLines = file => existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
 const browser = (state, ...a) => { try { return execFileSync(tool, a, { env: { ...process.env, MISU_BROWSER_STATE: state }, encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return e.stdout ?? ''; } };
 const tabLines = (state, all) => browser(state, 'tabs', ...(all ? ['--all'] : [])).split('\n').filter(l => l.includes('"id"')).map(l => JSON.parse(l.replace(/^\*?\s*/, '').replace(/ \(not yours\)$/, '')));
@@ -118,7 +146,7 @@ misu-ai-browser snapshot --json --max=0 | npm exec --yes --package=@toon-format/
 
 Use the returned refs for actions. If you need another standalone snapshot, use the same pipeline. Add --find=WORD before the pipe when the target is known. Use action and scan receipts directly. The task and success criteria remain as stated above.` : '';
   if (isCodex(model)) return `${task.prompt.replaceAll('SITE', site)}${format}\n\nDownloaded files can be read from the shell. End with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
-  if (!plain) return `${task.prompt.replaceAll('SITE', site)}\n\nDownloaded files can be read with the Read tool. End with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
+  if (!plain) return `${task.prompt.replaceAll('SITE', site)}\n\nEnd with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
   return `${task.prompt.replaceAll('SITE', site)}
 
 Use the web through \`misu-ai-browser\` only, as the misu-ai-browser skill describes. Run it plainly (no environment variables in front), work only in tabs you open, and don't reach the site any other way. Downloaded files can be read with the Read tool. When finished, close your tabs with \`misu-ai-browser close-tab\` and end with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
@@ -139,17 +167,18 @@ async function runOne(run, out, model) {
   const work = `${dir}/work`;
   mkdirSync(work, { recursive: true });
   const agent = isCodex(model) && codexAgent();
-  const [cmd, cmdArgs] = isCodex(model)
+  const [cmd, cmdArgs] = runner ? [webCommand, ['--model', model, ...(process.env.EVAL_HOST_OPEN === '0' ? ['--no-open'] : []), text]]
+    : isCodex(model)
     ? ['codex', ['exec', '--json', '--skip-git-repo-check', '-m', model, '-C', work, '-s', 'danger-full-access',
       ...(agent.effort ? ['-c', `model_reasoning_effort="${agent.effort}"`] : []), '-c', `developer_instructions=${JSON.stringify(agent.instructions)}`,
       ...(process.env.EVAL_CODEX_ARGS?.split(' ').filter(Boolean) ?? []), text]]
     : ['claude', ['-p', plain || mainThread ? text : `Hand this web task to the misu-web agent (the Agent tool, subagent_type "misu-web") with exactly this prompt, then end with the RESULT line it reports:\n\n${text}`,
       '--output-format', 'stream-json', '--verbose', '--model', model,
-      '--allowedTools', 'Bash(misu-ai-browser:*)', 'Bash(misu-ai-browser *)', 'Read', 'Skill', ...(plain ? [] : ['Agent', '--agents', agentJson(), ...(mainThread ? ['--agent', 'misu-web'] : [])]), ...(process.env.EVAL_CLAUDE_ARGS?.split(' ').filter(Boolean) ?? [])]];
+      '--allowedTools', 'Bash(misu-ai-browser:*)', 'Bash(misu-ai-browser *)', 'Read', 'Skill', ...(plain ? [] : ['Agent', '--agents', agentJson(), ...(mainThread ? ['--agent', 'misu-web'] : [])]), ...(clean ? ['--strict-mcp-config'] : []), ...(hostOpen && !plain && !mainThread ? ['--settings', JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Agent', hooks: [{ type: 'command', command: openHook }] }] } })] : []), ...(process.env.EVAL_CLAUDE_ARGS?.split(' ').filter(Boolean) ?? [])]];
   const code = await new Promise(resolve => {
     const child = spawn(cmd, cmdArgs, {
-      cwd: isCodex(model) ? work : undefined,
-      env: { ...process.env, MISU_BROWSER_STATE: state, MISU_BROWSER_LOG: `${dir}/commands.jsonl` },
+      cwd: isCodex(model) || clean ? work : undefined,
+      env: { ...process.env, MISU_BROWSER_STATE: state, MISU_BROWSER_LOG: `${dir}/commands.jsonl`, ...(runner && { MISU_WEB_TRANSCRIPT: `${dir}/transcript.jsonl` }) },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '', stderr = '';
@@ -158,12 +187,14 @@ async function runOne(run, out, model) {
     const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMin * 60000);
     child.on('close', c => {
       clearTimeout(timer);
-      writeFileSync(`${dir}/transcript.jsonl`, stdout);
+      writeFileSync(runner ? `${dir}/report.txt` : `${dir}/transcript.jsonl`, stdout);
       if (stderr) writeFileSync(`${dir}/stderr.txt`, stderr);
       resolve(c);
     });
   });
   server.kill();
+  const own = !runner && subagentFile(dir, readLines(`${dir}/transcript.jsonl`));
+  if (own) copyFileSync(own, `${dir}/subagent.jsonl`);
   // Tabs it left open: counted, then closed.
   const left = tabLines(state);
   for (const t of left) browser(state, 'close-tab', t.id);
@@ -331,9 +362,11 @@ function codexRollout(lines) {
 // The subagent's own messages in the shape of Claude's result line: its
 // tokens and turns, and its share of the cost (weighted as the API prices
 // cache reads, writes and output against input).
-function subagentResult(lines, whole) {
+// The stream leaves out some of the subagent's turns (often its final report)
+// and their real output counts, so its own transcript is counted when there is one.
+function subagentResult(lines, whole, own = []) {
   const byId = new Map();
-  for (const l of lines) if (l.type === 'assistant' && l.parent_tool_use_id && l.message?.usage) byId.set(l.message.id, l.message.usage);
+  for (const l of own.length ? own : lines) if (l.type === 'assistant' && (own.length || l.parent_tool_use_id) && l.message?.usage) byId.set(l.message.id, l.message.usage);
   if (!byId.size) return whole;
   const sum = (us, k) => us.reduce((a, u) => a + (u[k] ?? 0), 0);
   const weight = u => (u.input_tokens ?? 0) + 1.25 * (u.cache_creation_input_tokens ?? 0) + 0.1 * (u.cache_read_input_tokens ?? 0) + 5 * (u.output_tokens ?? 0);
@@ -372,7 +405,7 @@ function score(out) {
     const transcript = readLines(`${dir}/transcript.jsonl`);
     const whole = isCodex(meta.model) ? codexResult(transcript, meta.model) : transcript.findLast(l => l.type === 'result') ?? {};
     const browserWorkerError = meta.browserWorker && transcript.findLast(item => item.type === 'error');
-    const result = browserWorkerError ? { ...whole, is_error: true, result: browserWorkerError.message } : meta.subagent ? subagentResult(transcript, whole) : whole;
+    const result = browserWorkerError ? { ...whole, is_error: true, result: browserWorkerError.message } : meta.subagent ? subagentResult(transcript, whole, readLines(subagentFile(dir, transcript))) : whole;
     const subs = readLines(`${dir}/submissions.jsonl`).filter(s => s.task === task.id);
     const cmds = readLines(`${dir}/commands.jsonl`);
     const fixturePass = (() => { try { return !!task.check(subs); } catch { return false; } })();
@@ -434,12 +467,16 @@ function score(out) {
   const total = {
     ...(meta.promptVariant && { promptVariant: meta.promptVariant, promptRevision: meta.promptRevision }),
     ...(meta.subagent && { subagent: true }),
+    ...(meta.hostOpen && { hostOpen: true }),
+    ...(meta.runner && { runner: true }),
+    ...(meta.clean && { clean: true }),
+    ...(meta.skillFile && { skillFile: meta.skillFile }),
     ...(meta.toonSnapshot && {
       toonSnapshot: true, toonUsed: runs.filter(r => r.toonUsed).length,
       fixturePassed: runs.filter(r => r.fixturePass).length,
     }),
     ...(meta.browserWorker && { browserWorker: true, browserNoEnv: meta.browserNoEnv, browserActionHints: meta.browserActionHints,
-      browserHostClose: meta.browserHostClose, browserHostOpen: meta.browserHostOpen, browserWarmup: meta.browserWarmup, browserTextOutput: meta.browserTextOutput, browserTextArgs: meta.browserTextArgs, browserCheckoutReview: meta.browserCheckoutReview,
+      browserBoundedScan: meta.browserBoundedScan, browserHostClose: meta.browserHostClose, browserHostOpen: meta.browserHostOpen, browserWarmup: meta.browserWarmup, browserTextOutput: meta.browserTextOutput, browserTextArgs: meta.browserTextArgs, browserCheckoutReview: meta.browserCheckoutReview,
       ...(meta.browserHostClose && { hostClosed, tabsAfterHostCleanup }),
       ...(meta.browserHostOpen && { hostOpened: runs.filter(run => run.hostOpened).length }),
       ...(meta.browserCheckoutReview && { reviewsChecked: sum('reviewsChecked'), reviewsBlocked: sum('reviewsBlocked') }), medianFirstInput: median(runs.map(r => r.firstInput)) }),
@@ -517,11 +554,11 @@ for (const model of models) {
   // older wm, without "launched by" in the line, counts every activation).
   let focusTaken = null;
   try { focusTaken = execFileSync('journalctl', ['--user', '--since', `@${Math.floor(started / 1000)}`, '-o', 'cat'], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n').filter(l => l.includes('seat0: activating') && !/launched by (seat0|no seat)\)/.test(l)).length; } catch { /* no journal */ }
-  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, ...(browserWorker && { browserWorker, browserNoEnv: process.env.EVAL_BROWSER_NO_ENV === '1', browserActionHints: process.env.EVAL_BROWSER_ACTION_HINTS === '1', browserHostClose, browserHostOpen, browserWarmup, browserCheckoutReview, browserTextOutput, browserTextArgs }), ...(lean && { lean, parent: batch.stats, leanProfile: batch.profile }), ...(toonSnapshot && { toonSnapshot: true }), ...(!plain && !mainThread && !isCodex(model) && { subagent: true }), how: browserWorker ? 'subscription browser worker' : lean ? 'lean Codex subagents' : plain ? 'plain' : mainThread ? 'misu-web as the main session' : 'misu-web agent', runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
+  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, ...(hostOpen && !isCodex(model) && { hostOpen: true }), ...(runner && { runner: true, hostOpen: process.env.EVAL_HOST_OPEN !== '0' }), ...(clean && !isCodex(model) && { clean: true }), ...(process.env.EVAL_SKILL_FILE && { skillFile: process.env.EVAL_SKILL_FILE }), ...(browserWorker && { browserWorker, browserBoundedScan, browserNoEnv: process.env.EVAL_BROWSER_NO_ENV === '1', browserActionHints: process.env.EVAL_BROWSER_ACTION_HINTS === '1', browserHostClose, browserHostOpen, browserWarmup, browserCheckoutReview, browserTextOutput, browserTextArgs }), ...(lean && { lean, parent: batch.stats, leanProfile: batch.profile }), ...(toonSnapshot && { toonSnapshot: true }), ...(!runner && !plain && !mainThread && !isCodex(model) && { subagent: true }), how: runner ? 'misu-web command' : browserWorker ? 'subscription browser worker' : lean ? 'lean Codex subagents' : plain ? 'plain' : mainThread ? 'misu-web as the main session' : 'misu-web agent', runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
   const total = score(out);
   const before = readLines(`${home}/history.jsonl`).findLast(h => h.model === model
     && !h.promptVariant
-    && Boolean(h.browserWorker) === browserWorker && Boolean(h.browserNoEnv) === Boolean(total.browserNoEnv) && Boolean(h.browserActionHints) === Boolean(total.browserActionHints) && Boolean(h.browserHostClose) === Boolean(total.browserHostClose) && Boolean(h.browserHostOpen) === Boolean(total.browserHostOpen) && Boolean(h.browserWarmup) === Boolean(total.browserWarmup) && Boolean(h.browserCheckoutReview) === Boolean(total.browserCheckoutReview) && Boolean(h.browserTextOutput) === Boolean(total.browserTextOutput) && Boolean(h.browserTextArgs) === Boolean(total.browserTextArgs) && !h.responses && Boolean(h.lean) === lean && h.leanProfile === total.leanProfile && Boolean(h.toonSnapshot) === toonSnapshot && Boolean(h.subagent) === Boolean(total.subagent)
+    && Boolean(h.browserWorker) === browserWorker && Boolean(h.browserNoEnv) === Boolean(total.browserNoEnv) && Boolean(h.browserActionHints) === Boolean(total.browserActionHints) && Boolean(h.browserHostClose) === Boolean(total.browserHostClose) && Boolean(h.browserHostOpen) === Boolean(total.browserHostOpen) && Boolean(h.browserWarmup) === Boolean(total.browserWarmup) && Boolean(h.browserBoundedScan) === Boolean(total.browserBoundedScan) && Boolean(h.browserCheckoutReview) === Boolean(total.browserCheckoutReview) && Boolean(h.browserTextOutput) === Boolean(total.browserTextOutput) && Boolean(h.browserTextArgs) === Boolean(total.browserTextArgs) && !h.responses && Boolean(h.lean) === lean && h.leanProfile === total.leanProfile && Boolean(h.toonSnapshot) === toonSnapshot && Boolean(h.subagent) === Boolean(total.subagent) && Boolean(h.hostOpen) === Boolean(total.hostOpen) && Boolean(h.runner) === Boolean(total.runner) && Boolean(h.clean) === Boolean(total.clean) && h.skillFile === total.skillFile
     && h.repeat === repeat && h.tasks?.join(',') === total.tasks.join(','));
   if (before) console.log(`before (${before.at}): ${before.passed}/${before.runs} passed · median ${before.medianSeconds} s, ${Math.round((before.medianTokensIn ?? 0) / 1000)}k tokens in · $${before.cost}`);
   if (browserWorker && total.errored) process.exitCode = 1;
