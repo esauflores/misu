@@ -34,9 +34,11 @@ pub fn extension_window(app_id: &str) -> bool {
 }
 
 /// Whether a window's size range (`min`, `max`; 0 for no limit) is one fixed
-/// size: a dialog (polkit's prompt), floated even without a parent.
-pub fn fixed_size(min: Size<i32, Logical>, max: Size<i32, Logical>) -> bool {
-    min.w > 0 && min.h > 0 && min == max
+/// size a dialog has (polkit's prompt), floated even without a parent: within
+/// 3/4 of the screen's `area` each way. A bigger one (a game's window, Steam
+/// running it at 1281x720) gets a column.
+pub fn fixed_dialog(area: Size<i32, Logical>, min: Size<i32, Logical>, max: Size<i32, Logical>) -> bool {
+    min.w > 0 && min.h > 0 && min == max && min.w <= area.w * 3 / 4 && min.h <= area.h * 3 / 4
 }
 
 /// A dialog's size: 3/4 of the screen's area each way, within the size range
@@ -62,6 +64,10 @@ pub trait Tile: Clone + PartialEq {
     fn configure(&self, size: Size<i32, Logical>, fullscreen: bool);
     /// The size it has: a floating window keeps its own.
     fn size(&self) -> Size<i32, Logical>;
+    /// The largest size it takes, 0 each way for no limit.
+    fn max_size(&self) -> Size<i32, Logical> {
+        Size::default()
+    }
 }
 
 impl Tile for Window {
@@ -82,6 +88,23 @@ impl Tile for Window {
     fn size(&self) -> Size<i32, Logical> {
         self.geometry().size
     }
+
+    fn max_size(&self) -> Size<i32, Logical> {
+        let Some(toplevel) = self.toplevel() else { return Size::default() };
+        smithay::wayland::compositor::with_states(toplevel.wl_surface(), |states| {
+            states.cached_state.get::<smithay::wayland::shell::xdg::SurfaceCachedState>().current().max_size
+        })
+    }
+}
+
+/// Where a window that takes at most `max` (0 for no limit) goes in `room`:
+/// centered, at that size, each way it can't fill (a game's fixed 1281x720
+/// window in a column or over the whole screen); else all of it.
+pub fn fit_in(room: Rectangle<i32, Logical>, max: Size<i32, Logical>) -> Rectangle<i32, Logical> {
+    let fit = |at: i32, room: i32, max: i32| if max > 0 && max < room { (at + (room - max) / 2, max) } else { (at, room) };
+    let (x, w) = fit(room.loc.x, room.size.w, max.w);
+    let (y, h) = fit(room.loc.y, room.size.h, max.h);
+    Rectangle::new((x, y).into(), (w, h).into())
 }
 
 /// A toplevel's full-screen state, on or off.
@@ -387,7 +410,7 @@ impl<W: Tile> Workspace<W> {
                 // keeps (its column has the bar's room before it), so a view
                 // with it at the edge has it all.
                 let loc = if c.fullscreen { Point::from((x, 0)) } else { origin + Point::from((x, GAP)) };
-                (&c.window, Rectangle::new(loc, self.window_size(i)))
+                (&c.window, fit_in(Rectangle::new(loc, self.window_size(i)), c.window.max_size()))
             })
             .collect();
         for float in &self.floats {

@@ -20,7 +20,7 @@ mod layout {
 
     use smithay::utils::{Logical, Rectangle, Size};
     use wm::layout::{
-        DEFAULT_WIDTH, DURATION, Direction, GAP, Tile, Workspace, dialog_size, extension_window, fixed_size,
+        DEFAULT_WIDTH, DURATION, Direction, GAP, Tile, Workspace, dialog_size, extension_window, fit_in, fixed_dialog,
     };
 
     /// A window that remembers the size it was asked to take.
@@ -401,10 +401,22 @@ mod layout {
     #[test]
     fn fixed_size_windows_are_dialogs() {
         let size = |w, h| Size::<i32, Logical>::from((w, h));
-        assert!(fixed_size(size(708, 262), size(708, 262)), "polkit's prompt");
-        assert!(!fixed_size(size(0, 0), size(0, 0)), "no limits");
-        assert!(!fixed_size(size(611, 327), size(0, 0)), "a minimum only");
-        assert!(!fixed_size(size(300, 150), size(300, 400)), "a range");
+        let area = size(1316, 768);
+        assert!(fixed_dialog(area, size(708, 262), size(708, 262)), "polkit's prompt");
+        assert!(!fixed_dialog(area, size(0, 0), size(0, 0)), "no limits");
+        assert!(!fixed_dialog(area, size(611, 327), size(0, 0)), "a minimum only");
+        assert!(!fixed_dialog(area, size(300, 150), size(300, 400)), "a range");
+        assert!(!fixed_dialog(area, size(1281, 720), size(1281, 720)), "a game's window gets a column");
+    }
+
+    #[test]
+    fn smaller_windows_are_centered() {
+        let room = Rectangle::<i32, Logical>::new((0, 0).into(), (1366, 768).into());
+        let fit = |w, h| fit_in(room, Size::from((w, h)));
+        assert_eq!(fit(0, 0), room, "no limit: all of it");
+        assert_eq!(fit(1281, 720), Rectangle::new((42, 24).into(), (1281, 720).into()), "a game's fixed window");
+        assert_eq!(fit(1366, 0), room, "a limit it fills");
+        assert_eq!(fit(2000, 600), Rectangle::new((0, 84).into(), (1366, 600).into()), "one way only");
     }
 
     #[test]

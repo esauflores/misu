@@ -695,7 +695,7 @@ impl State {
         let parent = self.parent_of(&window).filter(|p| self.workspace_of(p).is_some());
         let seat = parent.as_ref().and_then(|p| self.focusing(p).next()).unwrap_or_else(|| self.home_seat(&window));
         let ws = parent.as_ref().and_then(|p| self.workspace_of(p)).unwrap_or(self.seats[seat].workspace);
-        if parent.is_some() || lone_dialog(&window) {
+        if parent.is_some() || lone_dialog(&window, self.workspaces[&ws].size()) {
             self.ws(ws).add_float(window.clone(), parent.as_ref());
             self.size_dialog(&window);
             if self.seats[seat].workspace == ws {
@@ -1318,11 +1318,12 @@ fn size_range(window: &Window) -> (Size<i32, Logical>, Size<i32, Logical>) {
     })
 }
 
-/// Whether a window with no parent is still a dialog: one fixed size
-/// (polkit's prompt) or a browser extension's window (Bitwarden's popup).
-fn lone_dialog(window: &Window) -> bool {
+/// Whether a window with no parent is still a dialog: one fixed size that
+/// fits a dialog on a workspace of `area` (polkit's prompt), or a browser
+/// extension's window (Bitwarden's popup).
+fn lone_dialog(window: &Window, area: Size<i32, Logical>) -> bool {
     let (min, max) = size_range(window);
-    crate::layout::fixed_size(min, max) || window_info(window).0.is_some_and(|id| crate::layout::extension_window(&id))
+    crate::layout::fixed_dialog(area, min, max) || window_info(window).0.is_some_and(|id| crate::layout::extension_window(&id))
 }
 
 /// `pid`'s parent, from `/proc/PID/stat` (after the parenthesised name,
