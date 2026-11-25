@@ -4,6 +4,7 @@
 // recorded POSTs in order ({ data } each).
 const last = subs => subs.at(-1)?.data ?? {};
 const list = v => [].concat(v ?? []).sort();
+const fixture = name => new URL(`fixtures/${name}`, import.meta.url).pathname;
 
 export const tasks = [
   {
@@ -73,6 +74,12 @@ export const tasks = [
     covers: 'results that appear after a delay without a request (a debounced search), a toast after a delay',
     prompt: 'On SITE/search.html, search for "teal" and favorite the floor lamp from the results (only that one).',
     check: subs => subs.length === 1 && last(subs).fav === 'Teal floor lamp',
+  },
+  {
+    id: 'upload',
+    covers: 'uploading through a button that opens a hidden file input, in a cross-site picker opened from a menu',
+    prompt: `On SITE/upload.html, attach the file ${fixture('essay.txt')} to your work and turn it in.`,
+    check: subs => subs.length === 1 && last(subs).filename === 'essay.txt' && last(subs).content === 'The analytical engine weaves algebraic patterns.',
   },
   // Harder: several steps, a choice to work out, recovering from errors.
   {

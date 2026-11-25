@@ -42,7 +42,9 @@ const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab
                          option, checkboxes on/off, radios on), then click N;
                          a field's label works in place of its N
   select TARGET OPTION   pick a dropdown's option by its label or value
-  upload TARGET FILE...  give a file input these files (no file chooser)
+  upload TARGET FILE...  give a file input these files, or click a button
+                         that opens the file chooser and give it them (the
+                         system file window never opens)
   key COMBO              Enter, Tab, Escape, arrows, F1-F12, ctrl+a, shift+Tab;
                          Brave's own F5, ctrl+r, alt+left/right, ctrl+w and
                          ctrl+t do what they do there
@@ -1124,7 +1126,9 @@ async function mouse(cdp, type, { x, y }, extra = {}) {
 
 // A click on a control or selector is checked: the click must reach it.
 // Returns the page a link leads to.
-async function click(cdp, target) {
+// A file chooser it opens is caught (the system file window would wait for
+// a person): `upload` passes the files for it, a plain click fails.
+async function click(cdp, target, files = null) {
   const p = await point(cdp, target);
   let link = null;
   if (p.frame) {
@@ -1143,9 +1147,21 @@ async function click(cdp, target) {
     if (r.file) fail(`${target} is a file input, which opens a file chooser: upload ${target} FILE instead`);
     link = r.link;
   }
-  await mouse(cdp, 'mouseMoved', p);
-  await mouse(cdp, 'mousePressed', p, { button: 'left', clickCount: 1 });
-  await mouse(cdp, 'mouseReleased', p, { button: 'left', clickCount: 1 });
+  const sessions = [undefined, ...(cdp.oopifs?.values() ?? [])];
+  const intercept = enabled => Promise.all(sessions.map(s => cdp.send('Page.setInterceptFileChooserDialog', { enabled }, 3000, s).catch(() => {})));
+  let chooser = null;
+  if (!cdp.hearsChooser) { cdp.hearsChooser = true; cdp.on('Page.fileChooserOpened', (c, sessionId) => { cdp.chooser ??= { ...c, sessionId }; }); }
+  cdp.chooser = null;
+  await intercept(true);
+  try {
+    await mouse(cdp, 'mouseMoved', p);
+    await mouse(cdp, 'mousePressed', p, { button: 'left', clickCount: 1 });
+    await mouse(cdp, 'mouseReleased', p, { button: 'left', clickCount: 1 });
+    for (const until = Date.now() + (files ? 3000 : 150); !cdp.chooser && Date.now() < until;) await sleep(50);
+    chooser = cdp.chooser;
+  } finally { await intercept(false); }
+  if (files) return chooser;
+  if (chooser) fail(`${target} opens a file chooser (closed again; you can't reach the system file window): upload ${target} FILE instead`);
   if (!p.frame) return null;
   // Gone (the page moved on) or null (no click event: a drag) are fine.
   const [landed, matched] = await run(cdp, p.frame, '[window.misuClicked ?? null, window.misuMatched ?? null]', 1500).catch(() => [null, null]);
@@ -1306,14 +1322,24 @@ async function choose(cdp, target, option) {
 }
 
 async function upload(cdp, target, files) {
+  // The files first and the target last works too.
+  if (existsSync(resolvePath(target)) && !existsSync(resolvePath(files.at(-1)))) [target, files] = [files.at(-1), [target, ...files.slice(0, -1)]];
   const paths = files.map(f => resolvePath(f));
   for (const f of paths) if (!existsSync(f)) fail(`no file ${f}`);
   const f = await locate(cdp, target);
   const r = await cdp.send('Runtime.evaluate', { expression: `(() => { ${PAGE}
     const el = misuFind(${JSON.stringify(target)});
     return el?.tagName === 'INPUT' && el.type === 'file' ? el : null; })()`, ...(f.contextId && { contextId: f.contextId }) }, 5000, f.sessionId);
-  if (!r.result.objectId) fail(`${target} is not a file input (snapshot shows them as file)`);
-  await cdp.send('DOM.setFileInputFiles', { files: paths, objectId: r.result.objectId }, 5000, f.sessionId);
+  if (r.result.objectId) return cdp.send('DOM.setFileInputFiles', { files: paths, objectId: r.result.objectId }, 5000, f.sessionId);
+  // A button that opens the file chooser (most sites hide their file input):
+  // clicked with the chooser caught, whose input then takes the files. The
+  // system file window never opens.
+  const chooser = await click(cdp, target, paths);
+  if (!chooser) fail(`${target} is not a file input, and clicking it opened no file chooser (it may have opened a menu or dialog: take a snapshot and upload to the control that opens the chooser, often "Browse" or "Upload")`);
+  if (chooser.mode === 'selectSingle' && paths.length > 1) fail(`the file chooser ${target} opened takes one file; upload them one at a time`);
+  if (!chooser.backendNodeId) fail(`the file chooser ${target} opened has no file input to fill (a folder picker or the File System Access API)`);
+  await cdp.send('DOM.setFileInputFiles', { files: paths, backendNodeId: chooser.backendNodeId }, 5000, chooser.sessionId);
+  cdp.notes.push(`${target} opened a file chooser, given ${paths.length === 1 ? 'the file' : `${paths.length} files`}`);
 }
 
 async function loaded(cdp, timeout = 15000) {

@@ -11,5 +11,13 @@ the task.
   in it and say so in your report.
 - A screenshot (`shot`) or a downloaded file the output didn't print: give
   its path in your report, for the caller to open.
+- A file to upload: `upload` its path to the file field or to the button
+  that opens the file chooser (Upload, Browse, Add file).
 - Report briefly: what you did, what you found or were asked to report, and
   anything that failed or needs the user.
+  - Quote dates, times, amounts and statuses as the page words them, then
+    add your reading if it helps.
+  - Say whose each thing is: what the page shows as the user's (their work,
+    their cart, their files) apart from what others posted.
+  - If you stop short, list each approach you tried and what it answered,
+    so the caller can pick the next one without repeating yours.

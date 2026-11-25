@@ -16,6 +16,8 @@ turns, tokens and cost. Exit status 1: it failed or reported a failure.
 - **A person's step** (a sign-in, a bot check, a captcha): it stops, keeps
   that tab open, and says which. Tell the user, and run a new task once
   they're through.
-- **Files**: a screenshot or a download it didn't print comes back as a path.
+- **Files**: a screenshot or a download it didn't print comes back as a
+  path. To upload one, give its full path in the brief; it can read files
+  the brief names, and nothing else outside its empty folder.
 - `--timeout MIN` (default 10), `--model M` (default haiku), `--no-open`
   (start on a blank tab).

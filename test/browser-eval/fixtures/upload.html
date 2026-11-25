@@ -1,0 +1,21 @@
+<!doctype html><title>Assignment</title><h1>Essay 3</h1>
+<p>Attach your essay, then turn it in.</p>
+<section><h2>Your work</h2><p id=attached>Nothing attached</p>
+<div style="position:relative;display:inline-block"><button id=add type=button>+ Add</button>
+<ul id=menu hidden style="position:absolute;list-style:none;padding:4px;margin:0;border:1px solid #999;background:#fff">
+<li><button type=button id=link>Link</button></li><li><button type=button id=file>File</button></li></ul></div>
+<form method=post action=/submit/upload><input type=hidden name=filename><input type=hidden name=content>
+<p><button id=turnin disabled>Turn in</button></p></form></section>
+<dialog id=pick style="width:520px;height:240px;padding:0"><iframe id=frame title="Insert files" style="width:100%;height:100%;border:0"></iframe></dialog>
+<script>
+add.onclick = () => { menu.hidden = !menu.hidden; };
+link.onclick = () => alert('Links are not accepted for this assignment');
+file.onclick = () => { menu.hidden = true; frame.src = 'http://127.0.0.1:' + location.port + '/picker.html'; pick.showModal(); };
+addEventListener('message', async e => {
+  if (!(e.data instanceof File)) return;
+  pick.close();
+  const f = document.forms[0];
+  f.filename.value = e.data.name; f.content.value = (await e.data.text()).trim();
+  attached.textContent = e.data.name + ' (attached)'; turnin.disabled = false;
+});
+</script>

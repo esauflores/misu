@@ -19,7 +19,7 @@
 // set by the caller is the tab set (the eval's), else a fresh one.
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -46,6 +46,16 @@ const browser = (...a) => { try { return execFileSync('misu-ai-browser', a, { en
 // Its own housekeeping stays out of a command log (the eval's counts the agent's commands).
 const quiet = (...a) => { try { return execFileSync('misu-ai-browser', a, { env: { ...env, MISU_BROWSER_LOG: '' }, encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return e.stdout ?? ''; } };
 
+// Files the task names (to upload, say): their folders open to its shell,
+// which otherwise reaches only its own empty folder.
+const dirs = new Set();
+for (const m of task.matchAll(/(?<![\w/:.])(~\/|\/)[^\s"'`<>|;]+/g)) {
+  const path = m[0].replace(/[.,;:!?)\]]+$/, '').replace(/^~\//, process.env.HOME + '/');
+  try { const d = statSync(path).isDirectory() ? path : dirname(path); if (d !== '/') dirs.add(d); } catch { /* not a file */ }
+}
+// Today's date, for the dates pages leave out ("Due 11:59 PM").
+task += `\n\n(Today is ${new Date().toDateString()}.)`;
+
 // The page, opened before the agent starts (not a tab the user handed over).
 if (hostOpen && !task.includes('--user-tab=')) {
   const url = /https?:\/\/[^\s"'<>()`\]\[]+/.exec(task)?.[0].replace(/[.,;:!?]+$/, '');
@@ -67,6 +77,7 @@ const ttl = process.env.CLAUDE_CODE_PROMPT_CACHE_TTL ?? (long ? '1h' : '5m');
 
 const work = mkdtempSync(join(tmpdir(), 'misu-web-'));
 const claudeArgs = ['-p', task, '--model', model, '--effort', effort, '--system-prompt', system,
+  ...[...dirs].flatMap(d => ['--add-dir', d]),
   '--tools', 'Bash', '--allowedTools', 'Bash(misu-ai-browser *)', 'Bash(misu-ai-browser:*)',
   '--strict-mcp-config', '--setting-sources', 'project', '--disable-slash-commands', '--no-session-persistence',
   '--output-format', 'stream-json', '--verbose'];

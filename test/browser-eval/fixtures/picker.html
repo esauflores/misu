@@ -1,0 +1,8 @@
+<!doctype html><title>Insert files</title><h2>Insert files</h2>
+<div id=drop style="border:2px dashed #999;padding:24px;text-align:center">Drag a file here or
+<button type=button id=browse>Browse</button></div>
+<input type=file id=input style="display:none">
+<script>
+browse.onclick = () => input.click();
+input.onchange = () => input.files[0] && parent.postMessage(input.files[0], '*');
+</script>
