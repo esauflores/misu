@@ -237,6 +237,84 @@ told of it 3 times in 4 before, 0 in 4 after, the downloading agent getting
 its own 4 in 4; `run.mjs download dialog editor`: 6/6, the file only in the
 download attempts.
 
+## Brave slider reliability (2026-11-28)
+
+Luna, alternating two control and two variant batches, with the browser,
+fixtures and task prompt held constant. The variant added a single skill
+example explaining how to convert the requested horizontal slider change
+to a pixel offset from the value, range and track width reported by
+`fill`, then read back the value before saving. The no-model Brave
+preflight passed.
+
+On `board`, six attempts per batch, the variant passed 12/12 against
+4/12 for the control (1/6 and 3/6). Every variant attempt dragged 210 px
+on the 300 px track. Every control attempt moved both cards, but eight
+saved the wrong priority (five at 1, two at 5, one at 8). Median attempt
+time fell from 25 s to 21 s. The cost index rose 12.5%. The harness
+counted five versus 14 failed commands, including four versus 12
+successful geometry probes whose `fill` command intentionally returns
+a nonzero status for this slider. The remaining two variant errors
+were a reversed `fill` argument order and an invalid `click --expect`
+argument. No focused attempt misreported its outcome.
+
+In the full suite, both versions passed 67/72. The variant improved
+`board` from 2/4 to 4/4 and its median time from 23.5 s to 17.5 s.
+Each variant `board` attempt used one geometry probe and one 210 px
+drag. Full-suite batch wall time averaged 98 s versus 93 s and the cost
+index rose from 327.5k to 362.1k (+10.6%). Incorrect outcome reports
+rose from zero to five across `overlay`, `print`, `paged`, and
+`calendar`. Both versions left no tabs or dialogs behind and had no
+other reported side effects. The slider example improved this fixture,
+while the full suite gave mixed results. The variant stayed isolated.
+
+Run IDs (UTC, 2026-11-28). Focused controls 13-44-11 and 13-45-19,
+variants 13-44-46 and 13-45-50. Full-suite controls 13-46-30 and
+13-50-00, variants 13-48-20 and 13-51-42.
+
+### Slider guidance in the tool response
+
+Two isolated follow-ups, each with two interleaved six-attempt Luna
+`board` batches per version. The Brave no-model preflight passed.
+
+- **Dropped: suggest the calculated offset in the `fill` diagnostic.**
+  Both versions passed 7/12. Batch wall time rose from 31 to 40 s and
+  the cost index rose 8.1%. Agents could still guess an offset before
+  calling `fill`. Control 13-56-18 and 13-57-39, variant 13-56-55 and
+  13-58-12 (UTC, 2026-11-28).
+- **Dropped: show current value and a `fill` hint in the slider listing,
+  plus the calculated diagnostic.** Passes rose from 3/12 to 6/12, but
+  the variant scored 0/6 and 6/6 in its two batches. It also reported
+  success once with the wrong saved value. Logs show agents guessing
+  offsets and sometimes dragging a different distance than the tool
+  suggested. Control 13-59-09 and 14-00-26, variant 13-59-51 and
+  14-01-02 (UTC, 2026-11-28).
+
+### Verified slider action
+
+The isolated prototype advertises `fill` beside horizontal custom
+sliders, drags using the track and handle geometry, and reads back
+`aria-valuenow` before returning success. The scripted Brave check
+passed for ascending and descending values, both endpoints, a no-op,
+and an out-of-range value that left the slider unchanged.
+
+Luna alternated two control and two prototype batches. The focused
+`board` probe improved from 4/12 to 11/12, with failed commands down
+from five to one. The remaining prototype attempt set priority 7 but
+did not submit. Mean batch wall time fell from 35 to 24 s and the cost
+index fell 32.4%. Full-suite passes improved from 67/72 to 69/72 and
+`board` from 2/4 to 4/4. The full-suite cost index fell 5.7%, average
+batch wall time rose from 96 to 109 s, and incorrect reports fell from
+two to one.
+
+Haiku passed 72/72 with the verified slider action. On `board`, Haiku
+averaged 3.8 turns versus 8.3 on its historical control, with all four
+attempts passing on each. Kept the verified action and its browser check.
+Haiku variant run IDs: 14-17-02 and 14-19-24 (UTC, 2026-11-28).
+
+Run IDs (UTC, 2026-11-28). Focused controls 14-04-41 and 14-05-49,
+prototype 14-05-22 and 14-06-27. Full-suite controls 14-07-01 and
+14-10-22, prototype 14-08-41 and 14-12-11.
+
 # misu-ai-browser-headless: the same tasks headless, in code mode
 
 `misu-ai-browser-headless` (`modules/wm/ai/`, skill in

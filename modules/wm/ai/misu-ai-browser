@@ -702,7 +702,13 @@ const SNAPSHOT = (base, brief, stable) => `(() => { ${PAGE}
     const current = el.getAttribute('aria-current');
     const navigation = !misuOff(el) && (!current || current === 'false')
       && (kind === 'link' || kind === 'button' && !el.form);
-    const details = state(el);
+    let details = state(el);
+    if (el.getAttribute('role') === 'slider' && el.type !== 'range') {
+      const value = el.getAttribute('aria-valuenow');
+      if (value !== null) details += ' value=' + clip(value, 20);
+      if (el.getAttribute('aria-orientation') !== 'vertical' && getComputedStyle(el).direction !== 'rtl')
+        details += ' (set with fill VALUE ' + num + ')';
+    }
     items.push({ ref: num, label, role: kind, navigation, details, line: '[' + num + '] ' + kind + ' "' + label + '"' + details });
   }
   // Controls with the same label (a "Buy" on every row) say which row: the
@@ -1312,16 +1318,12 @@ async function fill(cdp, text, target) {
       ?? (['date', 'time', 'datetime-local', 'month', 'week', 'color', 'range'].includes(el.type) ? 'value' : 'text');
     if (el.tagName === 'TEXTAREA' || el.isContentEditable || ['textbox', 'searchbox', 'combobox'].includes(el.getAttribute('role'))) return 'text';
     if (el.getAttribute('role') === 'slider') {
-      // Its track: the nearest ancestor wider than the knob.
-      let track = el.parentElement;
-      while (track && track.getBoundingClientRect().width <= el.getBoundingClientRect().width * 1.5) track = track.parentElement;
-      const a = n => el.getAttribute('aria-value' + n);
-      return 'slider:' + (a('now') ?? '?') + ':' + (a('min') ?? '?') + ':' + (a('max') ?? '?') + ':' + Math.round(track?.getBoundingClientRect().width ?? 0);
+      return 'slider';
     }
     return el.tagName === 'SELECT' ? 'select' : 'other';`);
-  if (kind.startsWith('slider:')) {
-    const [, now, min, max, width] = kind.split(':');
-    fail(`${target} is a slider (now ${now}, from ${min} to ${max}${width > 0 ? `, along ${width} px` : ''}): drag ${target} --offset=DX,0 (DX in pixels, right positive)`);
+  if (kind === 'slider') {
+    await fillSlider(cdp, target, text);
+    return;
   }
   const wrong = {
     file: `${target} is a file input: upload ${target} FILE`, toggle: `${target} is a checkbox or radio: click it`,
@@ -1344,6 +1346,39 @@ async function fill(cdp, text, target) {
     return true;`);
   if (!selected) fail(`editor surface did not focus field ${target}`);
   await cdp.send('Input.insertText', { text });
+}
+
+// Custom sliders handle their own pointer events. Move the handle and
+// let the widget report the resulting value through its accessibility state.
+async function fillSlider(cdp, target, text) {
+  const wanted = Number(text);
+  const { frame, value: slider } = await onTarget(cdp, target, `
+    const knob = el.getBoundingClientRect();
+    let track = el.parentElement;
+    while (track && track.getBoundingClientRect().width <= knob.width * 1.5) track = track.parentElement;
+    const rect = track?.getBoundingClientRect();
+    return {
+      min: el.getAttribute('aria-valuemin') ?? '0',
+      max: el.getAttribute('aria-valuemax') ?? '100',
+      current: el.getAttribute('aria-valuenow'),
+      vertical: el.getAttribute('aria-orientation') === 'vertical',
+      rtl: getComputedStyle(el).direction === 'rtl',
+      width: rect?.width ?? 0,
+      origin: rect ? knob.left + knob.width / 2 - rect.left : 0,
+    };`);
+  const { min, max, current, vertical, rtl, width, origin } = slider;
+  const low = Number(min);
+  const high = Number(max);
+  if (!text.trim() || ![wanted, low, high].every(Number.isFinite) || high <= low || wanted < low || wanted > high)
+    fail(`${target} needs a numeric slider value from ${min} to ${max}`);
+  if (current !== null && Number(current) === wanted) return;
+  if (vertical || rtl || !width || current === null || !Number.isFinite(Number(current)))
+    fail(`${target} is a slider whose geometry or value could not be verified: use drag and check the resulting value`);
+  const offset = ((wanted - low) / (high - low) * width - origin) * frame.box.sx;
+  await drag(cdp, target, undefined, `${offset.toFixed(3)},0`);
+  const { value: actual } = await onTarget(cdp, target, "return el.getAttribute('aria-valuenow');");
+  if (actual === null || Number(actual) !== wanted)
+    fail(`${target} shows slider value ${actual ?? 'unknown'} after dragging, expected ${text}`);
 }
 
 // One form field, whatever kind: text (as fill), a dropdown (as select),

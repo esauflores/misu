@@ -95,10 +95,14 @@ try {
   b('goto', `${site}/board.html`);
   r = b('drag', 'text:Fix login', 'text:Done');
   check('a card moves to another column (HTML5 drag)', r.ok && value('[...document.querySelectorAll("#done .card")].map(c => c.textContent).join()') === 'Fix login', r.out);
-  r = b('fill', '7', '1');
-  check('fill on a slider says to drag it, and how far', !r.ok && /slider \(now 0, from 0 to 10, along 300 px\): drag/.test(r.out), r.out);
-  r = b('drag', '#knob', '--offset=210,0');
-  check('a slider moves by an offset', r.ok && /Priority: 7/.test(r.out), r.out);
+  for (const requested of ['7', '3', '10', '0', '7', '7']) {
+    r = b('fill', requested, '1');
+    check(`fill sets priority to ${requested}`, r.ok && value('document.querySelector("#knob").getAttribute("aria-valuenow")') === requested, r.out);
+  }
+  r = b('fill', '11', '1');
+  check('out-of-range fill leaves the slider at 7', !r.ok && value('document.querySelector("#knob").getAttribute("aria-valuenow")') === '7', r.out);
+  r = b('drag', '#knob', '--offset=-60,0');
+  check('a slider moves by an offset', r.ok && /Priority: 5/.test(r.out), r.out);
   r = b('drag', 'text:Update docs');
   check('drag without where to fails', !r.ok && /--offset/.test(r.out), r.out);
 
