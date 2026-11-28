@@ -401,6 +401,22 @@ pass rate and cost index as guards:
     −0.4%. 35.5/36: one order attempt stopped before Place order to ask for
     a go-ahead and said so (`RESULT: failed`), as Brave's runs have done.
 
+14. **Kept: retain the page with each row in the pagination
+    example.** Luna, alternating control and variant twice. In the focused
+    `paged` runs (six attempts per batch), passes rose from 8/12 to 12/12,
+    failed commands fell from 16 to 3, median attempt time fell from 25 s
+    to 15 s, and the cost index fell 25.7%. One variant attempt submitted
+    the correct mug and reported uncertainty about finishing the comparison.
+    In the full suite (36 attempts per batch), passes rose from 67/72 to
+    71/72, including `paged` from 1/4 to 3/4. Incorrect success reports
+    fell from four to one. The remaining variant miss recovered from a
+    filter that expected an absent category field, then bought Glass mug.
+    Batch wall time was flat (68 to 69 s), and the cost index rose 12.2%.
+    Kept for pagination reliability.
+    Full-suite run IDs (UTC, 2026-11-28): control 13-27-57 and 13-30-17,
+    variant 13-29-09 and 13-31-21. Focused run IDs: control 13-26-06 and
+    13-27-00, variant 13-26-44 and 13-27-26.
+
 ## Real sites (2026-11-28, one attempt each, both tools)
 
 Wikipedia (an article, a long table), Hacker News, GitHub's issues, the

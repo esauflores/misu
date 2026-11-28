@@ -68,12 +68,20 @@ declare function log(...v: any[]): void;                           // also conso
 ```
 
 ```js
-// A paged table, compared in one script:
-const all = [];
-for (const p of (await controls()).filter(c => /^Page \d+$/.test(c.name))) { await click(p.name); all.push(...await rows()); }
-const best = all.filter(r => r.Stock === "In stock").sort((a, b) => parseFloat(a.Price.slice(1)) - parseFloat(b.Price.slice(1)))[0];
+// Keep each row's page so you can act on the winner after the scan.
+const candidates = [];
+for (const { name: pageName } of (await controls()).filter(c => /^Page \d+$/.test(c.name))) {
+  await click(pageName);
+  for (const row of await rows()) candidates.push({ pageName, row });
+}
+const best = candidates.filter(({ row }) => row.Stock === "In stock")
+  .sort((a, b) => parseFloat(a.row.Price.slice(1)) - parseFloat(b.row.Price.slice(1)))[0];
+if (!best) throw new Error("No matching row");
+await click(best.pageName);
 log(best);
 ```
+
+Before acting on a selected row, match the action to that row on its page.
 
 Confirms are dismissed unless the click has `{ dialog: "accept" }`: put
 it on the first click of the button that does what you were asked (Place
