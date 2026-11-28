@@ -15,6 +15,8 @@ A task passes only if the site got the right result; the agent's own
 test/browser-eval/run.mjs                              # haiku, 13 default tasks, 2 runs each
 test/browser-eval/run.mjs --model haiku,sonnet,opus    # one batch per model, in turn
 test/browser-eval/run.mjs --model haiku,luna           # the same task agent, in Claude and in Codex
+test/browser-eval/run.mjs --tool headless              # the same tasks through misu-ai-browser-headless task
+node test/browser-eval/headless-check.mjs              # no model: every task headless by a fixed script, ~40 s
 test/browser-eval/run.mjs --repeat 1 frame editor     # named tasks, once
 test/browser-eval/run.mjs order login frame dialog signup  # optional smoke checks
 test/browser-eval/run.mjs --score DIR                  # print a finished run again

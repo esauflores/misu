@@ -1,0 +1,2 @@
+<!doctype html><title>Stale numbers</title><div id=cal></div><p><a id=go href="stale2.html?months=0">Continue</a></p>
+<script>let n = 0; const draw = () => { cal.innerHTML = '<button>Next month</button> <span>' + n + '</span>'; cal.querySelector('button').onclick = () => { n++; go.href = 'stale2.html?months=' + n; draw(); }; }; draw();</script>

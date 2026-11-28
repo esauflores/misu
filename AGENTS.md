@@ -93,7 +93,16 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   (`ai/misu-ai-zed-task.mjs`: the skill's task.md and body as its system prompt, Bash only
   for the `misu-ai-*` commands, the file tools in the caller's folder),
   handed what Zed shows before it starts; `--model luna` runs it in Codex too,
-  with the same prompt.
+  with the same prompt. `misu-ai-browser-headless` is the headless counterpart in
+  Obscura (`apps`' `obscura-browser-bin`; no window, no pointer on a seat):
+  code mode, after Cloudflare's, so the agent writes one script per step
+  (its one tool, the MCP `run_script`; `do 'SCRIPT'` from a shell) against
+  a typed page API, run in `node --permission`, and
+  reads back only its logs and what changed; a daemon holds a page per
+  agent, and it shims what the engine lacks (dialogs, drag and drop,
+  pointermove, named form fields, Files over postMessage). Its `task` and
+  skill mirror `misu-ai-browser`'s; `test/browser-eval/run.mjs --tool
+  headless` measures it on the same tasks, `headless-check.mjs` without a model.
   No virtual-output workspace, uinput device or separate pointer overlay.
 - `bar`: the Quickshell bar (config name `misu`). `services/Wm.qml` follows
   `wm msg subscribe`; workspace actions target seat 0. The rail groups
@@ -112,7 +121,7 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   with fuzzel as a fallback.
 - `theme`: matugen config and templates, wallpapers, GTK/Qt/cursor settings
 - `shell`: zsh, foot, starship
-- `apps`: herdr, mimeapps, Brave Origin (0.9 scale, policies in
+- `apps`: herdr, mimeapps, Obscura (headless browser for `misu-ai-browser-headless`), Brave Origin (0.9 scale, policies in
   `/etc/brave/policies/managed`: no password manager, forced extensions; the
   only browser), Zed (replaced VS Code; on Wayland, 0.9 font sizes, defaults merged into
   its settings, matugen theme `Misu`), Loupe and mpv (image, video and audio

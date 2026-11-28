@@ -1,0 +1,3 @@
+<!doctype html><title>Stale numbers, page 2</title><button id=safe>Safe</button> <button id=wrong>Delete all</button><p id=msg></p>
+<script>const months = new URLSearchParams(location.search).get('months');
+for (const b of [safe, wrong]) b.onclick = () => fetch('/submit/stale', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pick: b.id, months }) }).then(() => msg.textContent = 'Sent ' + b.id);</script>

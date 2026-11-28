@@ -7,6 +7,8 @@ herdr-bin
 btop
 # What Codex's search uses (the AI CLIs come from mise: mise/config.toml)
 ripgrep
+# Headless browser for agents (misu-ai-browser-headless): V8, no Chromium, DevTools server
+obscura-browser-bin
 # SQL straight on Parquet, CSV and Excel files (and SQLite databases)
 duckdb
 # Images and video (mimeapps.list); Nautilus's video thumbnails

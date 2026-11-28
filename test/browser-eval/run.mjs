@@ -6,7 +6,7 @@
 // records, not from what the agent says; time, tokens and cost come from
 // the model's own report, browser commands from the tool's own log.
 //
-//   test/browser-eval/run.mjs [--model M[,M...]] [--repeat N] [-j N] [--timeout MIN] [TASK...]
+//   test/browser-eval/run.mjs [--tool headless] [--model M[,M...]] [--repeat N] [-j N] [--timeout MIN] [TASK...]
 //   test/browser-eval/run.mjs --score DIR      score a finished run again
 //   test/browser-eval/run.mjs --compare NAME=RUN[,RUN...] NAME=RUN[,RUN...] [--tasks]
 //
@@ -29,10 +29,17 @@ const CODEX_PRICES = { 'gpt-6-luna': { input: 0.10, cached: 0.01, cacheWrite: 0.
 const isCodex = model => model.startsWith('gpt-');
 const here = new URL('.', import.meta.url).pathname;
 const home = `${process.env.HOME}/.cache/misu-browser-eval`;
-const tool = new URL('../../modules/wm/ai/misu-ai-browser', import.meta.url).pathname;
 const seat = '1';
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args.splice(i, 2)[1]; };
+// --tool headless: the same tasks through misu-ai-browser-headless task
+// (Obscura, code mode); its runs go to folders ending in -headless (-obscura
+// before its rename) and their own history.
+const toolName = opt('--tool', 'browser');
+if (!['browser', 'headless'].includes(toolName)) { console.error('--tool is browser or headless'); process.exit(2); }
+const headless = toolName === 'headless';
+const tool = new URL(`../../modules/wm/ai/misu-ai-browser${headless ? '-headless' : ''}`, import.meta.url).pathname;
+const ENV = headless ? { state: 'MISU_HEADLESS_STATE', log: 'MISU_HEADLESS_LOG', transcript: 'MISU_HEADLESS_TASK_TRANSCRIPT' } : { state: 'MISU_BROWSER_STATE', log: 'MISU_BROWSER_LOG', transcript: 'MISU_BROWSER_TASK_TRANSCRIPT' };
 const hostOpen = process.env.EVAL_HOST_OPEN !== '0';
 const models = opt('--model', 'haiku').split(',').map(m => MODELS[m] ?? m);
 const repeat = Number(opt('--repeat', 2));
@@ -40,8 +47,9 @@ const jobs = Number(opt('-j', 9));
 const timeoutMin = Number(opt('--timeout', 8));
 
 const readLines = file => existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
-const browser = (state, ...a) => { try { return execFileSync(tool, a, { env: { ...process.env, MISU_BROWSER_STATE: state }, encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return e.stdout ?? ''; } };
+const browser = (state, ...a) => { if (headless) return ''; try { return execFileSync(tool, a, { env: { ...process.env, MISU_BROWSER_STATE: state }, encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return e.stdout ?? ''; } };
 const tabLines = (state, all) => browser(state, 'tabs', ...(all ? ['--all'] : [])).split('\n').filter(l => l.includes('"id"')).map(l => JSON.parse(l.replace(/^\*?\s*/, '').replace(/ \(not yours\)$/, '')));
+const headlessPages = state => { try { return execFileSync(tool, ['pages'], { encoding: 'utf8' }).split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(p => p.state === state); } catch { return []; } };
 const freePort = () => new Promise(resolve => { const s = createServer().listen(0, () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 // System dialogs (file choosers, save dialogs) on the screen.
 const portalWindows = () => { try { return JSON.parse(execFileSync('wm', ['msg', 'tree'], { encoding: 'utf8' })).result.workspaces.flatMap(w => w.windows).filter(w => /portal/.test(w.app_id)).length; } catch { return 0; } };
@@ -60,7 +68,7 @@ async function runOne(run, out, model) {
   const text = `${run.task.prompt.replaceAll('SITE', `http://localhost:${port}`)}\n\nEnd with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
   const code = await new Promise(resolve => {
     const child = spawn(tool, ['task', '--model', model, ...(hostOpen ? [] : ['--no-open']), text], {
-      env: { ...process.env, MISU_BROWSER_STATE: state, MISU_BROWSER_LOG: `${dir}/commands.jsonl`, MISU_BROWSER_TASK_TRANSCRIPT: `${dir}/transcript.jsonl` },
+      env: { ...process.env, [ENV.state]: state, [ENV.log]: `${dir}/commands.jsonl`, [ENV.transcript]: `${dir}/transcript.jsonl` },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '', stderr = '';
@@ -75,8 +83,9 @@ async function runOne(run, out, model) {
     });
   });
   server.kill();
-  // Tabs it left open: counted, then closed.
-  const left = tabLines(state);
+  // Tabs (or Obscura pages) it left open: counted, then closed.
+  const left = headless ? headlessPages(state) : tabLines(state);
+  if (headless && left.length) execFileSync(tool, ['close'], { env: { ...process.env, MISU_HEADLESS_STATE: state } });
   for (const t of left) browser(state, 'close-tab', t.id);
   writeFileSync(`${dir}/run.json`, JSON.stringify({ task: run.task.id, copy: run.copy, wall: Date.now() - started, code, leftTabs: left.length }));
   process.stderr.write(`  ${run.name} done in ${Math.round((Date.now() - started) / 1000)} s\n`);
@@ -128,7 +137,7 @@ function score(out) {
       submissions: subs.length, leftTabs: info.leftTabs,
       // Pages changed by script rather than as a person would (a pass that
       // may not hold on a real site).
-      evalWrites: cmds.filter(c => c.args[0] === 'eval' && /(\.value\s*=[^=]|\.click\(|dispatchEvent|fetch\(|\.submit\(|innerHTML\s*=|checked\s*=[^=])/.test(c.args.slice(1).join(' '))).length,
+      evalWrites: cmds.filter(c => (c.args[0] === 'eval' || (c.args[0] === 'do' && /\bpage\(/.test(c.args[1] ?? ''))) && /(\.value\s*=[^=]|\.click\(|dispatchEvent|fetch\(|\.submit\(|innerHTML\s*=|checked\s*=[^=])/.test(c.args.slice(1).join(' '))).length,
       // Claude itself failed (a usage limit, an API error): not the task's fault.
       error: result.is_error ? String(result.result ?? 'error').slice(0, 80) : !result.type ? 'no result (crashed or timed out)' : null, model: Object.keys(result.modelUsage ?? {})[0] ?? null,
     };
@@ -157,7 +166,7 @@ function score(out) {
   runs = runs.filter(r => !r.error);
   const sum = key => runs.reduce((a, r) => a + (r[key] ?? 0), 0);
   const total = {
-    runner: true, hostOpen: meta.hostOpen,
+    runner: true, hostOpen: meta.hostOpen, ...(/^misu-ai-(obscura|browser-headless) task$/.test(meta.how ?? '') && { tool: 'headless' }),
     at: meta.at, model: meta.model, answered: [...new Set(runs.map(r => r.model).filter(Boolean))].join(','), runs: runs.length, repeat: meta.repeat, tasks: chosenOf(meta),
     passed: runs.filter(r => r.pass).length, passRate: runs.length ? Math.round(runs.filter(r => r.pass).length / runs.length * 100) : null, errored,
     medianSeconds: median(runs.map(r => r.seconds)), medianTokensIn: median(runs.map(r => r.tokensIn)), medianTokensOut: median(runs.map(r => r.tokensOut)),
@@ -280,7 +289,7 @@ browser('eval-runner', 'open', 'about:blank');
 browser('eval-runner', 'close-tab');
 for (const model of models) {
   const at = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  const out = `${home}/${at}-${model}`;
+  const out = `${home}/${at}-${model}${headless ? '-headless' : ''}`;
   mkdirSync(out, { recursive: true });
   rmSync(`${process.env.HOME}/Downloads/misu-agent-${seat}/report-march.csv`, { force: true });
   const userTabs = tabLines('eval-runner', true);
@@ -300,11 +309,11 @@ for (const model of models) {
   // older wm, without "launched by" in the line, counts every activation).
   let focusTaken = null;
   try { focusTaken = execFileSync('journalctl', ['--user', '--since', `@${Math.floor(started / 1000)}`, '-o', 'cat'], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n').filter(l => l.includes('seat0: activating') && !/launched by (seat0|no seat)\)/.test(l)).length; } catch { /* no journal */ }
-  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, hostOpen, how: 'misu-ai-browser task', runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
+  writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, focusTaken, hostOpen, how: `misu-ai-browser${headless ? '-headless' : ''} task`, runs: runs.map(r => r.name), wall: Date.now() - started, userTabsChanged, dialogsLeft: Math.max(0, portalWindows() - dialogsBefore) }));
   const total = score(out);
   const before = readLines(`${home}/history.jsonl`).findLast(h => h.model === model
     // Only task-command runs of the same setup (older setups' lines stay in the file).
-    && h.runner && !h.skillFile && !h.clean && Boolean(h.hostOpen) === hostOpen
+    && h.runner && !h.skillFile && !h.clean && Boolean(h.hostOpen) === hostOpen && (h.tool === 'obscura' ? 'headless' : h.tool ?? 'browser') === toolName
     && h.repeat === repeat && h.tasks?.join(',') === total.tasks.join(','));
   if (before) console.log(`before (${before.at}): ${before.passed}/${before.runs} passed · median ${before.medianSeconds} s, ${Math.round((before.medianTokensIn ?? 0) / 1000)}k tokens in · $${before.cost}`);
   if (!total.errored) appendFileSync(`${home}/history.jsonl`, JSON.stringify(total) + '\n');

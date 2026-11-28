@@ -150,3 +150,196 @@ mechanism (the turns it meant to remove are gone, none took their place).
 A single failure is noise unless it is new in kind (a wrong item bought, a
 wrong RESULT line); a new kind blocks the variant whatever it saves.
 Anything else is flat: drop it, and add it to "Tried and dropped".
+
+# misu-ai-browser-headless: the same tasks headless, in code mode
+
+`misu-ai-browser-headless` (`modules/wm/ai/`, skill in
+`modules/wm/skills/misu-ai-browser-headless/`) does the eval's tasks in
+Obscura (a headless engine in Rust: V8, no Chromium), in code mode as
+Cloudflare describes it (blog.cloudflare.com/code-mode): the task agent's
+one tool, `run_script(code)` (MCP), runs a script against a typed page API
+(given as TypeScript in the skill) in a fresh `node --permission` (no
+files, network, processes or workers), which reaches the page only through
+the API, and it gets back what the script logged and what changed on the
+page. Measure it with `run.mjs --tool headless`; `headless-check.mjs`
+does every task with a fixed script, no model, plus the tool's own cases
+(stale numbers, a click answered by an alert, a timer's alert that must not
+stop a click, covered controls, drop targets by text): 24/24, 1–4 s each.
+
+## Where it stands
+
+Same day and network, two full runs each (2026-11-28, Haiku):
+
+| | misu-ai-browser | headless |
+|---|---:|---:|
+| Passed | 35.5/36 | 35.5/36 (36/36 in rounds 5–12) |
+| Median attempt | 19 s (run) | 7.4 s (9.6 s at round 5) |
+| In browser commands (median) | 10 s | 0.9 s |
+| Turns | 137.5 | 115 (134 at round 5) |
+| Commands | 179.5 | 79 |
+| Cost index | 256k | 223k (256k at round 5) |
+
+Rounds 6–13 took a median attempt from 9.6 s to 7.4 s and the cost index
+13% below Brave's (the Brave column is the same morning's). Where a headless attempt's time goes
+(medians, round 13): the model's API calls 3.6 s, outside `claude`
+(its start, the host-open, the close) 2.2 s, browser commands 0.9 s, the
+rest of Claude Code 0.2 s; at round 5 it was 4.4 + 2.2 + 1.6 + 0.4 s.
+It wins where an API call does what takes Brave several steps (board,
+print, upload, dialog) and, since round 6, matches it on the calendar
+(13.4k vs 12.9k cost index an attempt); it still loses on paged (15k vs
+12k) and feed (9k vs 6k), where its outputs are longer: rows and controls
+the agent logs as JSON, and a feed's hundred Like buttons listed whole. It has no
+window and keeps no sign-ins: a person can't watch or step in.
+
+## The engine's gaps, shimmed in the page
+
+Found on these fixtures (each a `headless-check.mjs` case): no dialog
+events (alert, confirm, prompt stubbed and noted; confirms dismissed unless
+the click has `dialog: "accept"`); `print()` saved as a PDF; no HTML5 drag
+and drop (events with a shared data transfer); no `pointermove` from mouse
+moves (one sent per move that lacks it; a once-and-for-all flag failed 1 in
+9 under parallel load); no named form fields (`form.content`, and fields
+shadow the form's own properties); no `selectedOptions`; no `value` setter
+on `HTMLTextAreaElement.prototype`; Files over `postMessage` arrive as their
+insides (`_bytes`, `name`, …: rebuilt); it sends `change` itself after
+`setFileInputFiles`; its load events come before the document's request
+(loads are read from `readyState`); a page lives only as long as its
+DevTools connection (a daemon holds them, one browser context per agent);
+`DOM.setFileInputFiles` needs `--allow-file-access`; mouse clicks it can't
+hit-test (a frame in a `<dialog>`) go to the control itself.
+
+## Rounds
+
+1. **Bash, `do 'SCRIPT'`** (the first version): 35.5/36, cost index
+   298k against 265k for the browser (another day). The apostrophe in
+   "St James's" ends the shell's single quote: Claude Code answers
+   `Parse error` (no hint, so Haiku resends the same command up to 9
+   times) or the script reaches the tool mangled.
+2. **Dropped:** scripts as a heredoc (Claude Code blocks any heredoc with
+   `{ "…` as "expansion obfuscation"); the rule "an apostrophe as
+   `'`" and the same as the skill's example (Haiku copies the brief's
+   text: 18 parse errors in 2 attempts); "log only what you worked out"
+   (+0.3%; it kept `log(await text())`); the tool leaving out text the
+   script logged (+1.1%, spread 12%).
+3. **Kept:** `dialog: "accept"` on the first click that commits (−5.4%;
+   decisive clicks without it 1–2 a run → 0).
+4. **Kept: one MCP tool, `run_script(code)`, instead of Bash** (−11.1%,
+   spread 1–2%): the code is a JSON string, so no shell quoting (wizard
+   passes the apostrophe the first time), and no Bash tool definition in
+   every turn (tokens in −18%). With it, cards listed as `draggable` and a
+   click on one answered with "drag it" (Haiku had clicked them in one
+   blind script): 36/36 twice.
+5. **Kept, for real sites: the page's text whole, and at most 80 controls
+   in a full listing** (the rest through `controls("WORD")`). The listing
+   had left out text lines that repeated a control's label; on GitHub's
+   issues, where each title is a link, the first title went missing and
+   the agent reported each number with the next issue's title, saying
+   done. The fixtures never showed it: +1.1%, 36/36 twice. First listings
+   on long pages: Wikipedia 39k → 7k tokens, a population table 125k → 13k.
+
+6. **Kept: read-only fields** (−6.6% against round 5: 256.4k → 239.5k,
+   both runs 239k against 255k and 258k; spreads 5% and 1%; 36/36 twice).
+   The listing marks them `read-only`, and `fill` or `type` on one clicks
+   it instead (as a person would) and stops the script with an error
+   saying to pick from what that opened. The calendar's date field is a
+   read-only input that opens a picker; `fill` had set its value anyway,
+   the page ignored it ("Fill in your name and pick a date."), and Haiku
+   spent 4–6 turns on `page()` probes, Tab presses and other formats
+   before clicking it. With the mark it clicks the field in its first
+   script: calendar 8 → 4.5 turns, 19.4k → 13.4k cost index an attempt
+   (the error itself never fired).
+7. **Dropped: drop targets by their text** (+2.2% against round 6, spreads
+   1% and 1%: flat, the wrong way): `drag(card, "Done")` and
+   `upload(file, "Drop files here")` fall back to the element showing the
+   words when no control has that label (columns and drop areas are no
+   controls; both first scripts failed on it, 3 in 4 and 4 in 4). Board
+   3.5 → 2.3 turns, dropzone 3.5 → 3, failed commands 5 → 2.5 a run, but
+   order and paged gained as much by chance. Tried again in round 8.
+8. **Dropped: round 7 plus covered controls named in the listing**
+   (−0.2% and, a second pair, −1.5% against round 6; spreads 6% and 4%:
+   below the noise both times). A note over the listing, `covered by
+   "Join our club! …": [1] [2] [3] [4] [5]: close or finish that first`
+   (the controls in view that something else covers), and the cover in
+   a click's "covered by" error named as the box over the control rather
+   than the positioned ancestor holding both (the shop's whole `#app`).
+   The mechanism showed in both pairs: overlay 4 → 2.3–2.5 turns (the
+   promo closed in the first script), board 3.5 → 2, dropzone 3.5 → 3,
+   failed commands 5 → 1–1.5 a run, no new failures; but those three tasks
+   are about 2% of the suite, under what Haiku's choices move elsewhere
+   (one calendar attempt taking 7 turns on stale numbers). A real gain
+   too small for this suite to show; applied in round 9 as a plain fix.
+
+9. **Kept, as correctness fixes: stale numbers, clicks answered by a
+   dialog, and round 8** (each with its `headless-check` case, which the
+   old code fails). Numbers are keyed by document, so a page load numbers
+   its controls afresh and an old number answers `[2] link "Continue" was
+   on an earlier page` instead of hitting the new page's second control (it
+   did); a control the page redrew (same frame, document, role and label)
+   keeps its number, as the calendar's "Next month" now does. A click whose
+   own handling opened an alert, or a confirm or prompt it left dismissed,
+   stops the script with an error quoting it (the wizard's "Save your card
+   first." had let the script go on as if the step worked); a first try
+   that also stopped on the drafts page's timer alert ("Your session was
+   refreshed", 3 s after load) cost dialog a turn, so only dialogs opened
+   while a click is handled count. Against round 6: 239.5k → 237.3k
+   (−0.9%; the first try −2.3%), spreads 1% and 5%, 36/36 twice, no wrong
+   RESULT lines; overlay 4 → 2, board 3.5 → 2 turns as in round 8.
+
+Speed rounds, judged on the median attempt's wall time (`secs`), with the
+pass rate and cost index as guards:
+
+10. **Kept: auto-wait** (median attempt 9.15 s → 7.8 s, both runs 7.9 and
+    7.7 s against 9.2 and 9.2; cost index −2.6%, spreads 5% and 4%; 36/36
+    twice). After an action the DOM need only be still for 50 ms
+    (`MISU_HEADLESS_QUIET`; it was 250–450 ms by action), on top of the
+    waits for loads, requests and short timers; a label, `text:` or `css:`
+    target not there yet is looked for again every 100 ms for up to 2.5 s
+    (`MISU_HEADLESS_RETRY`), as Playwright does. Browser commands 1.8 →
+    0.9 s an attempt, headless-check 57 → 34 s; no wrong clicks, the same
+    failed commands.
+11. **Dropped: the agent started while its page opens** (`claude -p
+    --input-format stream-json`, the brief on stdin once listed): median
+    attempt 7.8 → 8.1 s, mean 8.56 → 8.41 s; cost index +2%, within the
+    spread. The open takes 0.25 s and Claude's own start about 2 s, so it
+    could save 0.25 s at most, under the noise. Cache reads were unchanged.
+12. **Kept: shorter final reports** (task.md: one or two sentences when the
+    last output shows the outcome, no list of steps, retries or what was
+    left alone). Reports 10.8k → 6.1k characters a run, output tokens
+    17.3k → 15.7k (−9.4%, both runs), cost index 231.2k → 224.1k (−3.1%,
+    both runs lower; spreads 4% and 0%); wall flat (mean 8.56 → 8.61 s).
+    A cost win, not a speed one; 36/36 twice, no wrong RESULT lines.
+13. **Kept: `run_script` straight to the daemon** (the MCP server sends the
+    script over the daemon's socket instead of starting a `do` client
+    node per script): median attempt 8.4 → 7.4 s (both runs 7.4 s), Claude
+    Code's time outside the API and commands 0.42 → 0.22 s; cost index
+    −0.4%. 35.5/36: one order attempt stopped before Place order to ask for
+    a go-ahead and said so (`RESULT: failed`), as Brave's runs have done.
+
+## Real sites (2026-11-28, one attempt each, both tools)
+
+Wikipedia (an article, a long table), Hacker News, GitHub's issues, the
+Python docs' search, MDN, httpbin's test form, npm. Headless after round
+5: the same answers as Brave on all but npm, which sits behind a
+Cloudflare bot check that Brave passes and Obscura does not (stealth mode
+would try to get past it: not used). The two tools' Python-docs results
+differ in order (its search fills the results in as it goes).
+
+## Next
+
+- Time outside `claude`: about 2 s an attempt is Claude Code's own start
+  (a bare `claude -p` takes several seconds before its clock starts); the
+  page's open and close are 0.25 s and 0.2 s.
+- More real sites (React apps, shadow DOM, consent banners, sign-ins), each
+  failure a fixture and a shim, or a rule for which tool takes the task
+  (bot checks: misu-ai-browser). The GitHub miss could be a fixture: a
+  list whose titles are links.
+- Repetitive tasks (a dozen similar actions), where code mode should beat
+  calls one at a time: none in the suite yet.
+- Haiku writes the whole task blind in one script when told to: a print
+  attempt submitted before attaching its PDF (once in 4).
+- What is left is small, each about 1% (profile, 2026-11-28): the agent's
+  `log(await controls())` printed as JSON (8–12k characters a run, about
+  twice the listing's own lines); a feed's 100 identical Like buttons
+  listed whole in "controls now" (4k characters an attempt). The rest of the cost is
+  the model's: output tokens are 39% of the cost index (final reports
+  about 375 characters each, scripts, thinking), cache writes 42%.
