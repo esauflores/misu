@@ -117,7 +117,14 @@ class Failure extends Error {
   constructor(message, code = 1) { super(message); this.code = code; }
 }
 const fail = (message, code) => { throw new Failure(message, code); };
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+// MISU_BROWSER_TRACE=1: phase times, sleeps and DevTools round trips in the command log.
+const T0 = Date.now();
+const trace = process.env.MISU_BROWSER_TRACE ? { boot: Math.round(performance.now()), marks: [], sleep: 0, ws: 0, cdp: {} } : null;
+const mark = name => { if (trace) trace.marks.push(name + ':' + (Date.now() - T0)); };
+// After an action the DOM need only be still this long, on top of the waits
+// for loads, requests and short timers.
+const QUIET = Number(process.env.MISU_BROWSER_QUIET ?? 50);
+const sleep = ms => { if (trace) trace.sleep += ms; return new Promise(r => setTimeout(r, ms)); };
 // "example.com" is https://example.com.
 const href = url => /^[a-z][a-z0-9+.-]*:(?![0-9])/i.test(url) ? url
   : /^(localhost|127\.|\[|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)/.test(url) ? `http://${url}` : `https://${url}`;
@@ -177,7 +184,9 @@ const aDialog = d => `${/^[aeiou]/.test(d.type) ? 'an' : 'a'} ${d.type} dialog "
 // command's output.
 async function connect(url, policy) {
   const ws = new WebSocket(url);
+  const c0 = Date.now();
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = () => reject(new Error('DevTools connection failed')); });
+  if (trace) trace.ws += Date.now() - c0, trace.wsn = (trace.wsn ?? 0) + 1;
   let next = 0;
   const waiting = new Map();
   const listeners = new Map();
@@ -203,11 +212,12 @@ async function connect(url, policy) {
   Object.assign(session, {
     send(method, params = {}, timeout = 20000, sessionId = undefined) {
       const id = raw(method, params, sessionId);
+      const s0 = Date.now(), took = () => { if (trace) { const e = trace.cdp[method] ??= [0, 0]; e[0]++; e[1] += Date.now() - s0; } };
       return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => { waiting.delete(id); reject(new Error(`${method} timed out`)); }, timeout);
+        const timer = setTimeout(() => { waiting.delete(id); took(); reject(new Error(`${method} timed out`)); }, timeout);
         waiting.set(id, {
-          resolve: v => { clearTimeout(timer); resolve(v); },
-          reject: e => { clearTimeout(timer); reject(e); },
+          resolve: v => { clearTimeout(timer); took(); resolve(v); },
+          reject: e => { clearTimeout(timer); took(); reject(e); },
         });
       });
     },
@@ -300,6 +310,7 @@ async function guard() {
 // navigating clears either.
 async function attach(page, policy, navigating) {
   const cdp = await connect(page.webSocketDebuggerUrl, policy);
+  cdp.tab = page.id;
   for (const n of noted(n => n.tab === page.id)) {
     cdp.notes.push(`between commands, ${aDialog(n)} opened and was ${n.accept ? 'accepted' : 'dismissed'}`);
   }
@@ -341,19 +352,39 @@ function preview(path) {
   } catch { return ''; }
 }
 
-// Downloads go to downloadDir instead of a save dialog, and are reported.
-async function downloads() {
+// Downloads go to downloadDir instead of a save dialog, and are reported:
+// only this tab's (its frames', or a tab it opened). Brave tells every
+// session of every download, so agents working at once heard each other's.
+async function downloads(cdp) {
   const browser = await browserSession();
   mkdirSync(downloadDir, { recursive: true });
-  await browser.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadDir, eventsEnabled: true });
+  const opened = new Set();
+  browser.on('Target.targetCreated', p => { if (p.targetInfo.openerId === cdp.tab) opened.add(p.targetInfo.targetId); });
+  await Promise.all([
+    browser.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadDir, eventsEnabled: true }),
+    browser.send('Target.setDiscoverTargets', { discover: true }, 3000).catch(() => {}),
+  ]);
+  const frames = new Set([cdp.tab]);
+  const addFrames = t => { if (!t) return; frames.add(t.frame.id); for (const c of t.childFrames ?? []) addFrames(c); };
+  const readFrames = () => cdp.send('Page.getFrameTree', {}, 2000).then(r => addFrames(r.frameTree), () => {});
+  const ours = f => frames.has(f) || opened.has(f) || cdp.oopifs?.has(f);
+  const pending = new Set();
+  // Our frames are read when one is unknown (a frame added since), so
+  // nothing is asked of the page on the common path.
   const started = new Map(), done = new Map();
-  browser.on('Browser.downloadWillBegin', d => started.set(d.guid, d.suggestedFilename));
+  browser.on('Browser.downloadWillBegin', d => {
+    if (ours(d.frameId)) return started.set(d.guid, d.suggestedFilename);
+    const p = readFrames().then(() => { if (ours(d.frameId)) started.set(d.guid, d.suggestedFilename); pending.delete(p); });
+    pending.add(p);
+  });
   browser.on('Browser.downloadProgress', d => { if (d.state !== 'inProgress') done.set(d.guid, d.state); });
   return {
+    browser,
     count: () => started.size,
     // What downloaded, waiting up to `grace` ms for one to start (the
     // setting ends with this session) and a minute for those that started.
     async finish(grace = 0) {
+      await Promise.all(pending);
       for (const end = Date.now() + grace; !started.size && Date.now() < end;) await sleep(100);
       const until = Date.now() + 60000;
       while ([...started.keys()].some(g => !done.has(g)) && Date.now() < until) await sleep(200);
@@ -380,7 +411,9 @@ async function frameSessions(cdp) {
     for (const [frame, s] of cdp.oopifs) if (s === p.sessionId) cdp.oopifs.delete(frame);
   });
   await autoAttach(cdp, undefined, 3000);
-  await sleep(150);
+  // Frames of other sites attach as events: a moment for them, when there are frames.
+  const tree = await cdp.send('Page.getFrameTree', {}, 2000).catch(() => null);
+  if (!tree || tree.frameTree.childFrames?.length) await sleep(150);
 }
 
 // A frame's element in its parent: where its content starts there, and
@@ -942,12 +975,7 @@ async function point(cdp, target, block = 'center') {
 // Run an input action and say what it caused: a page it led to (a load or
 // an in-page route change, watched for a second), tabs it opened, downloads.
 async function act(cdp, page, state, action) {
-  const tabs = new Set((await pages()).map(p => p.id));
   const location = async () => evaluate(cdp, 'location.href', 1500).catch(() => null);
-  const before = await location() ?? page.url;
-  const titleBefore = await evaluate(cdp, 'document.title', 1500).catch(() => null);
-  const textBefore = await pageText(cdp), controlsBefore = await controlCount(cdp);
-  const listedBefore = await evaluate(cdp, 'window.misuLastListing ?? null', 1500).catch(() => null);
   const frameUrls = async () => {
     const urls = new Map();
     const walk = t => { if (t.frame.parentId) urls.set(t.frame.id, t.frame.url); for (const c of t.childFrames ?? []) walk(c); };
@@ -957,8 +985,11 @@ async function act(cdp, page, state, action) {
     }
     return urls;
   };
-  await frameSessions(cdp);
-  const framesBefore = await frameUrls();
+  // The page before the action, read at once (each a round trip).
+  const [list, at, titleBefore, textBefore, controlsBefore, listedBefore, framesBefore] = await Promise.all([
+    pages(), location(), evaluate(cdp, 'document.title', 1500).catch(() => null), pageText(cdp), controlCount(cdp),
+    evaluate(cdp, 'window.misuLastListing ?? null', 1500).catch(() => null), frameSessions(cdp).then(frameUrls)]);
+  const tabs = new Set(list.map(p => p.id)), before = at ?? page.url;
   // What the action sets off, from events rather than fixed waits: a
   // navigation the page asks for, frames loading, requests in flight, and
   // when the page's DOM last changed.
@@ -976,32 +1007,37 @@ async function act(cdp, page, state, action) {
   });
   // A navigation that fails (or a 204) never commits: it ends here.
   cdp.on('Network.loadingFailed', p => { inflight.delete(p.requestId); if (p.type === 'Document') navEnded = true; });
-  await cdp.send('Network.enable', {}, 2000).catch(() => {});
-  const quietFor = () => evaluate(cdp, `(() => { const w = window; if (!w.misuObserver) { w.misuChanged = 0; w.misuObserver = new MutationObserver(() => { w.misuChanged = performance.now(); }); w.misuObserver.observe(document, { subtree: true, childList: true, characterData: true, attributes: true }); } return performance.now() - w.misuChanged; })()`, 500).catch(() => Infinity);
-  await quietFor();
-  const files = await downloads();
-  await catchPrint(cdp);
+  // How long the DOM has been still, and the page's short timers still to
+  // run (a debounce, a toast after a save, a router's render): waited for.
+  const quietFor = () => evaluate(cdp, `(() => { const w = window; if (!w.misuObserver) { w.misuChanged = 0; w.misuObserver = new MutationObserver(() => { w.misuChanged = performance.now(); }); w.misuObserver.observe(document, { subtree: true, childList: true, characterData: true, attributes: true }); }
+    if (!w.misuTimers) { const timers = w.misuTimers = new Set(), st = w.setTimeout, ct = w.clearTimeout;
+      w.setTimeout = function (f, ms, ...a) { if (typeof f !== 'function') return st.call(w, f, ms, ...a); const id = st.call(w, function () { timers.delete(id); return f.apply(this, a); }, ms); if ((Number(ms) || 0) <= 1000) timers.add(id); return id; };
+      w.clearTimeout = id => { timers.delete(id); return ct.call(w, id); }; }
+    return [performance.now() - w.misuChanged, w.misuTimers.size]; })()`, 500).catch(() => [Infinity, 0]);
+  const [files] = await Promise.all([downloads(cdp), cdp.send('Network.enable', {}, 2000).catch(() => {}), quietFor(), catchPrint(cdp)]);
   // A link to another page is watched longer: in-page routers can take seconds.
+  mark('pre');
   const link = await action();
+  mark('action');
   let url = before;
   const started = Date.now(), cap = link && !same(link, before) ? 5000 : 1500;
   while (Date.now() - started < cap) {
-    await sleep(50);
+    await sleep(25);
     if (requested || loadedNew) break;
     url = await location() ?? (await pages()).find(p => p.id === page.id)?.url ?? before;
     if (url !== before) break;
-    // Settled: nothing loading, the DOM quiet for 150 ms; and either the page
-    // reacted (a change or a request since the action) or 400 ms passed,
-    // for what it does after a delay (a debounced search, a toast).
+    // Settled: nothing loading, no short timer pending (what the page does
+    // after a delay: a debounced search, a toast), the DOM quiet for QUIET ms.
     const elapsed = Date.now() - started;
-    if (elapsed >= 150 && !inflight.size && !frameLoading.size) {
-      const quiet = await quietFor();
+    if (elapsed >= QUIET && !inflight.size && !frameLoading.size) {
+      const [quiet, timers] = await quietFor();
       // Feedback scheduled after a response (a toast) is part of the action's
-      // output. A DOM change can settle sooner than the post-response grace period.
-      const waitingForFeedback = responseAt && Date.now() - responseAt < 400 && quiet >= Date.now() - responseAt;
-      if (!waitingForFeedback && quiet >= 150 && (elapsed >= 400 || requestSeen || quiet < elapsed)) break;
+      // output: a moment for the page to set it up after the response.
+      const waitingForFeedback = responseAt && Date.now() - responseAt < 150 && quiet >= Date.now() - responseAt;
+      if (!timers && !waitingForFeedback && quiet >= QUIET) break;
     }
   }
+  mark('settled');
   // A navigation asked for: it lands, turns into a download, or ends (failed, a 204).
   for (const until = Date.now() + 10000; requested && !loadedNew && !navEnded && !files.count() && Date.now() < until;) await sleep(50);
   url = await location() ?? url;
@@ -1014,12 +1050,15 @@ async function act(cdp, page, state, action) {
     await loaded(cdp);
     if (!loadedNew) {
       // An in-page route: routers swap the content and title after the URL.
-      // Wait until the title is a new one and the DOM is quiet (1.5 s at most,
-      // for routes that keep the title).
-      for (const until = Date.now() + 1500; Date.now() < until;) {
-        await sleep(100);
+      // Wait until the title is a new one, no short timer is pending and the
+      // DOM is quiet (a route that keeps the title: quiet for 150 ms after
+      // 300 ms; 1.5 s at most).
+      for (const until = Date.now() + 1500, from = Date.now(); Date.now() < until;) {
+        await sleep(50);
         const t = await evaluate(cdp, 'document.title', 1500).catch(() => null);
-        if (t !== null && t !== titleBefore && !inflight.size && await quietFor() >= 150) break;
+        if (t === null || inflight.size) continue;
+        const [quiet, timers] = await quietFor();
+        if (!timers && (t !== titleBefore ? quiet >= QUIET : quiet >= 150 && Date.now() - from >= 300)) break;
       }
     }
     await botCheck(cdp);
@@ -1056,10 +1095,9 @@ async function act(cdp, page, state, action) {
       } else said.push('current controls:', current ?? '(could not read current controls; run snapshot)');
     } else if (cdp.brief) said.push(`page: ${url}`);
   }
+  mark('report');
   // Tabs this tab opened (not ones another agent or the user opened meanwhile).
-  const browser = await browserSession();
-  const { targetInfos } = await browser.send('Target.getTargets', {}, 5000).catch(() => ({ targetInfos: [] }));
-  browser.close();
+  const { targetInfos } = await files.browser.send('Target.getTargets', {}, 5000).catch(() => ({ targetInfos: [] }));
   for (const t of targetInfos.filter(t => t.type === 'page' && !tabs.has(t.targetId) && t.openerId === page.id)) {
     state.own.push(t.targetId);
     said.push(`opened tab ${t.targetId}: ${t.url} (use --tab=${t.targetId})`);
@@ -1067,6 +1105,7 @@ async function act(cdp, page, state, action) {
   // A link may download without loading anything (<a download>): Brave
   // saves to our folder only while this session lasts, so wait for it.
   said.push(...await files.finish(link && url === before && !loadedNew ? 1000 : 0));
+  mark('tail');
   saveState(state);
   if (said.length || !cdp.notes.length) await print(said.join('\n') || 'ok');
 }
@@ -1177,7 +1216,7 @@ async function click(cdp, target, files = null) {
     await mouse(cdp, 'mouseMoved', p);
     await mouse(cdp, 'mousePressed', p, { button: 'left', clickCount: 1 });
     await mouse(cdp, 'mouseReleased', p, { button: 'left', clickCount: 1 });
-    for (const until = Date.now() + (files ? 3000 : 150); !cdp.chooser && Date.now() < until;) await sleep(50);
+    for (const until = Date.now() + (files ? 3000 : 60); !cdp.chooser && Date.now() < until;) await sleep(20);
     chooser = cdp.chooser;
   } finally { await intercept(false); }
   if (files) return chooser;
@@ -1498,13 +1537,16 @@ async function loaded(cdp, timeout = 15000) {
   const until = Date.now() + timeout;
   while (Date.now() < until) {
     try { if (await evaluate(cdp, 'document.readyState', 2000) === 'complete') return; } catch { /* navigating */ }
-    await sleep(150);
+    await sleep(50);
   }
 }
 
 // Load a URL in the tab; a URL that downloads saves the file instead.
 async function navigate(cdp, url) {
-  const files = await downloads();
+  const files = await downloads(cdp);
+  let fired = false;
+  cdp.on('Page.loadEventFired', (p, sessionId) => { if (!sessionId) fired = true; });
+  const sent = Date.now();
   const r = await cdp.send('Page.navigate', { url: href(url) });
   // A download aborts the navigation.
   if (r.isDownload || r.errorText === 'net::ERR_ABORTED') {
@@ -1512,7 +1554,8 @@ async function navigate(cdp, url) {
     if (said.length) return said.join('\n');
   }
   if (r.errorText) fail(`${href(url)}: ${r.errorText}`);
-  await sleep(200);
+  // The new document's load (the old one's readyState until it commits).
+  while (!fired && Date.now() - sent < 200) await sleep(25);
   await loaded(cdp);
   await files.finish();
   await botCheck(cdp);
@@ -1579,10 +1622,12 @@ async function open(url, state, fresh = false, pageOnly = false) {
   state.current = page.id;
   saveState(state);
   busy(true, page.id);
+  mark('tab');
   const cdp = await attach(page, undefined, true);
   try {
     if (!fresh) await toFront(cdp, page.id);
     const note = (fresh || reuse) && url && url !== 'about:blank' ? await navigate(cdp, url) : null;
+    mark('loaded');
     if (!pageOnly) {
       const title = await evaluate(cdp, 'document.title').catch(() => '');
       await print(JSON.stringify({ tab: page.id, title, url: await evaluate(cdp, 'location.href').catch(() => url), profile, port }));
@@ -1873,6 +1918,7 @@ async function main() {
     hard = as.endsWith('--hard');
     [command, ...rest] = [as.split(' ')[0]];
   }
+  mark('wm');
   const state = loadState();
   if (command === 'open') {
     busy(true);
@@ -1885,9 +1931,8 @@ async function main() {
     await browser.send('Browser.close', {}, 3000).catch(() => {});
     return;
   }
-  if (!(await up())) fail('not running; use open');
+  const list = await pages().catch(() => fail('not running; use open'));
   startGuard();
-  const list = await pages();
   state.own = state.own.filter(id => list.some(p => p.id === id));
   state.keep = state.keep.filter(id => state.own.includes(id));
   if (command === 'tabs') {
@@ -1933,6 +1978,7 @@ async function main() {
   saveState(state);
   busy(true, tabId);
   const cdp = await attach(page, opts.dialog, ['goto', 'reload', 'back', 'forward'].includes(command));
+  mark('attached');
   // Shorter summaries where the output is the point (JSON, a scan's views).
   cdp.brief = jsonOutput || command === 'scan';
   cdp.find = opts.find;
@@ -2157,7 +2203,7 @@ const started = Date.now();
 function logged(code, error) {
   if (!process.env.MISU_BROWSER_LOG || process.argv[2] === '--guard') return;
   try {
-    appendFileSync(process.env.MISU_BROWSER_LOG, JSON.stringify({ at: new Date(started).toISOString(), state: stateName, ...(asName && { as: asName }), args: process.argv.slice(2), ms: Date.now() - started, code, ...(error && { error }) }) + '\n');
+    appendFileSync(process.env.MISU_BROWSER_LOG, JSON.stringify({ at: new Date(started).toISOString(), state: stateName, ...(asName && { as: asName }), args: process.argv.slice(2), ms: Date.now() - started, code, ...(error && { error }), ...(trace && { trace }) }) + '\n');
   } catch { /* no log then */ }
 }
 
@@ -2200,8 +2246,6 @@ async function task(argv) {
   const state = process.env.MISU_BROWSER_STATE || `misu-task-${process.pid}-${Date.now().toString(36)}`;
   const env = { ...process.env, MISU_BROWSER_STATE: state, MISU_BROWSER_TASK: '1' };
   const browser = (...a) => { try { return execFileSync('misu-ai-browser', a, { env, encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return e.stdout ?? ''; } };
-  // Its own housekeeping stays out of a command log (the eval's counts the agent's commands).
-  const quiet = (...a) => { try { return execFileSync('misu-ai-browser', a, { env: { ...env, MISU_BROWSER_LOG: '' }, encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return e.stdout ?? ''; } };
 
   // Files the task names (to upload, say) and its downloads: their folders
   // open to its shell, which otherwise reaches only its own empty folder.
@@ -2250,21 +2294,31 @@ async function task(argv) {
       { ...env, CLAUDE_CODE_PROMPT_CACHE_TTL: ttl, CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
         CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }];
   const lines = [];
+  // MISU_BROWSER_TRACE: when the agent started, answered and exited, and the close, to LOG.task.
+  const tt = { open: Date.now() - T0 };
   const code = await new Promise(resolve => {
     const child = spawn(cmd, cmdArgs, { cwd: work, stdio: ['ignore', 'pipe', codex ? 'ignore' : 'inherit'], env: cmdEnv });
     let buf = '';
-    child.stdout.on('data', d => { buf += d; let at; while ((at = buf.indexOf('\n')) >= 0) { lines.push(buf.slice(0, at)); buf = buf.slice(at + 1); } });
+    child.stdout.on('data', d => { tt.first ??= Date.now() - T0; if (/"type":"result"/.test(d)) tt.result ??= Date.now() - T0; buf += d; let at; while ((at = buf.indexOf('\n')) >= 0) { lines.push(buf.slice(0, at)); buf = buf.slice(at + 1); } });
     const timer = setTimeout(() => child.kill('SIGTERM'), timeout);
-    child.on('close', c => { clearTimeout(timer); if (buf) lines.push(buf); resolve(c); });
+    child.on('close', c => { tt.exited = Date.now() - T0; clearTimeout(timer); if (buf) lines.push(buf); resolve(c); });
   });
   rmSync(work, { recursive: true, force: true });
   if (process.env.MISU_BROWSER_TASK_TRANSCRIPT) writeFileSync(process.env.MISU_BROWSER_TASK_TRANSCRIPT, lines.join('\n') + '\n');
 
-  // Its tabs, closed but those it kept.
-  for (const l of quiet('tabs').split('\n').filter(l => l.includes('"id"'))) {
-    const t = JSON.parse(l.replace(/^\*?\s*/, '').replace(/ \(not yours\)$/, ''));
-    if (!t.kept) quiet('close-tab', t.id);
+  // Its tabs, closed but those it kept (here: a command each started a process).
+  {
+    const file = `${profile}/misu-tabs-${state.replace(/[^A-Za-z0-9_.-]/g, '')}.json`;
+    let s = null;
+    try { s = JSON.parse(readFileSync(file, 'utf8')); } catch { /* no tabs */ }
+    if (s) {
+      const live = new Set((await pages().catch(() => [])).map(p => p.id));
+      const own = (s.own ?? []).filter(id => live.has(id)), keep = (s.keep ?? []).filter(id => own.includes(id));
+      await Promise.all(own.filter(id => !keep.includes(id)).map(id => fetch(`${api}/json/close/${id}`).catch(() => {})));
+      writeFileSync(file, JSON.stringify({ own: keep, keep, current: keep.at(-1) ?? null }));
+    }
   }
+  if (trace && process.env.MISU_BROWSER_LOG) try { appendFileSync(process.env.MISU_BROWSER_LOG + '.task', JSON.stringify({ ...tt, closed: Date.now() - T0 }) + '\n'); } catch {}
 
   const events = lines.map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const k = n => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n ?? 0);

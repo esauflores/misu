@@ -24,6 +24,10 @@ One run of all 18 tasks × 2 each, through the same command, 2026-11-25:
 | Worst attempt, tokens in | 74k | 173k |
 | Wrong RESULT lines · tabs left | 0 · 0 | 4 · 0 |
 
+Speed after the 2026-11-28 rounds (below): a median attempt of 18 s
+against 19–20 s for controls run between, the agent's browser commands
+3.7 s an attempt (4.7 s), a click 0.9 s (1.4 s).
+
 Haiku is the default and the reference for every change. Luna's misses were
 its own choices: the wrong mug after a correct `scan` of every page, a
 calendar date past the first one available, a card dragged by guessed
@@ -150,6 +154,88 @@ mechanism (the turns it meant to remove are gone, none took their place).
 A single failure is noise unless it is new in kind (a wrong item bought, a
 wrong RESULT line); a new kind blocks the variant whatever it saves.
 Anything else is flat: drop it, and add it to "Tried and dropped".
+
+## Speed rounds (2026-11-28)
+
+Judged on the median attempt's wall time (`secs`), with the pass rate and
+cost index as guards, Haiku, two full runs per variant. The laptop ran
+them on battery in power-saver (8 cores, load about 9 while 9 agents run),
+so CPU contention moves everything: the morning's controls ran at 17.4 and
+18.3 s, the ones interleaved with round 3 at 19.4 and 20.2 s.
+`MISU_BROWSER_TRACE=1` adds each command's phases (marks), sleeps,
+DevTools round trips by method and node's start to the command log, and
+the task's own phases (open, agent's first event, result, exit, close) to
+`LOG.task`.
+
+**Where an attempt went** (control, medians): wall 17.4–18.3 s = the
+model's API 5.0–5.2 s + the agent's browser commands 3.9–4.6 s (mean
+5.4–6.6 s, ~3.5 commands) + the rest of Claude Code 1.2–1.3 s + outside
+`claude` 4.8–5.2 s. Outside: the host-open 2.3 s (2.6 s from the task's
+start; p90 7.6 s, the first wave of a run starting Brave: window 0.55 s,
+navigate and load 1.0 s with a fixed 200 ms sleep and 150 ms polls, the
+listing 0.7 s), Claude's start to its first event 1.2 s, the close 0.8 s
+(`tabs` and `close-tab`, a process each). A click took 1.17 s: the
+process and its attach 0.33 s (node 0.11 s), the page read before the
+action 0.22 s (eight round trips in turn and a 150 ms sleep for frames
+there were none of), the click 0.24 s (150 ms for a file chooser), the
+settle 0.35 s (150 ms of DOM quiet at least, 400 ms when nothing reacted),
+the report 0.13 s; 600 ms of it fixed sleeps (form 800 ms, upload 1.3 s).
+
+1. **Dropped: Claude started while the page opens** (`--input-format
+   stream-json`, the task on stdin once the page is in it): median attempt
+   19.1 and 19.8 s against 17.4 and 18.3; cost index −1.1%. The agent's
+   first event came 0.16 s after the open, so Claude's start was hidden,
+   but the open slowed from 2.3 to 3.0 and 4.7 s: with the CPU busy, the
+   two starts compete instead of overlapping (headless round 11 had found
+   nothing to gain for the opposite reason, its open taking 0.25 s).
+2. **Auto-wait, as headless round 10:** after an action the DOM need only
+   be still for 50 ms (`MISU_BROWSER_QUIET`; it was 150 ms, and 400 ms when
+   nothing reacted), on top of the waits for loads, requests and the
+   page's short timers (≤1 s, counted by a `setTimeout` wrapper put in with
+   the DOM observer: the search's 350 ms debounce, the toast 300 ms after a
+   save, the SPA's render); 150 ms after a response for its feedback
+   (was 400); the frame sleep only when the page has frames; a file
+   chooser looked for 60 ms (was 150); loads polled every 50 ms, a
+   navigation's fixed 200 ms replaced by its load event. Click 1.17 →
+   0.93 s, the agent's commands 3.9–4.6 → 3.3–3.6 s an attempt; wall 18.4
+   and 19.5 s (flat against the morning's controls, the host-open and
+   Claude's start slower by as much); cost index −0.4%, 36/36 twice, no
+   wrong clicks (failed commands 3 a run: sliders filled, Haiku's own).
+   Kept with round 3.
+3. **Kept: round 2 plus fewer round trips and an in-process close**
+   (median attempt 18.3 and 17.9 s against 19.4 and 20.2 s for the
+   controls run between them, in the order variant, control, variant,
+   control; mean 19.2 against 21.6 s). The page's state before an action
+   is read at once (`Promise.all`: tabs, URL, title, text, controls, last
+   listing, frames; the download watch, `Network.enable`, the print stub);
+   the tabs an action opened are read on the download watch's DevTools
+   connection instead of a new one; a command no longer asks
+   `/json/version` before `/json/list`; the task closes its tabs itself
+   (its state file and `/json/close`) instead of starting `tabs` and
+   `close-tab`. Split against those controls: the agent's commands 4.7 →
+   3.7 s an attempt (mean 6.7 → 5.0 s; click 1.43 → 0.93 s, fill 1.65 →
+   0.84 s, key 1.38 → 0.78 s, form 2.32 → 1.91 s, text 0.55 → 0.36 s), the
+   close 0.8 → 0.2 s, outside `claude` 6.6 → 5.3 s; the host-open and the
+   model unchanged (2.7 and 5.0 s). Cost index +1.9% (spreads 5% and 5%),
+   −0.3% against the first control pair; 36/36 twice; failed commands 2 a
+   run (sliders filled, a `run` step with several "Add to cart"), no wrong
+   RESULT lines.
+
+**Next.** The host-open is now the largest piece the tool owns (2.7 s
+median, p90 8 s): a spare window or tab kept ready for the next task, the
+listing built in the same process, fewer `misu-ai-browser` processes (a
+daemon or a persistent DevTools connection, as headless round 13: node and
+the attach are 0.3 s a command).
+
+**Fixed: parallel agents told of each other's downloads.**
+`Browser.downloadWillBegin` reaches every session, so in every run of the
+day, controls included, 1–4 attempts of other tasks were told "downloaded
+…/report-march.csv" from the download task. A command now reports only
+downloads from its own tab's frames, or from a tab it opened (by the
+event's `frameId`). By hand, one agent clicking during another's download:
+told of it 3 times in 4 before, 0 in 4 after, the downloading agent getting
+its own 4 in 4; `run.mjs download dialog editor`: 6/6, the file only in the
+download attempts.
 
 # misu-ai-browser-headless: the same tasks headless, in code mode
 
