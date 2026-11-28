@@ -628,6 +628,34 @@ impl State {
         })
     }
 
+    /// Whether `pos` is within `X11_EDGE` of the edge of the X11 window
+    /// (xwayland-satellite's) whose own surface `surface` is, unless it is
+    /// full screen. Frameless X11 apps (Steam) set a resize cursor there,
+    /// inside their geometry, and satellite has no way to tell them wm
+    /// doesn't resize (it passes on full screen only, not maximized or
+    /// tiled); a full-screen game keeps its cursor at the screen's edges.
+    pub fn on_x11_edge(&self, seat: usize, surface: &WlSurface, pos: Point<f64, Logical>) -> bool {
+        let x11 = surface.client().is_some_and(|client| {
+            client
+                .get_data::<ClientState>()
+                .and_then(|data| data.app.get().cloned().flatten())
+                .is_some_and(|app| app.command.first().is_some_and(|c| c.ends_with("xwayland-satellite")))
+        });
+        if !x11 {
+            return false;
+        }
+        let Some((window, render_loc)) = self.window_under(seat, pos) else { return false };
+        let ws = &self.workspaces[&self.seats[seat].workspace];
+        if window.toplevel().is_none_or(|t| t.wl_surface() != surface) || ws.is_fullscreen(&window) {
+            return false;
+        }
+        let mut rect = window.geometry();
+        rect.loc += render_loc;
+        let at = pos - rect.loc.to_f64();
+        let (w, h) = (f64::from(rect.size.w), f64::from(rect.size.h));
+        at.x < X11_EDGE || at.y < X11_EDGE || at.x >= w - X11_EDGE || at.y >= h - X11_EDGE
+    }
+
     /// The seat whose workspace a new window goes to: the one that launched
     /// its process (or one it descends from, which inherits `LAUNCH_ENV`,
     /// even through double forks), else the one the host drives.
@@ -1157,6 +1185,10 @@ pub fn window_info(window: &Window) -> (Option<String>, Option<String>) {
     })
 }
 
+/// How far in from an X11 window's edges its resize cursor is not drawn
+/// (see `State::on_x11_edge`); Steam's band is a few pixels.
+const X11_EDGE: f64 = 8.0;
+
 /// Per-client data.
 #[derive(Default)]
 pub struct ClientState {
@@ -1196,6 +1228,9 @@ pub struct SeatData {
     pub animate: bool,
     /// The cursor its pointer shows: what the app under it asks for.
     pub cursor: CursorImageStatus,
+    /// Whether its pointer is on an X11 window's edge (see
+    /// `State::on_x11_edge`): the default cursor shows instead of `cursor`.
+    pub on_x11_edge: bool,
     /// Whether its pointer has moved or clicked yet: until it has, only the
     /// seat itself sees it, so an idle seat leaves no pointer on screen.
     pub pointer_used: bool,
@@ -1260,6 +1295,7 @@ impl Seats {
             menu: None,
             animate: true,
             cursor: CursorImageStatus::default_named(),
+            on_x11_edge: false,
             pointer_used: false,
             pointer_under: None,
             pressed: None,

@@ -175,7 +175,12 @@ impl State {
     /// The cursor seat `i` shows: its carrier's, set by the app it carries
     /// it into, while it has one.
     fn cursor_of(&self, i: usize) -> CursorImageStatus {
-        self.seats[self.seats[i].carrier.map_or(i, |(c, _)| c)].cursor.clone()
+        let data = &self.seats[self.seats[i].carrier.map_or(i, |(c, _)| c)];
+        // No resize cursor on an X11 window's edge: wm doesn't resize.
+        if data.on_x11_edge && matches!(data.cursor, CursorImageStatus::Surface(_)) {
+            return CursorImageStatus::default_named();
+        }
+        data.cursor.clone()
     }
 
     /// Only the user seat's pointer is drawn while locked.

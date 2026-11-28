@@ -350,6 +350,7 @@ impl State {
 
     pub fn pointer_motion(&mut self, seat: usize, pos: Point<f64, Logical>, time: InputTime) {
         let under = self.surface_under(seat, pos);
+        self.seats.list[seat].on_x11_edge = under.as_ref().is_some_and(|(s, _)| self.on_x11_edge(seat, s, pos));
         self.seats.list[seat].pointer_under = under.clone();
         // Over nothing (the background), the default cursor: no app sets it.
         if under.is_none() {
