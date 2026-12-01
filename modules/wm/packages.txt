@@ -1,6 +1,8 @@
 rust
 pkgconf
 seatd
+# wm asks it for realtime priority (draws on time while apps keep the CPUs busy).
+rtkit
 libinput
 libdisplay-info
 xwayland-satellite

@@ -1456,3 +1456,20 @@ pub fn new_output(name: &str, model: &str, serial: &str, size: Size<i32, Physica
     output.set_preferred(mode);
     output
 }
+
+/// `command` starts in a session of its own, so the kernel puts it in its own
+/// CPU group (autogroup): a busy app then competes with wm as one group, not
+/// thread for thread inside wm's. Apps still close with wm (their Wayland
+/// connection ends), and the seat that launched one is still found through
+/// its parents' environment.
+pub fn own_session(command: &mut std::process::Command) -> &mut std::process::Command {
+    use std::os::unix::process::CommandExt;
+    // Safety: setsid is async-signal-safe; it only fails for a group leader,
+    // which a forked child is not.
+    unsafe {
+        command.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        })
+    }
+}

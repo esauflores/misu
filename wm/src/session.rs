@@ -140,6 +140,7 @@ impl State {
         for entry in entries {
             let seat = entry.seat.min(self.seats.list.len() - 1);
             let mut command = std::process::Command::new(&entry.app.command[0]);
+            crate::state::own_session(&mut command);
             command.args(&entry.app.command[1..]).env(LAUNCH_ENV, seat.to_string());
             if entry.app.cwd.is_dir() {
                 command.current_dir(&entry.app.cwd);

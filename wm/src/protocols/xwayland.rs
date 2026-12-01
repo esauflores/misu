@@ -66,7 +66,7 @@ impl State {
     }
 
     fn run_satellite(&mut self, display: String) {
-        let child = Command::new("xwayland-satellite").arg(&display).stdin(Stdio::null()).spawn();
+        let child = crate::state::own_session(&mut Command::new("xwayland-satellite")).arg(&display).stdin(Stdio::null()).spawn();
         let mut child = match child {
             Ok(child) => child,
             Err(err) => {

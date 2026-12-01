@@ -1343,11 +1343,11 @@ mod draw_clock {
     #[test]
     fn leaves_the_slowest_recent_draw_and_a_margin() {
         let mut clock = DrawClock::default();
-        assert_eq!(clock.budget(PERIOD), MS(2), "never less than 2 ms");
+        assert_eq!(clock.budget(PERIOD), MS(3), "never less than the 3 ms margin");
         clock.drew(MS(3));
         clock.drew(MS(1));
-        // 3 ms decayed once (2.85 ms), plus the 1.5 ms margin
-        assert_eq!(clock.budget(PERIOD), Duration::from_micros(4350));
+        // 3 ms decayed once (2.85 ms), plus the 3 ms margin
+        assert_eq!(clock.budget(PERIOD), Duration::from_micros(5850));
         clock.drew(MS(30));
         assert_eq!(clock.budget(PERIOD), PERIOD / 2, "at most half a refresh");
     }
@@ -1441,5 +1441,26 @@ mod seats {
         assert!(!shares_seats(&command(&["/usr/bin/zeditor", "xdg-desktop-portal-gtk"])));
         assert!(!shares_seats(&command(&["/opt/xdg-desktop-portal-gtk/bin/brave"])));
         assert!(!shares_seats(&[]));
+    }
+}
+
+mod spawn {
+    use wm::state::own_session;
+
+    /// An app wm starts leads a session of its own (so its own CPU group),
+    /// not wm's.
+    #[test]
+    fn own_session_leads_its_session() {
+        let out = own_session(&mut std::process::Command::new("sh"))
+            .args(["-c", "echo $$; ps -o sid= -p $$"])
+            .output()
+            .unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        let mut lines = text.split_whitespace();
+        let (pid, sid) = (lines.next().unwrap(), lines.next().unwrap());
+        assert_eq!(pid, sid);
+        let ours = std::fs::read_to_string("/proc/self/stat").unwrap();
+        let our_sid = ours.rsplit(')').next().unwrap().split_whitespace().nth(3).unwrap().to_string();
+        assert_ne!(sid, our_sid);
     }
 }

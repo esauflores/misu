@@ -16,7 +16,7 @@ use smithay::{
             compositor::{DrmCompositor, FrameFlags, PrimaryPlaneElement},
             exporter::gbm::GbmFramebufferExporter,
         },
-        egl::{EGLContext, EGLDisplay},
+        egl::{EGLContext, EGLDisplay, context::ContextPriority},
         input::{
             ButtonState, Event, InputEvent, InputTime, KeyState, KeyboardKeyEvent, PointerButtonEvent, Switch,
             SwitchState, SwitchToggleEvent,
@@ -430,7 +430,12 @@ impl Hardware {
         let gbm = GbmDevice::new(fd.device_fd())?;
         // SAFETY: GBM and the EGL context outlive the renderer and its surfaces.
         let display = unsafe { EGLDisplay::new(gbm.clone())? };
-        let context = EGLContext::new(&display)?;
+        // High GPU priority, as niri and cosmic-comp: i915 runs wm's frame
+        // before work the apps queued (busy agents' Brave), which otherwise
+        // stalls wm in the driver mid-draw. Needs CAP_SYS_NICE; without it
+        // Mesa keeps the normal priority.
+        let context = EGLContext::new_with_priority(&display, ContextPriority::High)?;
+        tracing::info!(priority = ?context.get_context_priority(), "GPU context");
         let egl = started.elapsed();
         let renderer = unsafe { GlesRenderer::new(context)? };
         tracing::info!(?opened, ?egl, ready = ?started.elapsed(), "GPU {} started", path.display());
@@ -581,6 +586,8 @@ impl Hardware {
                 }
                 let late = surface.draw_at.take().map(|at| now.saturating_duration_since(at));
                 let started = Instant::now();
+                let cpu = super::thread_cpu();
+                let run_wait = super::thread_queued();
                 let output = state.screens[&surface.screen].output.clone();
                 let refresh = output.current_mode().map_or(60_000, |mode| mode.refresh).max(1);
                 surface.next_frame = now + Duration::from_secs_f64(1000.0 / refresh as f64);
@@ -589,7 +596,9 @@ impl Hardware {
                     &mut gpu.renderer,
                     &elements,
                     BACKGROUND,
-                    FrameFlags::empty(),
+                    // The pointer on the cursor plane, as niri: moving it
+                    // draws nothing. Overlay planes stay off (niri found them slow).
+                    FrameFlags::ALLOW_CURSOR_PLANE_SCANOUT,
                 ) {
                     Ok(frame) => frame,
                     Err(err) => {
@@ -619,6 +628,8 @@ impl Hardware {
                         surface.drawn = Some(super::Drawn {
                             late,
                             took: started.elapsed(),
+                            cpu: super::thread_cpu().saturating_sub(cpu),
+                            queued: super::thread_queued().saturating_sub(run_wait),
                             ready: surface.flipped_at.map(|flipped| queued.saturating_duration_since(flipped)),
                         });
                         surface.clock.drew(started.elapsed());

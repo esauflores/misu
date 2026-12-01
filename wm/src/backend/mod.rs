@@ -50,12 +50,30 @@ struct Window {
 
 /// How a frame meant for the next refresh was drawn: how long after its
 /// time the draw started (unset: drawn at once, on a commit or input), how
-/// long it took, and when it was ready, from the flip before.
+/// long it took (and how much of that wm's thread ran: less means the CPU
+/// was busy with others), and when it was ready, from the flip before.
 #[derive(Debug, Clone, Copy)]
 pub struct Drawn {
     pub late: Option<Duration>,
     pub took: Duration,
+    pub cpu: Duration,
+    /// Of the rest, how long it waited for a CPU (the rest it was blocked).
+    pub queued: Duration,
     pub ready: Option<Duration>,
+}
+
+/// How long wm's thread has waited on a run queue for a CPU.
+pub fn thread_queued() -> Duration {
+    let text = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap_or_default();
+    Duration::from_nanos(text.split_whitespace().nth(1).and_then(|n| n.parse().ok()).unwrap_or(0))
+}
+
+/// CPU time wm's thread has run.
+pub fn thread_cpu() -> Duration {
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // Safety: a valid timespec to write.
+    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut ts) };
+    Duration::new(ts.tv_sec as u64, ts.tv_nsec as u32)
 }
 
 impl Window {
@@ -113,6 +131,8 @@ impl Window {
             "misses": self.misses.iter().map(|m| serde_json::json!({
                 "late_ms": m.late.map(ms),
                 "draw_ms": ms(m.took),
+                "cpu_ms": ms(m.cpu),
+                "queued_ms": ms(m.queued),
                 "ready_ms": m.ready.map(ms),
             })).collect::<Vec<_>>(),
         })
@@ -185,7 +205,8 @@ pub struct DrawClock {
 }
 
 impl DrawClock {
-    const MARGIN: Duration = Duration::from_micros(1500);
+    // 3 ms, as cosmic-comp: the GPU finishes after the CPU part `drew` sees.
+    const MARGIN: Duration = Duration::from_millis(3);
     const STEP: Duration = Duration::from_millis(1);
     const FORGIVE: u32 = 600;
 
@@ -222,6 +243,11 @@ fn render_node(renderer: &GlesRenderer) -> Option<DrmNode> {
         .flatten()
 }
 
+/// The least time between frame callbacks for a window no screen shows, on a
+/// seat's workspace and elsewhere.
+const HIDDEN_SEATED_FRAME: Duration = Duration::from_millis(100);
+const HIDDEN_FRAME: Duration = Duration::from_millis(995);
+
 impl State {
     /// Frame callbacks for what the screens `shown` picks show, and (for
     /// `None`) the windows no screen shows, which use `fallback`.
@@ -233,7 +259,14 @@ impl State {
                 continue;
             }
             let output = screen.map_or(fallback, |id| &self.screens[&id].output);
-            window.send_frame(output, elapsed, None, |_, _| Some(output.clone()));
+            // No screen shows it: far fewer frames, as niri (which sends
+            // none). A seat's workspace (the agent's) keeps 10 a second, so
+            // pages and apps an agent drives there still move on; others 1.
+            let throttle = screen.is_none().then(|| {
+                let seated = self.workspace_of(window).is_some_and(|ws| self.seats.list.iter().any(|s| s.workspace == ws));
+                if seated { HIDDEN_SEATED_FRAME } else { HIDDEN_FRAME }
+            });
+            window.send_frame(output, elapsed, throttle, |_, _| Some(output.clone()));
         }
         self.layers_frame(elapsed, &shown);
         self.lock_frame(elapsed, &shown);

@@ -516,7 +516,7 @@ impl State {
         match action {
             Action::Spawn(command) => {
                 // Its windows open on this seat's workspace (see `home_seat`).
-                let spawned = std::process::Command::new("sh")
+                let spawned = crate::state::own_session(&mut std::process::Command::new("sh"))
                     .arg("-c")
                     .arg(&command)
                     .env(LAUNCH_ENV, seat.to_string())

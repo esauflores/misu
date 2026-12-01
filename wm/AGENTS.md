@@ -97,7 +97,8 @@ mise install                                   # Rust, pinned in mise.toml
   own `Space`.
 - **Workspaces** have stable ids in one HashMap; each screen holds an ordered
   Vec of ids, made on demand.
-- **Launching**: `spawn` sets `WM_LAUNCH_SEAT` and notes the child's pid.
+- **Launching**: `spawn` sets `WM_LAUNCH_SEAT`, starts the child in its own
+  session and notes its pid.
   A new window's client process, or its nearest ancestor (via
   `/proc/<pid>/stat`), that wm spawned or whose `/proc/<pid>/environ` has
   the variable names the seat, so a window opens on its launcher's
@@ -121,8 +122,19 @@ mise install                                   # Rust, pinned in mise.toml
   e2e run.
 - **Control socket** (path in README): one plain-text line in, one JSON line out.
   `subscribe` keeps the connection and streams events, found by diffing a
-  snapshot of seats, screens and windows after each turn of the loop.
+  snapshot of seats, screens and windows at most once a frame (16 ms; a
+  timer catches a turn's last change). The session file is written at
+  most once a second, and on exit.
 - **One thread**: calloop serializes everything, so seats can't race.
+- **On time under load** (measured with agents' apps busy on every CPU):
+  the thread is realtime (`SCHED_RR` 10 from rtkit, `RLIMIT_RTTIME` 200 ms,
+  reset on fork; `main.rs` `realtime`), the GPU context high priority,
+  apps started in their own session (`own_session`: their own CPU group),
+  windows no screen shows get frame callbacks at most 10 a second on a
+  seat's workspace and once a second elsewhere, the pointer is on the
+  cursor plane, and the release build is fat-LTO. `wm msg stats` misses
+  say how long a draw took, how much of it wm ran (`cpu_ms`) and waited
+  for a CPU (`queued_ms`).
 
 ## Where things are
 
@@ -156,7 +168,7 @@ mise install                                   # Rust, pinned in mise.toml
 
 ## Status
 
-Tests: 70 unit plus the e2e run; clippy clean.
+Tests: 72 unit plus the e2e run; clippy clean.
 
 wm replaced scroll in six steps, each tested in Misu's KVM VM
 (`/opt/misu/test/vm.sh`, see Misu's `AGENTS.md`) before the next: the
