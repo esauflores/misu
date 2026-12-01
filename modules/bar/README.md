@@ -42,7 +42,7 @@ Plugins: `audio`, `battery`, `bluetooth`, `calendar` (the clock), `notifications
 `agent` (seat 1 as a robot in the rail's middle, after record: it pulses while the agent works and opens a card with the On/Off switch, what the agent is doing and a row to its workspace; wm takes the switch only from the bar right after a real click, never as a command; hidden with one seat),
 `mpris`, `network`,
 `record` (screen recording over `wm`'s `misu-record`; a rail button and Super+Shift+R open it, a red dot while recording stops it),
-`settings` (the capture modes, whether the bar and the notification popups show in screenshots, shares and recordings, over `misu-bar-mode`; the cog at the rail's end),
+`settings` (invisible mode: whether the bar and the notification and volume popups show in screenshots, shares and recordings, over `misu-bar-mode`; under the brand mark),
 `launcher` (app search over the desktop entries; no rail button, Super+Space opens it),
 `clipboard` (cliphist history with image thumbnails; no rail button, Super+Shift+V opens it),
 `wallpaper` (a grid of `~/Pictures/Wallpapers` over `wm`'s `misu-wall`; no rail button, Super+Shift+Q opens it),

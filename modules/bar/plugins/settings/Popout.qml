@@ -6,11 +6,7 @@ import Quickshell.Io
 import "../../popouts"
 import qs.services
 
-// Settings card (the rail's cog): the capture modes, whether the bar
-// (Super+Shift+H too) and the notification and volume/brightness popups show
-// in screenshots, screen shares and recordings (misu-bar-mode). Each mode is
-// read from misu-bar-mode's state file, watched, so a switch by key shows
-// here too.
+// Settings card: invisible mode (misu-bar-mode), read from its watched state file.
 PopoutBody {
     id: root
 
@@ -19,7 +15,6 @@ PopoutBody {
     readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/rice/"
     readonly property var modes: [{ id: "visible", label: "Visible" }, { id: "invisible", label: "Invisible" }]
     property string barMode: "invisible"
-    property string notifMode: "invisible"
 
     FileView {
         path: root.stateDir + "bar-mode"
@@ -28,14 +23,6 @@ PopoutBody {
         onFileChanged: reload()
         onLoaded: root.barMode = text().trim() === "visible" ? "visible" : "invisible"
         onLoadFailed: root.barMode = "invisible"
-    }
-    FileView {
-        path: root.stateDir + "notifications-mode"
-        watchChanges: true
-        printErrors: false
-        onFileChanged: reload()
-        onLoaded: root.notifMode = text().trim() === "visible" ? "visible" : "invisible"
-        onLoadFailed: root.notifMode = "invisible"
     }
 
     implicitWidth: 260 * root.s
@@ -60,7 +47,7 @@ PopoutBody {
         PopoutSetting {
             width: parent.width
             s: root.s
-            name: "Bar"
+            name: "Bar & popups"
             options: root.modes
             value: root.barMode
             onPicked: id => {
@@ -68,23 +55,12 @@ PopoutBody {
                 Quickshell.execDetached(["misu-bar-mode", id]);
             }
         }
-        PopoutSetting {
-            width: parent.width
-            s: root.s
-            name: "Notifications"
-            options: root.modes
-            value: root.notifMode
-            onPicked: id => {
-                root.notifMode = id;
-                Quickshell.execDetached(["misu-bar-mode", "notifications", id]);
-            }
-        }
-        // what the modes mean, once for both rows
+        // what the modes mean
         Text {
             x: 7 * root.s
             width: parent.width - x
             topPadding: 2 * root.s
-            text: "Visible: shows in screenshots and shares"
+            text: "Invisible: hidden from captures"
             color: Theme.cardInkDim
             font.family: Theme.fontPrimary
             font.pixelSize: Theme.h6 * root.s

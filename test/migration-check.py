@@ -22,17 +22,15 @@ with tempfile.TemporaryDirectory() as directory:
         result = subprocess.run([BIN / 'misu-wm-config'], env=env, text=True,
                                 capture_output=True, check=True)
         return json.loads(Path(result.stdout.strip()).read_text())
-    # with no modes saved, the bar and the notification popups are invisible:
-    # left out of captures
+    # with no mode saved, invisible mode: the bar and the popups are left out
+    # of captures
     hidden = ['misu', 'misu-edge', 'misu-notifications', 'misu-osd']
     expected = json.loads(source) | {'uncaptured_layers': hidden}
     assert generate() == expected
     state.mkdir(parents=True, exist_ok=True)
-    for name in ('bar-mode', 'notifications-mode'):
-        (state / name).write_text('visible\n')
+    (state / 'bar-mode').write_text('visible\n')
     assert generate()['uncaptured_layers'] == json.loads(source).get('uncaptured_layers', [])
-    for name in ('bar-mode', 'notifications-mode'):
-        (state / name).unlink()
+    (state / 'bar-mode').unlink()
     assert generate() == expected
     colors = {'seats': ['#ff0000', '#0000ff'], 'inactive': '#101010'}
     (state / 'wm-colors.json').write_text(json.dumps(colors))

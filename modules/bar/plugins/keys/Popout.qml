@@ -144,7 +144,7 @@ PopoutBody {
         "spawn misu-lock": "lock the screen",
         "spawn misu-shot region": "screenshot a region",
         "spawn misu-shot output": "screenshot the screen",
-        "spawn misu-bar-mode toggle": "bar in screenshots: show / hide",
+        "spawn misu-bar-mode toggle": "invisible mode (bar and popups in captures)",
         "spawn misu-record toggle": "record the screen",
         "spawn foot": "launch terminal",
         "spawn nautilus": "launch Nautilus"
