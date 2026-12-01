@@ -2,10 +2,10 @@
 // copies of fixtures/proj and fixtures/other, UNTRUSTED a copy of
 // fixtures/other outside every trusted folder) and how the result is
 // judged. check(state, files, run) gets the agent's Zed as
-// `misu-ai-zed state --json` saw it after the run, `files` to read the
+// `misu-ai-editor state --json` saw it after the run, `files` to read the
 // project's files as they are now, and run.untrustedTrusted (whether
 // UNTRUSTED was trusted during the run). A task may open things first
-// (setup: misu-ai-zed's arguments).
+// (setup: misu-ai-editor's arguments).
 const windows = s => s.windows ?? [];
 const activeTabs = w => w.panes.map(p => p.tabs.find(t => t.active)).filter(Boolean);
 const shows = (s, rel, line) => windows(s).some(w => activeTabs(w).some(t => t.path?.endsWith(`/${rel}`) && (line == null || t.line === line)));

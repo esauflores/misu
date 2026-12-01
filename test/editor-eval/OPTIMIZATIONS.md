@@ -1,8 +1,8 @@
-# misu-ai-zed task: what is in effect, and how to measure a change
+# misu-ai-editor task: what is in effect, and how to measure a change
 
-`misu-ai-zed task "TASK"` hands a Zed task to a small clean agent: one prompt
-for every model, `modules/wm/skills/misu-ai-zed/task.md` with the skill from
-its first heading on, run by `modules/wm/ai/misu-ai-zed-task.mjs` in Claude
+`misu-ai-editor task "TASK"` hands a Zed task to a small clean agent: one prompt
+for every model, `modules/wm/skills/misu-ai-editor/task.md` with the skill from
+its first heading on, run by `modules/wm/ai/misu-ai-editor-task.mjs` in Claude
 (Haiku, the default) or Codex (`--model luna`). This file says what makes it
 cheap and reliable, why the tool works as it does, and how to measure a
 change. Git history keeps the rounds that led here.
@@ -44,12 +44,12 @@ The browser's command, for Zed (`test/browser-eval/OPTIMIZATIONS.md`):
    and the task names it.
 3. **Four tools** in Claude: Bash for the `misu-ai-*` commands only, and
    Read, Edit and Grep (Write and Glob went unused in 36 attempts).
-4. **What Zed shows, handed over first** (`misu-ai-zed state` in the task):
+4. **What Zed shows, handed over first** (`misu-ai-editor state` in the task):
    agents stopped reopening what was open (second-window 3.5 → 2 turns;
    Luna's own state calls 36 → 2 a run).
 5. **Low effort**, and exit status 1 when it failed or said so.
 
-Against a whole Claude Code running misu-ai-zed itself, 1–4 cut the cost
+Against a whole Claude Code running misu-ai-editor itself, 1–4 cut the cost
 index 80% at the same 18/18. Spaced a few minutes apart, as real calls
 are, four tasks cost 36.5k against 125.2k.
 
@@ -75,6 +75,22 @@ into the tool as `task`, with one skill, it costs the same (cost index
   the same task prompt in Codex.
 - Telling the agent in the skill not to reopen what is open: handing it
   Zed's state did it.
+- Haiku's `zed_sequence` MCP prototype ran existing Zed commands and
+  returned receipts and final editor state. One host batch of two
+  attempts each on side-by-side, second-window, and review passed 6/6
+  with Bash and 6/6 with MCP. The traces recorded six Bash calls versus
+  seven MCP calls, each executing one Zed command. Turns rose from 19 to
+  21 and the cost index excluding first writes rose from 31.1k to 35.5k.
+  Batch wall time fell from 79 to 66 s. Neither mode left windows open
+  or misreported an outcome. The prototype stayed isolated after the
+  focused probe. Control 15-06-14, MCP 15-07-34 (UTC, 2026-11-28).
+  A repeat in reverse order also scored 6/6 each, with six Zed calls
+  each. MCP used 109k input tokens versus 113k with Bash, 20 versus
+  21 turns, and 64 versus 66 s wall. On the four one-call pane and
+  window attempts, MCP consistently added about 600–750 input tokens
+  per attempt in the repeat. Different file-tool sequences in review
+  outweighed that overhead at batch level. MCP 15-10-01, control
+  15-11-05 (UTC, 2026-11-28).
 
 ## Measuring a change
 
@@ -86,8 +102,8 @@ writes ("without first writes"), which `claude -p` pays for its own
 context, not the tool's.
 
 ```sh
-test/zed-eval/run.mjs                          # haiku; --model luna for Codex
-test/zed-eval/run.mjs --compare control=RUN,RUN variant=RUN,RUN --tasks
+test/editor-eval/run.mjs                          # haiku; --model luna for Codex
+test/editor-eval/run.mjs --compare control=RUN,RUN variant=RUN,RUN --tasks
 ```
 
 A task passes on what that Zed shows (`state --json`) and on the files,

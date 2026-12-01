@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# misu-ai-zed task "TASK": a whole task done by its own clean agent (Haiku, or
+# misu-ai-editor task "TASK": a whole task done by its own clean agent (Haiku, or
 #   --model luna in Codex), from the caller's folder; prints its report and cost.
-# misu-ai-zed [-n] PATH[:LINE[:COL]]…: open Zed on the agent's seat as its
+# misu-ai-editor [-n] PATH[:LINE[:COL]]…: open Zed on the agent's seat as its
 #   own instance (a file inside its project), wait until it shows the last
 #   path, then print its state and a line saying so.
-# misu-ai-zed split LEFT[:LINE] RIGHT[:LINE]: two files side by side.
-# misu-ai-zed close FILE…: close those files' tabs.
-# misu-ai-zed state [--json]: its open windows, panes, tabs and cursors, from
+# misu-ai-editor split LEFT[:LINE] RIGHT[:LINE]: two files side by side.
+# misu-ai-editor close FILE…: close those files' tabs.
+# misu-ai-editor state [--json]: its open windows, panes, tabs and cursors, from
 #   Zed's own database (written within a second of a change).
-# misu-ai-zed restricted [WINDOW…]: answer a trust prompt, keeping Restricted Mode.
-# misu-ai-zed quit: quit it.
+# misu-ai-editor restricted [WINDOW…]: answer a trust prompt, keeping Restricted Mode.
+# misu-ai-editor quit: quit it.
 #
 # Zed keeps one instance per data directory, so a second one needs its own
 # (`--user-data-dir`). That directory also holds Zed's config, extensions and
@@ -17,11 +17,11 @@
 # servers are linked in, and the projects the user trusts copied into its
 # database. Its database (workspaces, threads) and socket stay its own.
 set -euo pipefail
-cache=${MISU_AI_ZED_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/misu-agent-zed-1}
+cache=${MISU_AI_EDITOR_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/misu-agent-zed-1}
 # Zed's socket goes in it, and a socket's path fits in 108 bytes: past that,
 # Zed exits as it starts, saying nothing.
 if (( ${#cache} + 17 > 107 )); then
-  echo "misu-ai-zed: $cache is too long a path for Zed's socket; use a shorter one" >&2
+  echo "misu-ai-editor: $cache is too long a path for Zed's socket; use a shorter one" >&2
   exit 1
 fi
 
@@ -132,7 +132,7 @@ parse() {
 # LEFT opened, its pane split to the right (ctrl+k Right, a copy of it in the
 # new pane, which takes the next file), then RIGHT opened there.
 split() {
-  (( $# == 2 )) || { echo "usage: misu-ai-zed split LEFT[:LINE] RIGHT[:LINE]" >&2; return 2; }
+  (( $# == 2 )) || { echo "usage: misu-ai-editor split LEFT[:LINE] RIGHT[:LINE]" >&2; return 2; }
   local left right id
   "$0" "$1" >/dev/null || { "$0" state; return 1; }
   parse "$1"; left=$p
@@ -151,13 +151,13 @@ split() {
       | .split == "side by side" and any(.panes[:-1][].tabs[]; .active and .path == $l) and any(.panes[-1].tabs[]; .active and .path == $r)' >/dev/null; then
     echo "ok: ${left##*/} left, ${right##*/} right, side by side in window $id"
   else
-    echo "not side by side yet in window $id: misu-ai-zed state again in a moment"; return 1
+    echo "not side by side yet in window $id: misu-ai-editor state again in a moment"; return 1
   fi
 }
 
 # Each FILE's tab shown (opened again), then closed with ctrl+w in its window.
 close() {
-  (( $# )) || { echo "usage: misu-ai-zed close FILE…" >&2; return 2; }
+  (( $# )) || { echo "usage: misu-ai-editor close FILE…" >&2; return 2; }
   local a id done=() left=()
   for a in "$@"; do
     parse "$a"
@@ -180,10 +180,10 @@ close() {
 
 case ${1-} in
   # Its usage (the lines above that name a command), rather than Zed's.
-  -h|--help|help) sed -n '2,/^# misu-ai-zed quit/{s/^# \{0,1\}//p}' "$0"; exit ;;
+  -h|--help|help) sed -n '2,/^# misu-ai-editor quit/{s/^# \{0,1\}//p}' "$0"; exit ;;
   task) shift
-    [[ -z ${MISU_AI_ZED_TASK-} ]] || { echo "misu-ai-zed: you are the task agent: do the task yourself with the other commands" >&2; exit 2; }
-    exec node "$(dirname "$(realpath "$0")")/misu-ai-zed-task.mjs" "$@" ;;
+    [[ -z ${MISU_AI_EDITOR_TASK-} ]] || { echo "misu-ai-editor: you are the task agent: do the task yourself with the other commands" >&2; exit 2; }
+    exec node "$(dirname "$(realpath "$0")")/misu-ai-editor-task.mjs" "$@" ;;
   state) shift; state "$@"; exit ;;
   split) shift; split "$@"; exit ;;
   close) shift; close "$@"; exit ;;
@@ -301,11 +301,11 @@ if ((ok)) && [[ -n $last ]]; then
 elif ((ok)); then
   echo "ok: ${want[*]##*/} open in window $where"
 else
-  echo "not shown after 10 s: misu-ai-zed state again in a moment"
+  echo "not shown after 10 s: misu-ai-editor state again in a moment"
 fi
 untrusted=$(jq -r --args '[.windows[] | select((.trusted | not) and any(.project[]; IN($ARGS.positional[]))) | .wm // empty] | join(" ")' "${want[@]}" <<<"$now")
 if [[ -n $untrusted ]]; then
   echo "Untrusted: Zed asks over window $untrusted whether to trust the project, which is the user's call;"
-  echo "misu-ai-zed restricted $untrusted keeps Restricted Mode and closes the prompt."
+  echo "misu-ai-editor restricted $untrusted keeps Restricted Mode and closes the prompt."
 fi
 ((ok))

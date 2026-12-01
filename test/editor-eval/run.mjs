@@ -1,20 +1,20 @@
 #!/usr/bin/env node
-// Measures how well agents work in their own Zed with misu-ai-zed task:
+// Measures how well agents work in their own Zed with misu-ai-editor task:
 // each task in tasks.mjs goes, as a plain request, to that command
-// (modules/wm/ai/misu-ai-zed), one at a time, working on a fresh copy of the
-// fixture projects, with a Zed instance of its own (MISU_AI_ZED_DIR).
-// Whether a task is done comes from that Zed's state (misu-ai-zed state
+// (modules/wm/ai/misu-ai-editor), one at a time, working on a fresh copy of the
+// fixture projects, with a Zed instance of its own (MISU_AI_EDITOR_DIR).
+// Whether a task is done comes from that Zed's state (misu-ai-editor state
 // --json) and the files after the run, not from what the agent says; time,
 // tokens, turns and cost from the model's own report.
 //
-//   test/zed-eval/run.mjs [--model M] [--repeat N] [--timeout MIN] [TASK...]
-//   test/zed-eval/run.mjs --score DIR      score a finished run again
-//   test/zed-eval/run.mjs --compare NAME=RUN[,RUN...] NAME=RUN[,RUN...] [--tasks]
+//   test/editor-eval/run.mjs [--model M] [--repeat N] [--timeout MIN] [TASK...]
+//   test/editor-eval/run.mjs --score DIR      score a finished run again
+//   test/editor-eval/run.mjs --compare NAME=RUN[,RUN...] NAME=RUN[,RUN...] [--tasks]
 //
 // Every model gets the task agent's one prompt and skill: fable, opus, sonnet,
 // haiku (default) in Claude, luna (any gpt-*) in Codex, which reports no
 // cost, so it comes from its tokens at API prices. Measure as
-// test/zed-eval/OPTIMIZATIONS.md sets out. One agent at a time: agents
+// test/editor-eval/OPTIMIZATIONS.md sets out. One agent at a time: agents
 // share seat 1's keyboard focus, so two at once would type into each
 // other's Zed. Runs go to ~/.cache/misu-zed-eval/<time>-<model>/;
 // history.jsonl there keeps a line per run.
@@ -28,14 +28,14 @@ const MODELS = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-5', sonnet: 'cl
 const CODEX_PRICES = { 'gpt-6-luna': { input: 0.10, cached: 0.01, output: 0.50 } };
 const here = new URL('.', import.meta.url).pathname;
 const home = `${process.env.HOME}/.cache/misu-zed-eval`;
-const zed = new URL('../../modules/wm/ai/misu-ai-zed', import.meta.url).pathname;
+const zed = new URL('../../modules/wm/ai/misu-ai-editor', import.meta.url).pathname;
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args.splice(i, 2)[1]; };
 const scoreOnly = opt('--score');
 const requestedModel = opt('--model', 'haiku');
 const model = MODELS[requestedModel] ?? requestedModel;
 const codex = model.startsWith('gpt-');
-const how = 'misu-ai-zed task';
+const how = 'misu-ai-editor task';
 const repeat = Number(opt('--repeat', 2));
 const timeoutMin = Number(opt('--timeout', 6));
 if (args[0] === '--compare') { compare(args.slice(1)); process.exit(0); }
@@ -45,7 +45,7 @@ if (!chosen.length) { console.error(`no such task; tasks: ${tasks.map(t => t.id)
 const readLines = f => existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } }) : [];
 const median = xs => { const v = xs.filter(x => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const zedState = dir => { try { return JSON.parse(execFileSync(zed, ['state', '--json'], { env: { ...process.env, MISU_AI_ZED_DIR: dir }, encoding: 'utf8' })); } catch (e) { return { running: null, windows: [], error: String(e.message).slice(0, 200) }; } };
+const zedState = dir => { try { return JSON.parse(execFileSync(zed, ['state', '--json'], { env: { ...process.env, MISU_AI_EDITOR_DIR: dir }, encoding: 'utf8' })); } catch (e) { return { running: null, windows: [], error: String(e.message).slice(0, 200) }; } };
 const trusted = (dir, path) => { try { return execFileSync('sqlite3', ['-readonly', `${dir}/db/0-stable/db.sqlite`, `SELECT count(*) FROM trusted_worktrees WHERE '${path}' = absolute_path OR '${path}' LIKE absolute_path || '/%'`], { encoding: 'utf8' }).trim() !== '0'; } catch { return false; } };
 const zedWindows = () => { try { return JSON.parse(execFileSync('wm', ['msg', 'tree'], { encoding: 'utf8' })).result.workspaces.flatMap(w => w.windows).filter(w => w.app_id === 'dev.zed.Zed').length; } catch { return 0; } };
 const files = d => readdirSync(d, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => `${f.parentPath}/${f.name}`.slice(d.length + 1));
@@ -68,7 +68,7 @@ async function runOne(run, out) {
   cpSync(`${here}fixtures/other`, run.other, { recursive: true });
   rmSync(run.untrusted, { recursive: true, force: true });
   cpSync(`${here}fixtures/other`, run.untrusted, { recursive: true });
-  const env = { ...process.env, MISU_AI_ZED_DIR: zedDir };
+  const env = { ...process.env, MISU_AI_EDITOR_DIR: zedDir };
   // A task's setup, each step waited for (Zed saves a window within a second).
   let setupFailed = null;
   for (const [n, a] of (run.task.setup ?? []).entries()) {
@@ -83,7 +83,7 @@ async function runOne(run, out) {
   const code = setupFailed ? null : await new Promise(resolve => {
     // The task command, from the project's folder, as a caller runs it.
     const child = spawn(zed, ['task', '--model', model, '--timeout', String(timeoutMin), prompt(run.task, run)],
-      { cwd: run.proj, env: { ...env, MISU_AI_ZED_TASK_TRANSCRIPT: `${dir}/transcript.jsonl` }, stdio: ['ignore', 'pipe', 'pipe'] });
+      { cwd: run.proj, env: { ...env, MISU_AI_EDITOR_TASK_TRANSCRIPT: `${dir}/transcript.jsonl` }, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     child.stdout.on('data', d => { stdout += d; });
     child.stderr.on('data', d => { stderr += d; });
@@ -238,7 +238,7 @@ function compare(argv) {
   const stats = groups.map(({ name, dirs }) => {
     const batches = dirs.map(d => JSON.parse(readFileSync(`${d}/summary.json`, 'utf8')));
     for (const b of batches) if (b.runs.some(r => r.cachedTokensIn === undefined)) {
-      console.error(`${b.total.dir}: scored before the cache split; run test/zed-eval/run.mjs --score ${b.total.dir} first`); process.exit(2);
+      console.error(`${b.total.dir}: scored before the cache split; run test/editor-eval/run.mjs --score ${b.total.dir} first`); process.exit(2);
     }
     const tasks = batches[0].total.tasks.join(',');
     for (const b of batches) if (b.total.tasks.join(',') !== tasks || b.total.repeat !== batches[0].total.repeat) {
@@ -264,7 +264,7 @@ function compare(argv) {
     avg.spread = per.length > 1 ? (Math.max(...per.map(p => p.index)) - Math.min(...per.map(p => p.index))) / avg.index : null;
     const byTask = {};
     for (const { runs } of batches) for (const r of runs.filter(r => !r.error)) (byTask[r.task] ??= []).push(r);
-    const harness = ['misu-zed command', 'misu-ai-zed task'].includes(batches[0].total.how) && !batches[0].total.variant ? 'task agent' : 'older harness';
+    const harness = ['misu-zed command', 'misu-ai-zed task', 'misu-ai-editor task'].includes(batches[0].total.how) && !batches[0].total.variant ? 'task agent' : 'older harness';
     return { name, n: batches.length, at: batches.map(b => b.total.at), model: batches[0].total.model, tasks, harness, avg, byTask };
   });
 

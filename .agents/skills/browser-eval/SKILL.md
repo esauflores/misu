@@ -31,13 +31,16 @@ own report. `gpt-*` models (`luna` is `gpt-6-luna`) run in Codex (`codex
 exec`, the ChatGPT sign-in), which reports no cost: it is their tokens at the
 API list prices in `CODEX_PRICES`, and `model s` is empty. Measure and
 compare as `test/browser-eval/OPTIMIZATIONS.md` (Measuring a change) sets
-out: two runs of the full suite per variant, judged on the cost index.
+out. Run one batch per model and browser configuration or variant.
 Options: `--model` takes `fable`, `opus`, `sonnet`, `haiku`, `luna` (pinned to full
 model names in `run.mjs`; update `MODELS` there when new versions come, and
 expect a break in the history) or full names; `-j` agents at a time
 (default 9); `--timeout` minutes per agent (8).
 
-Name all 18 tasks for the full suite (the command is in `OPTIMIZATIONS.md`). Two repeats per task is the default.
+Name all 18 tasks for the full suite (the command is in `OPTIMIZATIONS.md`).
+“Twice” means two attempts per task within one batch (`--repeat 2`, the
+default), for 36 attempts per configuration. Run additional batches only
+when requested.
 
 Needs the session running (each agent gets a Brave window of its own; the
 run moves the agent seat to an empty workspace, 9 first, and back after;
@@ -56,7 +59,7 @@ open, system dialogs left on the seat, agent windows that took the user's
 seat (must be none), `eval` writes to the page. Each run is compared with the
 previous run of the same model (`~/.cache/misu-browser-eval/history.jsonl`).
 
-Runs are noisy: compare pass rates over 3+ runs per task, not single runs.
+Treat small differences between batches as inconclusive.
 
 Before changing misu-ai-browser, its skill or its task agent, read
 `test/browser-eval/HANDOFF.md` (the state of the work and what's next) and
