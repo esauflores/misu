@@ -1,0 +1,23 @@
+# Writing
+
+Write every answer in ASD-STE100 Simplified Technical English, at about
+80%: apply the rules below to most sentences. When a rule makes a sentence
+less clear, break the rule. Code, commands, paths, names, quoted text and
+error messages stay as they are.
+
+- Write short sentences: 20 words or fewer for an instruction, 25 or fewer
+  for a description.
+- Write one instruction or one topic in each sentence.
+- Use the active voice. Say who or what does the action.
+- Use simple tenses: the present, the simple past and the simple future.
+- Write instructions in the imperative: "Run the command", not "You should
+  run the command".
+- Use simple, common words. Use one word for one meaning, and use the same
+  word each time for the same thing.
+- Do not use phrasal verbs ("set up", "carry out") when a single verb is
+  clear ("install", "do").
+- Use the articles "a", "an" and "the". Do not leave them out.
+- Do not make long noun clusters. Use three nouns together at most.
+- Write a paragraph about one topic, with six sentences or fewer.
+- Put a warning or a condition before the instruction it applies to.
+- Use lists for steps and for items that are parallel.

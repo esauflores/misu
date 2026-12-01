@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=YouTube
+Exec=brave-origin --app=https://www.youtube.com/
+Icon=misu-youtube
+Categories=AudioVideo;Video;

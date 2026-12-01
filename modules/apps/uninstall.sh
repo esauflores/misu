@@ -11,6 +11,8 @@ unlink_ours "$home/.config/herdr/config.toml"
 unlink_ours "$home/.config/mimeapps.list"
 unlink_ours "$home/.config/mpv/mpv.conf"
 unlink_ours "$home/.config/mise/config.toml"
+unlink_ours "$home/.claude/CLAUDE.md"
+unlink_ours "$home/.codex/AGENTS.md"
 for app in \
   qv4l2 qvidcap qt6ct assistant designer linguist qdbusviewer footclient foot-server limine-snapper-restore \
   libreoffice-startcenter libreoffice-base libreoffice-draw libreoffice-impress libreoffice-math; do
@@ -22,6 +24,11 @@ if [[ -L $home/.config/zed/themes/misu.json ]]; then as_user rm "$home/.config/z
 # btop's palette theme (the link into ~/.local/state/rice); btop.conf is the user's.
 if [[ -L $home/.config/btop/themes/misu.theme ]]; then as_user rm "$home/.config/btop/themes/misu.theme"; fi
 unlink_ours "$home/.config/brave-origin-flags.conf"
+
+for app in misu-youtube; do
+  unlink_ours "$home/.local/share/applications/$app.desktop"
+  unlink_ours "$home/.local/share/icons/hicolor/256x256/apps/$app.png"
+done
 run rm -f /etc/brave/policies/managed/misu.json
 
 run systemctl disable --now tailscaled docker.socket docker.service || true

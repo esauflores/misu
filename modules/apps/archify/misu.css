@@ -1,0 +1,246 @@
+    /* misu: Archify's classic preset, restyled after diagram-design's
+       editorial look: paper and ink, hairline borders, no shadows, sans
+       names over mono details, one accent. Injected by modules/apps/install.sh. */
+    html[data-preset="classic"][data-theme="light"] {
+      --bg: #f3f2ef;
+      --panel: #f8f7f4;
+      --panel-border: #dedcd6;
+      --canvas-dot: #dcdad4;
+      --grid: #e6e4de;
+      --text: #2d3142;
+      --text-muted: #5d6272;
+      --text-dim: #9a9ca6;
+      --text-faint: #6e7280;
+      --mask: #f8f7f4;
+      --lane-fill: rgba(45, 49, 66, 0.025);
+      --lane-stroke: #c9c7c0;
+      --arrow: #5d6272;
+      --arrow-emphasis: #34548a;
+      --frontend-fill: #eef1f4;   --frontend-stroke: #4b6478;
+      --backend-fill: #fdfdfc;    --backend-stroke: #2d3142;
+      --database-fill: #ebeaf0;   --database-stroke: #5a5775;
+      --cloud-fill: #efeeea;      --cloud-stroke: #8a8677;
+      --security-fill: #f7ebe5;   --security-stroke: #bf4520;
+      --messagebus-fill: #f1ede6; --messagebus-stroke: #7c6a4f;
+      --external-fill: #e9e9ec;   --external-stroke: #6e7280;
+      --toolbar-bg: rgba(248, 247, 244, 0.94);
+      --toolbar-border: #dedcd6;
+      --toolbar-text: #2d3142;
+      --toolbar-hover: #ffffff;
+      --toolbar-menu-bg: #f8f7f4;
+    }
+    html[data-preset="classic"][data-theme="dark"] {
+      --bg: #17181c;
+      --panel: #1c1d22;
+      --panel-border: #2e3038;
+      --canvas-dot: #2c2e35;
+      --grid: #26282f;
+      --text: #ecebe7;
+      --text-muted: #a4a6b0;
+      --text-dim: #6c6f7a;
+      --text-faint: #8d909b;
+      --mask: #1c1d22;
+      --lane-fill: rgba(236, 235, 231, 0.025);
+      --lane-stroke: #3d4049;
+      --arrow: #9a9da8;
+      --arrow-emphasis: #8fa9d6;
+      --frontend-fill: #1f242a;   --frontend-stroke: #8eaac0;
+      --backend-fill: #23252b;    --backend-stroke: #d6d5d0;
+      --database-fill: #222129;   --database-stroke: #a8a4c4;
+      --cloud-fill: #222220;      --cloud-stroke: #b3ad9b;
+      --security-fill: #2a1f1c;   --security-stroke: #e5876a;
+      --messagebus-fill: #25221d; --messagebus-stroke: #c2ab86;
+      --external-fill: #222328;   --external-stroke: #9a9da8;
+      --toolbar-bg: rgba(28, 29, 34, 0.92);
+      --toolbar-border: #2e3038;
+      --toolbar-text: #ecebe7;
+      --toolbar-hover: #23252b;
+      --toolbar-menu-bg: #1c1d22;
+    }
+
+    /* One font: JetBrains Mono, which Archify embeds in every page, for
+       the title, the diagram and every panel alike. */
+    html[data-preset="classic"] body,
+    html[data-preset="classic"] body :not(svg, svg *) {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    html[data-preset="classic"] h1 {
+      font-weight: 600;
+      letter-spacing: -0.03em;
+    }
+    /* Never above 1.12 times the diagram's own size (the skin's script
+       sets the limit from the viewBox); zoom still enlarges it. */
+    html[data-preset="classic"] .diagram-container > svg[data-misu-max] { margin-inline: auto; }
+    html[data-misu-js] .diagram-container > svg:not([data-misu-max]) { visibility: hidden; }
+    /* The panel shows only once misu.js has laid it out (as soon as the
+       diagram is parsed): no frame of Archify's own layout, then a jump. */
+    html[data-misu-js]:not([data-misu-stage]) .diagram-container { visibility: hidden; }
+    /* No selecting or focus frame in the diagram. */
+    html .diagram-container,
+    html .diagram-container > svg { -webkit-user-select: none; user-select: none; }
+    html .diagram-container:focus,
+    html .diagram-container > svg:focus { outline: none; }
+    html .diagram-container ::selection { background: transparent; }
+    /* Archify's zoom dock hidden (misu.js puts a copy on the legend's
+       row, so Archify keeps no empty row for its dock). */
+    html[data-misu-js] .diagram-nav { display: none !important; }
+    /* The page as wide as the window: Archify narrows it to fit a tall
+       diagram's height, which the panel now does itself. */
+    html[data-misu-stage] { --archify-reader-width: calc(100vw - 4rem) !important; }
+    /* The side rail held only the Node index, now hidden: no empty row. */
+    html[data-misu-stage] .reader-rail { display: none !important; }
+    html[data-misu-stage] .diagram-container {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding-bottom: 3.25rem;
+    }
+    html .diagram-container > svg.misu-legend {
+      position: absolute;
+      left: 1rem;
+      bottom: 0.75rem;
+      min-width: 0;
+      max-width: none;
+      margin: 0;
+      z-index: 11;
+    }
+    .misu-zoom {
+      position: absolute;
+      right: 1rem;
+      bottom: 0.75rem;
+      z-index: 12;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.0625rem;
+      padding: 0.2rem;
+      border: 1px solid color-mix(in srgb, var(--panel-border) 80%, transparent);
+      border-radius: 0.65rem;
+      background: color-mix(in srgb, var(--panel) 84%, transparent);
+    }
+    .misu-zoom button {
+      min-width: 1.8rem;
+      height: 1.8rem;
+      padding: 0 0.4rem;
+      border: 0;
+      border-radius: 0.45rem;
+      background: transparent;
+      color: var(--text-muted);
+      font: inherit;
+      font-size: 0.72rem;
+      cursor: pointer;
+    }
+    .misu-zoom button:hover,
+    .misu-zoom button:focus-visible { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); outline: none; }
+    @media print { .misu-zoom { display: none; } }
+    html[data-preset="classic"] .pulse-dot { display: none; }
+
+    /* Borders, not shadows. */
+    html[data-preset="classic"] .diagram-container {
+      box-shadow: none;
+      border: 1px solid var(--panel-border);
+      border-radius: 6px;
+    }
+    html[data-preset="classic"] .card { box-shadow: none; border-radius: 6px; }
+    html[data-preset="classic"][data-theme] .diagram-container > svg [data-node-id] > rect:not(.c-mask) {
+      --ambient-node-base-filter: none;
+      filter: none;
+      stroke-width: 1;
+    }
+
+    /* Names a little heavier than details. */
+    html[data-preset="classic"] .diagram-container > svg [data-node-id] > text[data-node-label] {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-weight: 500;
+      letter-spacing: -0.005em;
+    }
+    html[data-preset="classic"] .diagram-container > svg [data-legend] > text {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      font-size: 9px;
+      fill: var(--text-muted);
+    }
+
+    /* Boundaries: quiet hairlines, not tinted fills. */
+    html[data-preset="classic"] .diagram-container > svg .c-region {
+      fill: rgba(45, 49, 66, 0.02);
+      stroke: var(--lane-stroke);
+      stroke-dasharray: none;
+      stroke-width: 1;
+    }
+    html[data-preset="classic"] .diagram-container > svg .c-security-group {
+      stroke-dasharray: 3, 3;
+      stroke-width: 1;
+    }
+
+    /* A clicked or focused node keeps Archify's glow but gets no browser
+       outline rectangle around it. */
+    html .diagram-container > svg [data-node-id]:focus,
+    html .diagram-container > svg [data-node-id]:focus-visible {
+      outline: none !important;
+    }
+
+    /* No Node index under the diagram. The node card: no close button (a click outside or Escape closes
+       it), link copying, reach, kind word or ID chip, and no relations:
+       no count, no outgoing and incoming list (the diagram's arrows show
+       them). In an ERD, misu.js lists the table's fields in it. */
+    html .node-outline,
+    html .rail-controls,
+    html .rail-reveal,
+    html .relationship-lens #btn-focus-copy,
+    html .relationship-lens #btn-focus-clear,
+    html .relationship-lens #focus-reach,
+    html .relationship-lens #focus-context,
+    html .relationship-lens #focus-id,
+    html .relationship-lens #focus-summary,
+    html .relationship-lens #btn-focus-relations,
+    html .relationship-lens #relationship-lens-list { display: none !important; }
+    /* Its text in three steps: a small dim eyebrow, the node's name
+       large, the rest in between. */
+    html .relationship-lens .relationship-lens-eyebrow { font-size: 0.6rem; letter-spacing: 0.14em; color: var(--text-dim); }
+    html .relationship-lens .relationship-lens-title { font-size: 1.15rem; font-weight: 700; letter-spacing: -0.02em; margin: 0.1rem 0 0.35rem; }
+    .misu-fields { display: block; margin-top: 0.85rem; }
+    /* A card is as wide as what it holds (an ERD's field list, else the
+       name and sublabel), not Archify's 22rem. */
+    html .focus-chip { width: max-content; min-width: 12rem; max-width: min(22rem, calc(100% - 13rem)); }
+    html .focus-chip:has(#misu-fields) { min-width: 14rem; max-width: calc(100% - 13rem); }
+    .misu-fields-head {
+      display: block;
+      margin-bottom: 0.5rem;
+      font-size: 0.62rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+    .misu-fields-list {
+      display: grid;
+      grid-template-columns: max-content max-content auto;
+      column-gap: 0.8rem;
+      row-gap: 0.3rem;
+      font-size: 0.82rem;
+    }
+    .misu-fields-list .misu-name { color: var(--text); }
+    .misu-fields-list .misu-pk { font-weight: 700; }
+    .misu-fields-list .misu-type { color: var(--text-dim); }
+    .misu-fields-list .misu-keys { display: flex; gap: 0.3rem; font-size: 0.72rem; font-weight: 600; align-items: center; }
+    .misu-fields-list .misu-k-pk,
+    .misu-fields-list .misu-k-uk { color: var(--database-stroke); }
+    .misu-fields-list .misu-k-fk { color: var(--messagebus-stroke); }
+    .misu-fields-in { display: block; margin-top: 0.75rem; font-size: 0.76rem; color: var(--text-muted); }
+
+    /* Always dark, so no light/dark toggle; one look, so no style menu; diagrams stay still, so no Live/Still;
+       no presenting, route, lens, finder, map or guide: the toolbar keeps
+       Export (its group of hidden buttons goes too, separator and all), the bottom bar zoom. */
+    html .toolbar .toolbar-group,
+    html .toolbar #btn-theme,
+    html .toolbar .preset-wrap,
+    html .toolbar #btn-motion,
+    html .toolbar #btn-present,
+    html .diagram-nav #btn-route-probe,
+    html .diagram-nav #btn-overview-map,
+    html .diagram-nav #btn-semantic-lens,
+    html .diagram-nav #btn-node-finder,
+    html .diagram-nav #btn-diagram-guide { display: none !important; }
+    /* misu end */

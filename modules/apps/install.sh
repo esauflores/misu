@@ -37,10 +37,27 @@ without_sudo as_user env HOME="$home" bash -c 'cd && mise install -y'
 # Codex as unrestricted as Claude Code here: no sandbox, no approval prompts
 # (keys set in its config, the rest of the file left as Codex wrote it).
 as_user "$M/apps/codex/unrestricted" "$home/.codex/config.toml"
+# Global rules for Claude Code and Codex (apps/agents/AGENTS.md: answers in
+# ASD-STE100 Simplified Technical English, about 80%). A file of the user's
+# own in either place is kept.
+for f in "$home/.claude/CLAUDE.md" "$home/.codex/AGENTS.md"; do
+  if [[ -e $f && ! -L $f ]]; then echo "$f is the user's own; Misu's rules (apps/agents/AGENTS.md) not linked." >&2; continue; fi
+  link "$M/apps/agents/AGENTS.md" "$f"
+done
 # Archify (https://archify.si), the diagram/explainer skill, for Claude Code
 # and Codex: a managed copy in ~/.agents/skills (Codex reads it) and
 # ~/.claude/skills, tracked in ~/.agents/.skill-lock.json. Re-running updates it.
 without_sudo as_user env HOME="$home" bash -c 'cd && mise exec -- npx -y skills@latest add https://archify.si --skill archify --agent codex --agent claude-code --global --copy --yes'
+# Misu's Archify, in both copies: its skin (archify/misu.css: always dark,
+# hairlines, no shadows, all text in JetBrains Mono, one accent; no
+# style, theme, motion or navigation controls but zoom and Export;
+# archify/misu.js: diagrams at most 1.12 times their size, the node card
+# beside its node, an ERD table's fields in it, the panel filling the
+# window with the legend and zoom in its bottom corners; no Node index, no
+# selecting) and a shorter SKILL.md
+# (just the diagram: few nodes, short labels, no cards; explainers only when
+# asked).
+as_user "$M/apps/archify/skin" "$home/.agents/skills/archify" "$home/.claude/skills/archify"
 # fast-anything's skill (https://github.com/EL4CTEO/fast-anything), the same way:
 # it teaches the scan, port, verify, enable loop of the fast-anything CLI
 # (from mise, above). Its MCP server is left out; the skill and CLI do the same.
@@ -95,6 +112,11 @@ link "$home/.local/state/rice/zed-theme.json" "$home/.config/zed/themes/misu.jso
 # and Always active Window.
 run install -Dm644 "$M/apps/brave/policies.json" /etc/brave/policies/managed/misu.json
 link "$M/apps/brave/brave-origin-flags.conf" "$home/.config/brave-origin-flags.conf"
+
+for app in misu-youtube; do
+  link "$M/apps/webapps/$app.desktop" "$home/.local/share/applications/$app.desktop"
+  link "$M/apps/webapps/$app.png" "$home/.local/share/icons/hicolor/256x256/apps/$app.png"
+done
 
 # btop rewrites btop.conf whenever it quits, so the file stays the user's: set
 # only the wallpaper theme and foot's background, adding the keys when btop

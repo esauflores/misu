@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Puts Misu's skin (misu.css and misu.js beside this script) into Archify's viewer
+# template, assets/template.html, in each skill copy given: the skin restyles
+# Archify's default (classic) preset, so every diagram and page it renders
+# from then on carries it. Replaces an earlier copy of the skin, so re-running
+# is safe, and `skills add` (which rewrites the template) is followed by it.
+# It also puts Misu's shorter SKILL.md (beside this script) over upstream's.
+set -euo pipefail
+here="$(dirname -- "$(readlink -f -- "$0")")"
+css="$here/misu.css"
+for dir in "$@"; do
+  [[ -f $dir/SKILL.md ]] && cp -- "$here/SKILL.md" "$dir/SKILL.md"
+  tpl="$dir/assets/template.html"
+  [[ -f $tpl ]] || { echo "skin: no $tpl, skipped" >&2; continue; }
+  python3 - "$tpl" "$css" <<'EOF'
+import os, re, sys
+tpl, css = sys.argv[1], sys.argv[2]
+t = open(tpl, encoding="utf-8").read()
+t = re.sub(r'<(style|script) id="misu-skin(?:-js)?">.*?</\1>\n', "", t, flags=re.S)
+i = t.find("</head>")
+if i < 0:
+    sys.exit(f"skin: no </head> in {tpl}")
+skin = '<style id="misu-skin">\n' + open(css, encoding="utf-8").read() + "</style>\n"
+# Its script (misu.js beside it: pages always dark and still, the panel
+# filling the window with the legend and zoom in its bottom corners, the
+# node card beside its node, an ERD table's fields in it) goes in the same
+# <head>.
+skin += '<script id="misu-skin-js">\n' + open(os.path.join(os.path.dirname(css), "misu.js"), encoding="utf-8").read() + "</script>\n"
+open(tpl, "w", encoding="utf-8").write(t[:i] + skin + t[i:])
+EOF
+done

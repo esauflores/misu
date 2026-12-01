@@ -32,6 +32,9 @@ if (( $+commands[eza] )); then
 fi
 
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
+# Archify's browser checks look only for Chrome, Chromium and Edge; Brave
+# Origin's binary (not its launcher script) passes for Chrome.
+[[ -x /opt/brave-origin-bin/brave ]] && export ARCHIFY_CHROME=/opt/brave-origin-bin/brave
 
 # New terminals open in ~/Projects (only when they would start in ~).
 [[ -o interactive && $PWD == $HOME && -d ~/Projects ]] && builtin cd ~/Projects
