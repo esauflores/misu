@@ -1,0 +1,6 @@
+# Misu (intel module): the i915 GPU never clocks below 300 MHz while it works.
+# At its 100 MHz floor it ramps up too slowly for wm's short frames (wm never
+# waits on the GPU, so i915's wait boost doesn't start): under background load
+# 2% of frames missed, 0.7% with this. Idle power is the same (8.6 W at 100,
+# 8.2 at 300; the GPU sleeps in RC6), and 450 MHz did no better (2026-12-02).
+ACTION=="add|change", SUBSYSTEM=="drm", KERNEL=="card[0-9]*", DRIVERS=="i915", TEST=="gt_min_freq_mhz", ATTR{gt_min_freq_mhz}="300"
