@@ -2,13 +2,15 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.SystemTray
 import qs.services
 
 // System tray, from Quickshell's StatusNotifier host. The root self-hides while
 // there are no items; a toggle button reveals/collapses the item strip. Left
-// click activates the item (or opens its menu when it only has one); right
-// click opens the item's own menu next to the rail.
+// click activates the item (or opens its menu when it only has one, or is an
+// Ayatana indicator, which can't be activated); right click opens the item's own menu as a card out of the rail
+// (plugins/traymenu).
 //
 // Design: 4px rhythm gaps between cells, hover wash (on-surface 8%),
 // press dip (scale 0.88 + opacity 0.72), smooth color behavior. The
@@ -33,20 +35,49 @@ Item {
         return it.icon && String(it.icon).length > 0 ? it.icon : Quickshell.iconPath("application-x-executable");
     }
 
-    // The item's own menu, anchored beside the cell that asked for it.
-    QsMenuAnchor {
-        id: trayMenu
-        anchor.window: root.QsWindow.window
-        anchor.edges: root.edge === "right" ? Edges.Left : root.edge === "left" ? Edges.Right
-            : root.edge === "top" ? Edges.Bottom : Edges.Top
-        anchor.gravity: anchor.edges
-        function openFor(it, cell) {
-            if (!it.hasMenu) return;
-            const p = cell.mapToItem(null, 0, 0);  // window coordinates
-            trayMenu.menu = it.menu;
-            trayMenu.anchor.rect = Qt.rect(p.x, p.y, cell.width, cell.height);
-            trayMenu.open();
+    // Ids of the items that are Ayatana indicators (libappindicator: Steam,
+    // Electron apps). They have no Activate, only their menu, but don't say
+    // so (no ItemIsMenu), and Quickshell doesn't expose their D-Bus path,
+    // which does: /org/ayatana/NotificationItem/<id>. Read from the watcher
+    // whenever the items change.
+    property var menuOnly: ({})
+    onItemsChanged: indicators.running = true
+    Component.onCompleted: indicators.running = true
+    Process {
+        id: indicators
+        command: ["busctl", "--user", "--json=short", "get-property", "org.kde.StatusNotifierWatcher",
+            "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher", "RegisteredStatusNotifierItems"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const ids = {};
+                try {
+                    for (const entry of JSON.parse(this.text).data) {
+                        const m = /\/org\/ayatana\/NotificationItem\/(.+)$/.exec(entry);
+                        if (m) ids[m[1]] = true;
+                    }
+                } catch (e) {}
+                root.menuOnly = ids;
+            }
         }
+    }
+    // An item's id as libappindicator puts it in its path (non-alphanumerics
+    // become underscores).
+    function isMenuOnly(it) {
+        return it.onlyMenu || !!root.menuOnly[String(it.id).replace(/[^A-Za-z0-9]/g, "_")];
+    }
+
+    // Open card `id` beside `ownerRect` (in this item's coordinates);
+    // RailWidget passes it on to the frame.
+    signal menuRequested(string id, rect ownerRect)
+
+    // The item's own menu, as the traymenu card beside its cell; a click
+    // while it is open closes it.
+    function openMenu(it, cell) {
+        if (!it.hasMenu) return;
+        const p = cell.mapToItem(root, 0, 0);
+        ShellState.trayMenu = it.menu;
+        ShellState.trayTitle = it.tooltipTitle || it.title || it.id || "";
+        root.menuRequested("traymenu", Qt.rect(p.x, p.y, cell.width, cell.height));
     }
 
     Grid {
@@ -147,10 +178,10 @@ Item {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: event => {
                     const it = cell.modelData;
-                    if (event.button === Qt.LeftButton && !it.onlyMenu)
+                    if (event.button === Qt.LeftButton && !root.isMenuOnly(it))
                         it.activate();
                     else
-                        trayMenu.openFor(it, cell);
+                        root.openMenu(it, cell);
                 }
             }
         }

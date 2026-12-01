@@ -40,6 +40,8 @@ const plugins = {
     "settings": { rail: ["settings"], popout: { minWidth: 280 } },
     // Lock, suspend, log out, restart, power off; Super+Esc.
     "session": { rail: [], popout: { minWidth: 260, keyboard: "exclusive" } },
+    // A tray item's menu; no rail button of its own, the tray opens it.
+    "traymenu": { rail: [], popout: { minWidth: 220 } },
     // What to share on a screen share; no rail button, the portal opens it.
     "share": { rail: [], popout: { minWidth: 360, keyboard: "exclusive" } }
 };

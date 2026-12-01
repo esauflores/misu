@@ -23,6 +23,10 @@ Singleton {
         QtObject { property bool barRevealed: true }
     }
 
+    // The tray item whose menu the traymenu card shows (rail/Tray.qml).
+    property var trayMenu: null
+    property string trayTitle: ""
+
     // monitor name -> FrameMenuManager
     property var _managers: ({})
     function registerMenus(name, manager) {
