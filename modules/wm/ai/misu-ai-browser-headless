@@ -20,6 +20,7 @@
 // connection per agent; --as=NAME or MISU_HEADLESS_STATE names the agent's
 // page (each in its own browser context: cookies and storage apart).
 import { spawn, execFileSync } from 'node:child_process';
+import { noThinking } from './claude-thinking.mjs';
 import { createServer, connect as netConnect } from 'node:net';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -1228,7 +1229,7 @@ async function task(argv) {
       ['codex', ['exec', '--json', '--skip-git-repo-check', '--ephemeral', '-m', model, '-C', work, '-s', 'danger-full-access',
         '-c', `model_reasoning_effort="${effort}"`, '-c', `model_instructions_file=${JSON.stringify(join(work, '.system.md'))}`,
         '--disable', 'apps', '--disable', 'plugins', '--enable', 'skip_host_skill_discovery', '--enable', 'omit_skill_descriptions', text], env])
-    : ['claude', ['-p', text, '--model', model, '--effort', effort, '--system-prompt', system,
+    : ['claude', ['-p', text, '--model', model, '--effort', effort, ...noThinking(), '--system-prompt', system,
       ...[...dirs].flatMap(d => ['--add-dir', d]),
       ...(viaMcp
         ? ['--tools', '', '--mcp-config', JSON.stringify({ mcpServers: { web: { command: SELF, args: ['__mcp'], env: { MISU_HEADLESS_STATE: state, ...(process.env.MISU_HEADLESS_LOG && { MISU_HEADLESS_LOG: process.env.MISU_HEADLESS_LOG }), PATH: process.env.PATH, HOME, ...(process.env.XDG_RUNTIME_DIR && { XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR }) } } } }), '--allowedTools', 'mcp__web__run_script']

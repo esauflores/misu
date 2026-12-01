@@ -6,6 +6,7 @@
 // events, so it needs neither the seat's pointer nor focus, and screenshots
 // work off screen too. Run without arguments for usage.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { noThinking } from './claude-thinking.mjs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -1912,7 +1913,7 @@ async function main() {
   if (args[0] === '--guard') return guard();
   let tabId = option(args, 'tab');
   const userTab = option(args, 'user-tab');
-  const opts = { submit: option(args, 'submit'), dialog: option(args, 'dialog'), find: option(args, 'find'), from: option(args, 'from'), max: option(args, 'max'), timeout: option(args, 'timeout'), offset: option(args, 'offset') };
+  const opts = { submit: option(args, 'submit'), dialog: option(args, 'dialog'), find: option(args, 'find'), from: option(args, 'from'), max: option(args, 'max'), timeout: option(args, 'timeout'), offset: option(args, 'offset'), out: option(args, 'out'), file: option(args, 'file'), clip: option(args, 'clip'), scale: option(args, 'scale') };
   const via = option(args, 'via');
   const expect = option(args, 'expect');
   if (args.some(a => /^--(is|by)(=|$)/.test(a))) fail("--by picks a control by label inside run steps: run 'click Buy --by=Blue mug'", 2);
@@ -1938,7 +1939,9 @@ async function main() {
   if (!command || command === 'help' || command === '--help') return print(USAGE);
   // The skill's reference for the less common cases, beside this command in the checkout.
   if (command === 'run') return pipeline(rest, [...(asName ? [`--as=${asName}`] : []), ...(tabId ? [`--tab=${tabId}`] : [])]);
-  if (command === 'guide') return print(readFileSync(new URL('../skills/misu-ai-browser/reference.md', `file://${realpathSync(process.argv[1])}`), 'utf8'));
+  if (command === 'guide') {
+    return print(readFileSync(new URL('../skills/misu-ai-browser/reference.md', `file://${realpathSync(process.argv[1])}`), 'utf8'));
+  }
   const COMMANDS = ['open', 'tabs', 'close-tab', 'keep', 'goto', 'back', 'forward', 'reload', 'snapshot', 'text', 'click', 'hover', 'type', 'fill', 'form', 'select', 'upload', 'drag', 'key', 'scroll', 'scroll-find', 'scan', 'wait', 'shot', 'pdf', 'eval', 'close'];
   if (!COMMANDS.includes(command)) fail(`no command ${command}; the commands: ${COMMANDS.join(', ')} (help: what each takes)`, 2);
   const path = (via ?? '').split('|').map(label => label.trim()).filter(Boolean);
@@ -2056,7 +2059,7 @@ async function main() {
       select: [2, 'a target and an option'], upload: [1, 'files (and a target)'], drag: [1, 'what to drag'], key: [1, 'a key'], scroll: [1, 'pixels'],
       'scroll-find': [1, 'text to find'], wait: [1, 'a condition'], shot: [1, 'a file'], eval: [1, 'JavaScript'],
     }[command] ?? [0];
-    if (rest.length < needs) fail(`${command} needs ${what}`, 2);
+    if (rest.length < needs && !(command === 'eval' && opts.file)) fail(`${command} needs ${what}`, 2);
     // Input actions that need nothing checked first, each saying what it caused (act).
     const actions = {
       back: () => history(cdp, -1),
@@ -2226,11 +2229,15 @@ async function main() {
       case 'shot': {
         // One pixel per CSS pixel, so positions in it are click X,Y.
         const v = await evaluate(cdp, '({ x: scrollX, y: scrollY, width: innerWidth, height: innerHeight, dpr: devicePixelRatio })');
+        // --clip=X,Y,W,H (viewport pixels) --scale=S: that part alone, S times
+        // as large (a design's page at its own size).
+        const [cx, cy, cw, ch] = opts.clip ? opts.clip.split(',').map(Number) : [0, 0, v.width, v.height];
+        const scale = Number(opts.scale) || 1;
         const { data } = await cdp.send('Page.captureScreenshot', {
-          format: 'png', clip: { x: v.x, y: v.y, width: v.width, height: v.height, scale: 1 / v.dpr },
+          format: 'png', captureBeyondViewport: false, clip: { x: v.x + cx, y: v.y + cy, width: cw, height: ch, scale: scale / v.dpr },
         });
         writeFileSync(rest[0], Buffer.from(data, 'base64'));
-        await print(`${rest[0]} (${v.width}x${v.height}, click X,Y in these pixels)`);
+        await print(opts.clip ? `${rest[0]} (${Math.round(cw * scale)}x${Math.round(ch * scale)})` : `${rest[0]} (${v.width}x${v.height}, click X,Y in these pixels)`);
         break;
       }
       case 'pdf':
@@ -2238,8 +2245,34 @@ async function main() {
         break;
       case 'eval': {
         // As in the DevTools console: top-level await; elements described.
-        const r = await cdp.send('Runtime.evaluate', { expression: rest[0], awaitPromise: true, replMode: true }, Number(opts.timeout) || 20000);
+        // --file=PATH: the script from a file (large ones: an image's bytes).
+        const expression = opts.file ? readFileSync(resolvePath(opts.file.replace(/^~(?=\/)/, process.env.HOME)), 'utf8') : rest[0];
+        const r = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, replMode: true }, Number(opts.timeout) || 20000);
         if (r.exceptionDetails) fail(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+        // A promise returned as the value (an async IIFE): replMode awaits
+        // only top-level await, so wait for this one too.
+        if (r.result.subtype === 'promise') {
+          const a = await cdp.send('Runtime.awaitPromise', { promiseObjectId: r.result.objectId }, Number(opts.timeout) || 20000);
+          if (a.exceptionDetails) fail(a.exceptionDetails.exception?.description ?? a.exceptionDetails.text);
+          r.result = a.result;
+        }
+        // --out=FILE: bytes (Uint8Array, ArrayBuffer, Blob, a data: URL or
+        // base64 text), such as Figma's node.exportAsync(), written to FILE.
+        if (opts.out) {
+          if (!r.result.objectId && typeof r.result.value !== 'string') fail('--out needs bytes, a Blob or base64 text as the value');
+          const b64 = r.result.objectId
+            ? (await cdp.send('Runtime.callFunctionOn', { objectId: r.result.objectId, awaitPromise: true, returnByValue: true, functionDeclaration: `async function () {
+                let v = this; if (v instanceof Blob) v = await v.arrayBuffer();
+                const u = v instanceof ArrayBuffer ? new Uint8Array(v) : ArrayBuffer.isView(v) ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength) : null;
+                if (!u) throw new Error('--out needs bytes, a Blob or base64 text as the value');
+                let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+                return btoa(s); }` }, Number(opts.timeout) || 20000)).result.value
+            : r.result.value.replace(/^data:[^,]*;base64,/, '');
+          const file = resolvePath(opts.out.replace(/^~(?=\/)/, process.env.HOME));
+          writeFileSync(file, Buffer.from(b64, 'base64'));
+          await print(`saved: ${file} (${Buffer.from(b64, 'base64').length} bytes)`);
+          break;
+        }
         let value = r.result.value;
         if (r.result.subtype === 'node') value = `<${r.result.description}>`;
         else if (r.result.objectId) {
@@ -2349,8 +2382,9 @@ async function task(argv) {
     ? (writeFileSync(join(work, '.system.md'), `${system}\n\nRun misu-ai-browser commands with your shell tool.`),
       ['codex', ['exec', '--json', '--skip-git-repo-check', '--ephemeral', '-m', model, '-C', work, '-s', 'danger-full-access',
         '-c', `model_reasoning_effort="${effort}"`, '-c', `model_instructions_file=${JSON.stringify(join(work, '.system.md'))}`,
-        '--disable', 'apps', '--disable', 'plugins', '--enable', 'skip_host_skill_discovery', '--enable', 'omit_skill_descriptions', task], env])
-    : ['claude', ['-p', task, '--model', model, '--effort', effort, '--system-prompt', system,
+        '--disable', 'apps', '--disable', 'plugins', '--enable', 'skip_host_skill_discovery', '--enable', 'omit_skill_descriptions',
+        '--', task], env])
+    : ['claude', ['-p', task, '--model', model, '--effort', effort, ...noThinking(), '--system-prompt', system,
       ...[...dirs].flatMap(d => ['--add-dir', d]),
       '--tools', 'Bash', '--allowedTools', 'Bash(misu-ai-browser *)', 'Bash(misu-ai-browser:*)',
       '--strict-mcp-config', '--setting-sources', 'project', '--disable-slash-commands', '--no-session-persistence',

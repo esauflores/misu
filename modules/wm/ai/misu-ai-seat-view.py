@@ -229,6 +229,15 @@ def main():
         print("\n".join(describe(f, win)) or "  (nothing showing)")
     if others:
         print(f"other windows on your workspace: {', '.join(others)} (view ID, focus ID)")
+    # A dialog the action opened (Save, Open, a confirm) takes the focus:
+    # show it here too, so it needs no list and view of its own.
+    focused = next((w for w in wins if w["activated"] and w["id"] != win["id"]), None)
+    if focused is not None:
+        g = match(focused)
+        if g is not None:
+            print()
+            print(window_line(focused))
+            print("\n".join(describe(g, focused)) or "  (nothing showing)")
 
 
 main()

@@ -16,6 +16,7 @@
 //
 // MISU_AI_SEAT_TASK_TRANSCRIPT=FILE keeps the session's stream-json.
 import { spawn, execFileSync } from 'node:child_process';
+import { noThinking } from './claude-thinking.mjs';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -48,7 +49,14 @@ try {
   const ws = tree.seats.find(s => s.id === 1)?.workspace;
   const wins = tree.workspaces.find(w => w.id === ws)?.windows ?? [];
   if (wins.length) shows = '\n' + wins.map(w => `window ${w.id}: ${w.app_id} "${w.title}" at ${Math.round(w.x)},${Math.round(w.y)} ${Math.round(w.width)}x${Math.round(w.height)}${w.activated ? ' (focused)' : ''}`).join('\n');
-} catch { /* wm not answering: the agent lists */ }
+  // The focused window's view too, so the agent's first turn can act: a
+  // view is a turn, and each turn waits on the model.
+  const first = wins.find(w => w.activated) ?? wins[0];
+  if (first) {
+    const view = execFileSync('python3', [join(here, 'misu-ai-seat-view.py'), String(first.id)], { encoding: 'utf8', timeout: 15000 }).trim();
+    if (view) shows += `\n\n\`misu-ai-seat view ${first.id}\` now:\n${view}`;
+  }
+} catch { /* wm or the view not answering: the agent looks itself */ }
 task += `\n\nYour AI workspace shows: ${shows}`;
 
 const stateDir = join(process.env.XDG_STATE_HOME || join(process.env.HOME, '.local/state'), 'misu');
@@ -57,7 +65,7 @@ let last = {};
 try { last = JSON.parse(readFileSync(stamp, 'utf8')); } catch { /* none yet */ }
 
 const work = mkdtempSync(join(tmpdir(), 'misu-seat-task-'));
-const claudeArgs = ['-p', task, '--model', model, '--effort', effort, '--system-prompt', system,
+const claudeArgs = ['-p', task, '--model', model, '--effort', effort, ...noThinking(), '--system-prompt', system,
   '--tools', 'Bash,Read', '--add-dir', runtime,
   '--allowedTools', 'Bash(misu-ai-seat *)', 'Bash(misu-ai-seat:*)', `Read(/${runtime}/**)`,
   '--strict-mcp-config', '--setting-sources', 'project', '--disable-slash-commands', '--no-session-persistence',
