@@ -25,6 +25,8 @@ if [[ ! -e /var/lib/waydroid/overlay/system/lib64/libhoudini.so ]]; then
   run waydroid-extras -a 13 install libhoudini
 fi
 
+run bash "$M/android/keylayout.sh" install /var/lib/waydroid
+
 # The Play Store refuses an uncertified device: once, register the Android ID
 # that `sudo waydroid-extras certified` prints (with Waydroid running) at
 # https://www.google.com/android/uncertified, then restart Waydroid.

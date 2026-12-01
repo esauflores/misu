@@ -1,6 +1,8 @@
 # Waydroid: Android 13 (LineageOS 20) in a container on the host kernel, whose
 # binder it uses; its windows are Wayland ones, drawn on the Intel GPU.
 waydroid
+# debugfs reads the stock keyboard layout from the Android system image.
+e2fsprogs
 # Android's clipboard shared with the session's (through wl-clipboard)
 python-pyclip
 # waydroid-extras: adds Intel's libhoudini to the image, so ARM apps run

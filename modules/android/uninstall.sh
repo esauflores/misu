@@ -6,6 +6,7 @@
 if installed waydroid; then
   run systemctl disable --now waydroid-container.service || true
 fi
+run bash "$M/android/keylayout.sh" remove /var/lib/waydroid
 if command -v ufw >/dev/null; then
   run ufw delete allow in on waydroid0 to any port 53 || true
   run ufw delete allow in on waydroid0 to any port 67 proto udp || true
