@@ -28,6 +28,8 @@ misu-ai-browser hover 4                    # menus that open on hover
 misu-ai-browser wait text:Results          # until shown; or SELECTOR, url:PART, gone:SELECTOR (10 s)
 misu-ai-browser shot /tmp/page.png         # what the tab shows; its pixels are click X,Y
 misu-ai-browser eval 'document.title'      # JS in the tab, as in the console (await works)
+misu-ai-browser eval --out=/tmp/a.png 'await node.exportAsync()'   # bytes, a Blob or base64 the script returns, to a file
+misu-ai-browser eval --file=script.js      # the script from a file (no length limit)
 ```
 
 `click` also takes `text:WORDS` (a control showing them first; one that

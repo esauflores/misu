@@ -1,21 +1,28 @@
 ---
 name: misu-ai-browser
-description: The web on Misu, in your own Brave. For any web task (forms, orders, sign-ups, reading or comparing pages, downloads) run `misu-ai-browser task "TASK"`, where TASK is a complete brief (the goal, the URL, the data to enter, what counts as done, what to report): a small clean agent does it and prints its report and cost; several tasks at once, each in a background call. Drive the browser yourself, page by page, only when you need each page in your own context (a site you are building, a tab the user handed you): read this skill first.
+description: 'The web in the user''s view: your own Brave on Misu, kept signed in, which the user can watch. For a web task (forms, orders, sign-ups, reading or comparing pages, downloads) run `misu-ai-browser task "TASK"` with a complete brief (goal, URL, data, what counts as done, what to report): a cheap task agent does it and prints its report; several at once, each in a background call. Read this skill first to drive the browser yourself: for a page you need in your own context, or after its task agent fails.'
 ---
 
 ## A whole task: `misu-ai-browser task "TASK"`
 
-It runs in its own Claude (Haiku, this skill and a short prompt, nothing of
-your session) and its own tabs, which the user can watch. Its page is open
-before it starts, its tabs close when it ends, and it prints the report,
-then one line of turns, tokens and cost. Exit status 1: it failed or said so.
+The task agent is its own Claude (Haiku, this skill and a short prompt,
+nothing of your session) with its own tabs, which the user can watch. Its
+page is open before it starts, and its tabs close when it ends. It prints
+its report, then one line of turns, tokens and cost. Exit status 1: it
+failed or said so.
 
-- **The brief is all it knows**: exact names, amounts, choices, and how to
-  tell it is done.
+- **The brief is all it knows**: give exact names, amounts, choices, and
+  how to tell it is done.
 - **A person's step** (a sign-in, a bot check, a captcha): it stops, keeps
-  that tab open, and says which. Tell the user; run a new task once they're through.
-- **Files**: a screenshot or a download it didn't print comes back as a path.
-  To upload one, give its full path in the brief.
+  that tab open, and says which. Tell the user, and run a new task when they
+  finish.
+- **The task agent first, then you**: it costs far less than you, so hand
+  it the task first. When it fails (exit status 1, or a report that it is
+  stuck; a person's step is no failure), read its report and finish the
+  task yourself with the commands under `# The web: your own Brave`, from
+  where it stopped.
+- **Files**: it gives the path of a screenshot or a download in its report.
+  To upload a file, give its full path in the brief.
 - `--timeout MIN` (default 10), `--model M` (default haiku; `luna` runs it in
   Codex), `--no-open` (start on a blank tab).
 

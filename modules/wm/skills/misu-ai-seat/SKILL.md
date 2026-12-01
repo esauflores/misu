@@ -1,17 +1,21 @@
 ---
 name: misu-ai-seat
-description: GUI apps on Misu, on your own wm seat (seat 1), which the user can watch. For a task in a GUI app (forms, settings, dialogs, reading what a window shows) run `misu-ai-seat task "TASK"`, where TASK is a complete brief (the app or window, the values, what counts as done, what to report): a small clean agent does it and prints its report and cost. Drive the seat yourself only when you need each screen in your own context: read this skill first. The web and code have their own skills (misu-ai-browser, misu-ai-zed).
+description: 'GUI apps on Misu, on your own wm seat (seat 1), which the user can watch. For a task in a GUI app (forms, settings, dialogs, reading a window) run `misu-ai-seat task "TASK"` with a complete brief (app or window, values, what counts as done, what to report): a cheap task agent does it and prints its report. Read this skill first to drive the seat yourself: for a screen you need in your own context, or after its task agent fails. The web: misu-ai-browser; code in Zed: misu-ai-editor.'
 ---
 
 ## A whole task: `misu-ai-seat task "TASK"`
 
-It runs in its own Claude (Haiku, this skill and a short prompt, nothing of
-your session) on your seat, starting with the windows on your AI workspace,
-and prints its report, then one line of turns, tokens and cost. Exit
-status 1: it failed or said so.
+The task agent is its own Claude (Haiku, this skill and a short prompt,
+nothing of your session) on your seat. It starts with the windows on your
+AI workspace. It prints its report, then one line of turns, tokens and
+cost. Exit status 1: it failed or said so.
 
-- **The brief is all it knows**: the app or window, exact values, and how
-  to tell it is done. To start an app, name its command.
+- **The brief is all it knows**: give the app or window, exact values, and
+  how to tell it is done. To start an app, name its command.
+- **The task agent first, then you**: it costs far less than you, so hand
+  it the task first. When it fails (exit status 1, or a report that it is
+  stuck), read its report and finish the task yourself with the commands
+  under `# Your own seat`, from where it stopped.
 - `--timeout MIN` (default 6), `--model M` (default haiku; `luna` runs it in
   Codex).
 
@@ -36,37 +40,38 @@ misu-ai-seat animations off        # anything else goes to wm msg seat 1
 ```
 
 Replies are JSON: check `error` and the exit status. `open` confirms the
-launch, not a window: `list` afterwards.
+launch, not a window: run `list` after it.
 
 Look with `view` before you act and after an action that changes the
-window: each control's line ends with the point to click (`at X Y`), and
-the text the window shows follows in reading order. A list shows only the
-rows on screen: scroll, then `view` again. An open drop-down lists its
-choices as rows. Take a `shot` (and Read it) only when `view` says the
-window has no tree (X11, Electron, Zed) or what you need is a picture; it
-shows your seat's view, windows off the user's screen too.
+window. Each control's line ends with the point to click (`at X Y`). The
+text the window shows follows in reading order. A list shows only the rows
+on screen: scroll, then `view` again. An open drop-down lists its choices
+as rows. Take a `shot` (and Read it) only when `view` says the window has
+no tree (X11, Electron, Zed), or when you need a picture. A `shot` shows
+your seat's view, including windows off the user's screen.
 
 When a command fails with "seat 1 is paused", the user switched your seat
-off (the robot in the bar): stop, tell them, and wait. Only their click
-switches it back on, and `misu-ai-browser` stops with it.
+off (the robot in the bar). Stop, tell the user, and wait. Only the user's
+click switches it on again, and `misu-ai-browser` stops with it.
 
 Which apps you can drive:
-- The user's apps (and ones systemd or D-Bus started) never see your seat:
-  you see them in shots but can't operate them. Open what you need yourself.
+- The user's apps (and the ones systemd or D-Bus started) never see your
+  seat. You see them in shots, but you can't operate them. Open the apps you
+  need yourself.
 - What you open sees your seat and the user's, so they can work in it too.
   Apps that take every seat (Qt, GTK 4) get your input. Apps that keep one
-  seat take the user's if they keep the first (Brave, Chromium, Electron),
-  so you can't drive them, and yours if they keep the last (Zed): the
-  user's input then reaches it through your seat, so your pointer may move
-  while they work.
-- A file dialog (Open, Save) your app opens appears over it and takes your
-  input: type the full path into its name field and press Enter (a click
-  on Save may only close the path's completion popup).
+  seat keep the first or the last. The first is the user's (Brave,
+  Chromium, Electron), so you can't drive them. The last is yours (Zed).
+  The user's input then reaches the app through your seat, so your pointer
+  may move while they work.
+- A file dialog (Open, Save) that your app opens shows over it and takes
+  your input. Type the full path into its name field and press Enter. A
+  click on Save can close only the path's completion popup.
 - X11 apps through xwayland-satellite have one seat: use native Wayland ones.
-- Single-instance apps (Zed, Brave, Nautilus) may hand your request to the
-  user's running process, which opens the window as theirs: start a
-  separate instance (its own profile, a `--new` flag) or another app, and
-  leave the user's windows alone.
+- Single-instance apps (Zed, Brave, Nautilus) can send your request to the
+  user's running process, which then opens the window as the user's. Start
+  a separate instance (its own profile, a `--new` flag) or another app.
+  Keep away from the user's windows.
 
 Over SSH, import the session's environment first:
 `export $(systemctl --user show-environment | grep -E '^(WAYLAND_DISPLAY|WM_SOCK|DISPLAY)=')`.

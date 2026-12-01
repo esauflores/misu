@@ -64,22 +64,24 @@ What got it there, in short (details and numbers in `OPTIMIZATIONS.md`):
 
 ## Measuring
 
-- One change per variant, two full runs each, on Haiku. Run the no-model
-  check (`browser-check.mjs` or `headless-check.mjs`) before every eval.
+- Run one batch per model and browser configuration or variant, with two
+  attempts per task. “Twice” refers to the attempts within the batch. The
+  full suite is 18 tasks × 2 attempts, or 36 attempts per configuration.
+  Run additional batches only when requested. Run the no-model check
+  (`browser-check.mjs` or `headless-check.mjs`) before every eval.
 - Cost rounds are judged on the cost index, speed rounds on the median
   attempt's seconds; the other is the guard, with the pass rate. A new kind
   of failure blocks a variant whatever it saves. Flat means revert, and the
   round still gets written down.
-- The laptop drifts (battery, power-saver, load near 9 during runs): for
-  speed, run the control between the variant's runs (variant, control,
-  variant, control) and compare against those.
+- Run timing comparisons under similar laptop conditions, including power
+  mode and system load.
 - The time split per attempt: transcript `result` (`duration_ms`,
   `duration_api_ms`), `commands.jsonl` `ms`, `run.json` `wall`.
 - misu-ai-browser eval runs use seat 1's Brave on the AI workspace: ask the
   user before running them (headless runs are fine).
 - A correctness fix needs a case that fails on the old code (a check case,
-  or a by-hand reproduction run against `git show HEAD:…`), then two runs to
-  show nothing regressed.
+  or a by-hand reproduction run against `git show HEAD:…`), then one batch
+  per configuration to check for regressions.
 
 ## Working with this user
 

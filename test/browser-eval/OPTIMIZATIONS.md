@@ -113,7 +113,16 @@ needed.
 - Thinking off: Haiku keeps thinking while it uses tools whatever
   `MAX_THINKING_TOKENS=0` or `alwaysThinkingEnabled: false` say (they work
   on a call with no tools), and `--effort low` is Claude Code's lowest: the
-  same output tokens either way (2026-11-25).
+  same output tokens either way (2026-11-25). The `--thinking disabled` flag
+  (Claude Code 2.1.332, not in `--help`) does the same: a thinking block in
+  each of 3 runs with Bash, and the same thinking blocks and seconds a turn
+  in every eval. But its cost index was lower in all four task agents, one
+  batch each, alternated (2026-12-02): browser −5.7%, headless −4.1%, editor
+  −4.5%, seat −4.8%, with 2–5% fewer turns. Each is within the spread, but
+  all point one way, so it is kept: `ai/claude-thinking.mjs` adds it when
+  this Claude Code takes it (a wrong value lists the ones it takes). The API
+  accepts `thinking: {"type": "disabled"}` for Haiku 5.5, but only a task
+  agent that calls the API itself could use it.
 - Host-open as the caller's hook: it needs the user's `settings.json`.
 - Luna's own version (a typed function with 7 actions, its own prompt,
   bounded scans, a checkout guard, TOON snapshots, a lean Codex parent):
@@ -122,16 +131,16 @@ needed.
 
 ## Measuring a change
 
-**What to run.** A control and a variant on the same day, on the same
-suite, one batch at a time (they share Brave and the agent seat), two full
-runs each. Identical runs differ by 5–8% in tokens in, so one run against one
-shows nothing smaller. One change per variant. Nothing the runs read may
-change mid-batch: the tool and the skill are read live from the
-checkout. Test on Haiku; Luna only when comparing models.
-
+**What to run.** Use the same suite on the same day. Run one batch per
+model and browser configuration or variant, sequentially so they can share
+Brave and the agent seat. “Twice” means two attempts per task within the
+batch. With all 18 tasks, that is 36 attempts per configuration. Run
+additional batches only when requested. Hold the tool and skill fixed
+during each batch. Test on Haiku by default and use the requested model
+for model comparisons.
 ```sh
 test/browser-eval/run.mjs order login frame overlay spa dialog download editor feed search wizard paged signup calendar upload print board dropzone
-test/browser-eval/run.mjs --compare control=RUN,RUN variant=RUN,RUN --tasks
+test/browser-eval/run.mjs --compare control=RUN variant=RUN --tasks
 ```
 
 RUN is a run's folder under `~/.cache/misu-browser-eval/` or the start of
@@ -148,9 +157,9 @@ its name (its time). `--tasks` adds each task's tokens in, turns and passes.
 | Worst attempt, run-to-run spread | A loop hides in a total; the spread is the noise |
 | Tabs left, wrong RESULT lines, side effects | Must stay 0 |
 
-**When a difference counts.** The cost index moves by more than both
-variants' spread, the same way in both runs, and the transcripts show the
-mechanism (the turns it meant to remove are gone, none took their place).
+**When a difference counts.** Look for transcript evidence of the intended
+change, such as fewer recovery turns. Historical batches differed by 5–8%
+in input tokens, so treat small differences as inconclusive.
 A single failure is noise unless it is new in kind (a wrong item bought, a
 wrong RESULT line); a new kind blocks the variant whatever it saves.
 Anything else is flat: drop it, and add it to "Tried and dropped".
@@ -314,6 +323,24 @@ Haiku variant run IDs: 14-17-02 and 14-19-24 (UTC, 2026-11-28).
 Run IDs (UTC, 2026-11-28). Focused controls 14-04-41 and 14-05-49,
 prototype 14-05-22 and 14-06-27. Full-suite controls 14-07-01 and
 14-10-22, prototype 14-08-41 and 14-12-11.
+
+### General step-by-step navigation guidance
+
+In a temporary copy, the Brave skill suggested calculating the direction
+and number of steps for a repeating control, batching clicks by label
+with `run`, and checking the destination. One Luna batch of two
+`calendar` attempts per version passed 1/2 on each. Commands fell from
+40 to 20 and batch wall time from 39 to 24 s, but neither revised attempt
+used `run`. The probe did not establish a batching benefit. Each
+version had an attempt that stopped at the disabled Monday.
+
+The full-suite follow-up used one batch of 18 tasks × 2 attempts per
+version. Both scored 33/36. Calendar improved from 1/2 to 2/2, again
+without using `run`. Wall time fell from 106 to 97 s, but median attempt
+time rose from 18 to 21 s, input tokens rose 9.4%, and the cost index
+rose 34%. The variant stayed isolated. Focused control 14-39-10 and
+variant 14-39-53. Full control 14-45-32 and variant 14-47-28
+(UTC, 2026-11-28).
 
 # misu-ai-browser-headless: the same tasks headless, in code mode
 
@@ -494,6 +521,42 @@ pass rate and cost index as guards:
     Full-suite run IDs (UTC, 2026-11-28): control 13-27-57 and 13-30-17,
     variant 13-29-09 and 13-31-21. Focused run IDs: control 13-26-06 and
     13-27-00, variant 13-26-44 and 13-27-26.
+
+15. **Held: direct `run_script` MCP for Luna.** In a temporary copy,
+    `codex exec` registered the existing headless MCP server per task.
+    A board smoke test used one MCP call and saved the correct priority.
+    One full batch per path (18 tasks × 2 attempts) scored 36/36 via
+    Bash and 34/36 via MCP. Median attempt time rose from 13 to 15 s,
+    batch wall time was 67 versus 68 s, and the cost index rose 38.9%.
+    Input grew from 1.45M to 1.81M tokens. The MCP trace had 79 completed
+    tool-call records and two shell-command records. Codex's top-level
+    turn count does not represent each MCP call. The misses were a
+    premature submission in `frame` and failure to use the open page in
+    `overlay`. The installed launcher kept the Bash path for Luna.
+    Run IDs (UTC, 2026-11-28): Bash 14-30-49, MCP 14-31-56.
+
+16. **Measured: time spent around Luna headless commands.** One
+    36-attempt Bash batch in a temporary copy with timestamps on Codex
+    JSON events, keeping the agent prompt fixed. Mean attempt time was
+    13.74 s, including 1.83 s from process start to turn start, 4.61 s
+    to the first shell command, 0.93 s inside shell commands, 3.58 s
+    between them, 1.13 s from the last command to the reply, and 1.13 s
+    from reply to process exit. Page open and cleanup took 0.53 s
+    together. These event intervals include model and harness time.
+    The run passed 35/36, with one inaccurate pagination success
+    report. Run ID 14-40-59 (UTC, 2026-11-28).
+
+17. **Confirmed for Haiku: keep Bash in Brave and MCP in Obscura.**
+    One batch per browser and transport (18 tasks × 2). All four
+    batches passed 36/36, with zero wrong reports and side effects.
+    Brave's temporary MCP wrapper ran the existing CLI. Bash versus
+    MCP took 85 versus 93 s, used 593k versus 604k input tokens, and
+    had a 234.2k versus 244.0k cost index. The traces show 89 Bash
+    calls versus 126 MCP calls. Obscura's existing script API took
+    44 s with either transport. MCP reduced input from 641k to 548k
+    and the cost index from 289.8k to 241.2k. The Brave wrapper stayed
+    isolated. Run IDs (UTC, 2026-11-28): Brave Bash 15-17-54, MCP
+    15-19-28, Obscura Bash 15-15-17, MCP 15-16-01.
 
 ## Real sites (2026-11-28, one attempt each, both tools)
 

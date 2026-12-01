@@ -5,9 +5,9 @@ description: Read how Misu is doing right now (frame pacing, wm and bar CPU and 
 
 # Misu's metrics
 
-`misu-ai-metrics` prints one JSON snapshot of the running session. Asking
-changes nothing, so ask whenever you like, as often as you like: wm's frame
-stats are only peeked (`wm msg stats peek`), never started over.
+`misu-ai-metrics` prints one JSON snapshot of the running session. A
+snapshot changes nothing, so take one as often as you need. It only reads
+wm's frame stats (`wm msg stats peek`) and never starts them over.
 
 ```sh
 misu-ai-metrics                    # everything, CPU sampled over 1 s
@@ -24,9 +24,9 @@ misu-ai-metrics top --sample 3     # a longer sample for steadier CPU figures
 | `top` | the 8 processes using the most CPU over the sample |
 | `log` | the session's warnings and errors of the last 10 minutes (apps' own included) |
 
-CPU figures are % of one core over the sample (`system.cpu_pct` is of the
-whole CPU). A section that can't be read says `error` and the rest still
-come.
+CPU figures are % of one core over the sample (`system.cpu_pct` is % of
+the whole CPU). A section that can't be read says `error`, and the other
+sections still come.
 
 ## Reading the frames
 
@@ -40,10 +40,10 @@ come.
   late; wm was busy), `draw_ms` (drawing took that long) and `ready_ms` (when
   it was ready after the last refresh, against the refresh period, 16.7 ms at
   60 Hz). `draw_ms` and `commit_to_screen_ms` give the usual costs.
-- Glance at `last_minute` for what just happened. To measure something you
-  do, note `last_minute` before, do it, and read it right after; or, for a
+- Read `last_minute` for what just happened. To measure something you do,
+  note `last_minute`, do it, and read `last_minute` again right after. For a
   repeatable check of the animations, run `test/fps-check.py` from the
-  checkout (it moves workspaces, so ask the user first).
+  checkout. It moves workspaces, so ask the user first.
 
 Frames are counted on real screens only (wm's DRM backend), not in a nested
 or headless wm.

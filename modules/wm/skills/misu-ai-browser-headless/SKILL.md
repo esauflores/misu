@@ -1,14 +1,17 @@
 ---
 name: misu-ai-browser-headless
-description: Headless web tasks on Misu in Obscura (no window, no sign-ins kept), done in code mode. For a web task nobody needs to watch (forms, reading or comparing pages, sites on localhost), run `misu-ai-browser-headless task "TASK"`, where TASK is a complete brief (the goal, the URL, the data to enter, what counts as done, what to report): a small clean agent writes scripts against the page and prints its report and cost. Write the scripts yourself only when you need each page in your own context: read this skill first. Tasks needing the user's eyes or sign-ins belong to misu-ai-browser.
+description: 'Headless Obscura on Misu: the web with no window and no sign-ins, run as code and the fastest. When nobody needs to watch (reading or comparing pages, forms, localhost sites), hand `misu-ai-browser-headless task "TASK"` the URL, the data, the finish line and the report wanted: a cheap task agent writes scripts against the page and returns what it found. Read this skill first to write those scripts yourself: for a page you need in your own context, or after its task agent fails. Sign-ins or the user''s eyes: misu-ai-browser.'
 ---
 
 ## A whole task: `misu-ai-browser-headless task "TASK"`
 
-It runs in its own Claude (Haiku, this skill and a short prompt) with a
-headless page of its own, opened on the task's URL before it starts and
-closed when it ends; it prints the report, then one line of turns, tokens
-and cost. Exit status 1: it failed or said so. The brief is all it knows.
+The task agent is its own Claude (Haiku, this skill and a short prompt)
+with a headless page of its own. The page opens on the task's URL before it
+starts and closes when it ends. It prints its report, then one line of
+turns, tokens and cost. Exit status 1: it failed or said so. The brief is
+all it knows. Give it the task first: it costs far less than you. When it
+fails, read its report and finish the task yourself with the commands
+under `# The web in code: misu-ai-browser-headless`, from where it stopped.
 Options: `--timeout MIN` (10), `--model M` (haiku; `luna` runs it in
 Codex), `--no-open`.
 
@@ -27,8 +30,8 @@ misu-ai-browser-headless close                     # close your page when the ta
 ```
 
 **Write the whole task as one script** whenever you know its steps,
-loops and choices included; a new `do` only when the next step depends on
-a page you have not seen. Write the script in single quotes and strings
+loops and choices included. Start a new `do` only when the next step
+depends on a page you have not seen. Write the script in single quotes and strings
 inside it in double quotes. A failing call stops the script, and the output
 says which call and why, with the page as it is now.
 
@@ -83,14 +86,14 @@ log(best);
 
 Before acting on a selected row, match the action to that row on its page.
 
-Confirms are dismissed unless the click has `{ dialog: "accept" }`: put
-it on the first click of the button that does what you were asked (Place
-order, Pay, Buy, Book, Delete, Send).
+A confirm dialog gets Cancel unless the click has `{ dialog: "accept" }`.
+Put it on the first click of the button that does what you were asked
+(Place order, Pay, Buy, Book, Delete, Send).
 
 Each action waits for the page's answer (a load, its requests, its
-timers, the DOM going quiet). Dialogs are answered as they open and named
-in the output; a page's Print is saved as a PDF and its path printed; a
-file the page leads to (a CSV) is shown as text and saved. Files go to
+timers, the DOM going quiet). The tool answers dialogs as they open and
+names them in the output. It saves a page's Print as a PDF and prints the
+path. It shows a file the page leads to (a CSV) as text and saves it. Files go to
 `~/Downloads/misu-agent-headless`. Controls in frames are listed and
 driven like the rest. The script reaches the page only through this API:
 no files, network or processes.
