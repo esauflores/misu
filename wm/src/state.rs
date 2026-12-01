@@ -738,7 +738,7 @@ impl State {
         if let Some((ws, index, fullscreen)) = parent.is_none().then(|| self.restored_place(&window)).flatten() {
             let animate = self.animates_workspace(ws);
             self.ws(ws).insert(window.clone(), index, now, animate);
-            if fullscreen {
+            if fullscreen && !crate::layout::windowed_fullscreen(&window) {
                 self.set_fullscreen(&window, Some(true), None);
             }
             if self.seats[seat].workspace == ws && self.seats[seat].focus.is_none() {
@@ -752,10 +752,12 @@ impl State {
         let animate = self.animates_workspace(ws);
         self.ws(ws).add(window.clone(), after.as_ref(), now, animate);
         self.focus(seat, Some(window.clone()), true);
-        // Asked for before it showed (see `fullscreen_request`).
-        if window
-            .toplevel()
-            .is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen)))
+        // Asked for before it showed (see `fullscreen_request`); an agent's
+        // window keeps its place (see `layout::WindowedFullscreen`).
+        if !crate::layout::windowed_fullscreen(&window)
+            && window
+                .toplevel()
+                .is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen)))
         {
             self.set_fullscreen(&window, Some(true), Some(seat));
         }

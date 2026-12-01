@@ -325,6 +325,20 @@ impl State {
     }
 
     fn fullscreen_request_for(&mut self, surface: &ToplevelSurface, on: bool) {
+        // An agent seat's window: full screen in its own place.
+        if self.launcher_of(surface.wl_surface()).is_some_and(|seat| seat > 0) {
+            let window = self
+                .window_for_surface(surface.wl_surface())
+                .or_else(|| self.unmapped.iter().find(|w| w.toplevel().is_some_and(|t| t == surface)).cloned());
+            if let Some(window) = window {
+                crate::layout::set_windowed_fullscreen(&window, on);
+            }
+            surface.with_pending_state(|s| crate::layout::set_fullscreen_state(&mut s.states, on));
+            if surface.is_initial_configure_sent() {
+                surface.send_configure();
+            }
+            return;
+        }
         match self.window_for_surface(surface.wl_surface()) {
             Some(window) => self.set_fullscreen(&window, Some(on), None),
             None => surface.with_pending_state(|s| crate::layout::set_fullscreen_state(&mut s.states, on)),

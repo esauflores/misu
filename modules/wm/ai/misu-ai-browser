@@ -1597,6 +1597,32 @@ async function navigate(cdp, url) {
   return null;
 }
 
+// An agent's window shows the page alone, no tabs or toolbar: Brave's own
+// full screen, which wm keeps in the window's tile for windows an agent
+// launched (they never cover a screen). Once per window; F11 undoes it.
+async function bare(targetId) {
+  const browser = await browserSession().catch(() => null);
+  if (!browser) return;
+  try {
+    const { windowId, bounds } = await browser.send('Browser.getWindowForTarget', { targetId }, 3000);
+    if (bounds.windowState !== 'fullscreen' && !bareWindows().includes(windowId)) {
+      await browser.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'fullscreen' } }, 3000);
+      bareWindows(windowId);
+    }
+  } catch { /* an older Brave, or the window is gone */ } finally { browser.close(); }
+}
+// Windows already made bare this session (a user's F11 out of it stays out).
+function bareWindows(add) {
+  const file = `${profile}/misu-bare.json`;
+  let list = [];
+  try { const j = JSON.parse(readFileSync(file, 'utf8')); if (j.pid === bravePid()) list = j.windows; } catch { /* none yet */ }
+  if (add !== undefined) { list.push(add); try { writeFileSync(file, JSON.stringify({ pid: bravePid(), windows: list })); } catch { /* no profile */ } }
+  return list;
+}
+function bravePid() {
+  try { return readFileSync(`${profile}/DevToolsActivePort`, 'utf8').split('\n')[0] + ':' + statSync(`${profile}/DevToolsActivePort`).mtimeMs; } catch { return ''; }
+}
+
 async function open(url, state, fresh = false, pageOnly = false) {
   if (!(await up())) {
     mkdirSync(profile, { recursive: true });
@@ -1604,7 +1630,9 @@ async function open(url, state, fresh = false, pageOnly = false) {
     execFileSync('misu-ai-seat', ['open', 'brave-origin', `--user-data-dir=${profile}`,
       `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble',
       // An agent's tabs behind its current one keep running.
-      '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'], { stdio: 'ignore' });
+      '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+      // No offer to translate pages (it covers the page's top corner).
+      '--disable-features=Translate'], { stdio: 'ignore' });
     for (let i = 0; i < 50 && !(await up()); i++) await sleep(200);
     if (!(await up())) fail('Brave did not open its DevTools port');
     // A new profile first shows Origin's startup page, without tabs: proceed.
@@ -1657,6 +1685,7 @@ async function open(url, state, fresh = false, pageOnly = false) {
   state.current = page.id;
   saveState(state);
   busy(true, page.id);
+  await bare(page.id);
   mark('tab');
   const cdp = await attach(page, undefined, true);
   try {

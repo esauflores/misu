@@ -70,8 +70,28 @@ pub trait Tile: Clone + PartialEq {
     }
 }
 
+/// A window an agent seat launched that asked for full screen: it is told
+/// it has it (Brave then hides its tabs and toolbar) but keeps its place
+/// in the layout, so an agent's app never covers a screen.
+pub struct WindowedFullscreen(pub std::sync::atomic::AtomicBool);
+
+/// Whether `window` is full screen in its own place (see `WindowedFullscreen`).
+pub fn windowed_fullscreen(window: &Window) -> bool {
+    window.user_data().get::<WindowedFullscreen>().is_some_and(|f| f.0.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// Mark `window` full screen in its own place, or not.
+pub fn set_windowed_fullscreen(window: &Window, on: bool) {
+    window
+        .user_data()
+        .get_or_insert_threadsafe(|| WindowedFullscreen(std::sync::atomic::AtomicBool::new(false)))
+        .0
+        .store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 impl Tile for Window {
     fn configure(&self, size: Size<i32, Logical>, fullscreen: bool) {
+        let fullscreen = fullscreen || windowed_fullscreen(self);
         if let Some(toplevel) = self.toplevel() {
             toplevel.with_pending_state(|s| {
                 s.size = Some(size);
