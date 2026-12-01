@@ -30,7 +30,9 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   hardware tools.
   Its uninstall keeps everything.
 - `intel`: Intel graphics drivers (mesa, Vulkan, VA-API), microcode and firmware,
-  Intel's only (archinstall's every-vendor `linux-firmware` is removed)
+  Intel's only (archinstall's every-vendor `linux-firmware` is removed), and a
+  udev rule keeping the i915 GPU at 300 MHz or more while it works (at its
+  100 MHz floor 2% of frames missed under load)
 - `boot`: Limine as the boot loader. Boots straight in; a key press in the
   first second shows the menu. Entries per kernel (each with a fallback
   initramfs) and btrfs snapshot come from `limine-mkinitcpio-hook` and
@@ -45,7 +47,8 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   `modules/wm/bin/misu-session` straight from the checkout.
 - `wm`: builds the Rust compositor in `wm/` with cargo, installs it at
   `/usr/local/bin/wm`, and links `modules/wm/config.json` into `~/.config/wm/`.
-  The Misu session runs `wm --backend drm`. Startup exports `WM_SOCK`,
+  The Misu session runs `wm --backend drm`, realtime through rtkit (under
+  agents' load a normal thread missed 1% of frames, 0.4% realtime). Startup exports `WM_SOCK`,
   `WAYLAND_DISPLAY` and `DISPLAY` to D-Bus/systemd, restores the wallpaper,
   and starts the bar, polkit, cliphist and swayidle (lock before sleep).
   `misu-wm-config` merges the tracked config with matugen's `wm-colors.json`
@@ -74,10 +77,10 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   accessibility tree, with points to click, in place of screenshots), `shot`,
   `workspace`; anything else goes to `wm msg seat 1`; `task "TASK"` hands a
   GUI task to its own clean agent, as below); `misu-ai-browser` runs a seat's own Brave profile, driven over
-  DevTools; `misu-ai-zed` a separate Zed instance with the user's settings,
+  DevTools; `misu-ai-editor` a separate Zed instance with the user's settings,
   themes, extensions and trusted projects linked or copied in.
   `skills/misu-ai-seat` teaches GUI agents to use them, with
-  `skills/misu-ai-browser` and `skills/misu-ai-zed` for those two; they are linked into
+  `skills/misu-ai-browser` and `skills/misu-ai-editor` for those two; they are linked into
   `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`, like
   `skills/misu-ai-metrics`: `misu-ai-metrics [section…]` prints how Misu is doing
   as JSON at any moment (frame pacing over the last minute via `wm msg stats
@@ -88,9 +91,11 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   `--model luna` runs `codex exec` instead, same prompt: the skill's
   `task.md` with the skill from its first heading on as the whole system
   prompt, Bash only for misu-ai-browser, no MCP, hooks or git status), which
-  opens the task's page first and closes its tabs after; the skill's
-  description tells callers, Claude Code and Codex alike, to use it. `misu-ai-zed task "TASK"` does the same for Zed
-  (`ai/misu-ai-zed-task.mjs`: the skill's task.md and body as its system prompt, Bash only
+  opens the task's page first and closes its tabs after. Design work in
+  Canva and Figma was tried and removed (2026-12-02; its files are in
+  `~/.local/share/misu-archive/`). The skill's
+  description tells callers, Claude Code and Codex alike, to use it. `misu-ai-editor task "TASK"` does the same for Zed
+  (`ai/misu-ai-editor-task.mjs`: the skill's task.md and body as its system prompt, Bash only
   for the `misu-ai-*` commands, the file tools in the caller's folder),
   handed what Zed shows before it starts; `--model luna` runs it in Codex too,
   with the same prompt. `misu-ai-browser-headless` is the headless counterpart in
@@ -126,7 +131,7 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   only browser), Zed (replaced VS Code; on Wayland, 0.9 font sizes, defaults merged into
   its settings, matugen theme `Misu`), Loupe and mpv (image, video and audio
   defaults; mpv keeps the last frame), Iotas, QGIS, Tailscale,
-  Docker with Compose (socket-activated, user in the `docker` group, published ports kept behind ufw by `ufw-docker`), `test/vm.sh`'s QEMU, AI CLIs (Codex unrestricted, like Claude Code), the Archify skill (diagrams and explainers), fast-anything (its CLI and skill: hot functions ported to Rust, checked on recorded calls), and workflow skills (systematic-debugging, verification-before-completion, grill-me, handoff, writing-for-agents) for Claude Code and Codex
+  Docker with Compose (socket-activated, user in the `docker` group, published ports kept behind ufw by `ufw-docker`), `test/vm.sh`'s QEMU, AI CLIs (Codex unrestricted, like Claude Code; `apps/agents/AGENTS.md` linked as their global rules, `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`: answers in ASD-STE100 Simplified Technical English, about 80%), the Archify skill (diagrams and explainers; `apps/archify/skin` puts in, after each install, Misu's look (`misu.css`: dark only, zoom and Export the only controls; `misu.js`: diagrams at most 1.12 times their size, the node card beside its node, an ERD table's fields in it, the panel filling the window with the legend and zoom in its bottom corners; no Node index, no selecting) and a shorter `SKILL.md` (simple diagrams, no cards, explainers only when asked, text in ASD-STE100 at about 80%), and zshrc points `ARCHIFY_CHROME` at Brave for its browser checks), fast-anything (its CLI and skill: hot functions ported to Rust, checked on recorded calls), and workflow skills (systematic-debugging, verification-before-completion, grill-me, handoff, writing-for-agents) for Claude Code and Codex
 - `games`: Steam from the multilib repository (enabled by it) with the Intel
   GPU's 32-bit OpenGL and Vulkan drivers, and GE-Proton (`proton-ge-custom-bin`); Steam runs through xwayland-satellite.
   Its uninstall turns multilib off once no `lib32-` package is left.
@@ -146,7 +151,7 @@ When you add a package or an installed file, put it in its module's
 
 `.agents/skills/` holds the workflows: `add-module`, `add-bar-plugin`,
 `test-in-vm`, `browser-eval` (measures agents on web tasks with
-`misu-ai-browser`), `zed-eval` (the same for their own Zed with `misu-ai-zed`),
+`misu-ai-browser`), `editor-eval` (the same for their own Zed with `misu-ai-editor`),
 `seat-eval` (GUI apps on their seat with `misu-ai-seat`).
 
 ## Rules
