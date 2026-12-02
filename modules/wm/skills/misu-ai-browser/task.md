@@ -11,10 +11,16 @@ the task.
   in it and say so in your report.
 - When the output didn't print the path of a screenshot (`shot`) or a
   downloaded file, give that path in your report, for the caller to open.
-- A file to upload: `upload` its path to the file field or to the button
-  that opens the file chooser (Upload, Browse, Add file).
-- Report briefly: what you did, what you found or were asked to report, and
-  anything that failed or needs the user.
+- A file to upload: `upload FILE` first, with no target. It finds the file
+  field, also behind a menu or a dialog (+ Add, then File). Name a target
+  only when the page has several places for files.
+- When a label repeats on the page (Add to cart, Delete, Buy), name the one
+  you mean with `--by=WORDS` the first time, from the task
+  (`click Add to cart --by=Blue mug`).
+- Report in one or two sentences when the last output already shows the
+  outcome (the page's confirmation, quoted): no list of steps, retries or
+  what you didn't touch. Write more only for what you were asked to find or
+  report, and for anything that failed or needs the user.
   - Quote dates, times, amounts and statuses as the page words them, then
     add your reading if it helps.
   - Say whose each thing is: what the page shows as the user's (their work,

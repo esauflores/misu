@@ -510,13 +510,13 @@ async function daemon() {
       const url = req.args.find(a => !a.startsWith('--'));
       if (!url) throw new Error('open takes a URL');
       if (!s) await create();
-      return s.lock(async () => { await s.goto(url); print(await s.report({ full: true, pageOnly: req.args.includes('--page-only') })); });
+      return s.lock(async () => { await s.goto(url); print(s.remember(await s.report({ full: true, pageOnly: req.args.includes('--page-only') }))); });
     }
     // A script with no page open gets a blank one, so its goto() works: a task
     // agent's one tool is the script (run_script), and it can't run open.
     if (!s && command === 'do') await create();
     if (!s) throw new Error('no page open: run misu-ai-browser-headless open URL first');
-    if (command === 'page') return s.lock(async () => { print(await s.report({ full: true })); });
+    if (command === 'page') return s.lock(async () => { print(s.remember(await s.report({ full: true }))); });
     if (command === 'text') return s.lock(async () => { print((await s.allText()) + '\n'); });
     if (command === 'shot') return s.lock(async () => { print(await s.shot(req.args[0]) + '\n'); });
     if (command === 'do') return s.lock(() => s.script(req.body, req.timeout, print, req.cwd));
@@ -541,7 +541,7 @@ class Session {
     s.contexts = new Map(); // frameId -> default execution context
     s.inflight = new Set();
     s.loading = false;
-    s.numbers = new Map(); s.owners = new Map(); s.docs = new Map(); s.next = 1; s.lastList = null; s.lastText = null; s.notes = []; s.clickDialogs = [];
+    s.numbers = new Map(); s.owners = new Map(); s.docs = new Map(); s.next = 1; s.lastList = null; s.lastText = null; s.notes = []; s.clickDialogs = []; s.seen = new Set();
     s.handlers.push(m => s.event(m));
     const { browserContextId } = await s.send('Target.createBrowserContext', {}).catch(() => ({}));
     s.browserContextId = browserContextId;
@@ -690,7 +690,7 @@ class Session {
   }
 
   // The page as text: a full listing after a load, else what changed.
-  async report({ full = false, pageOnly = false } = {}) {
+  async report({ full = false, pageOnly = false, logged = null } = {}) {
     const [title, url, type] = await this.eval(null, '[document.title, location.href, document.contentType]').catch(() => ['', this.url ?? '', '']);
     this.title = title; this.url = url;
     const items = await this.listing();
@@ -739,8 +739,10 @@ class Session {
         if (gone.length) lines.push(gone.map(l => '- ' + l).join('\n'));
         if (!added.length && !gone.length) lines.push('(controls unchanged)');
       }
-      if (newLines.length) lines.push('new text:\n' + newLines.slice(0, 40).map(l => '  ' + l).join('\n') + (newLines.length > 40 ? `\n  … (${newLines.length - 40} more lines)` : ''));
-      else lines.push('(no new text)');
+      // Lines the script already logged (log(await text())) aren't said twice.
+      const fresh = logged ? newLines.filter(l => !logged.has(l.trim())) : newLines;
+      if (fresh.length) lines.push('new text:\n' + fresh.slice(0, 40).map(l => '  ' + l).join('\n') + (fresh.length > 40 ? `\n  … (${fresh.length - 40} more lines)` : ''));
+      else lines.push(newLines.length ? '(new text: in your log above)' : '(no new text)');
     }
     this.lastList = items; this.lastText = text;
     if (pageOnly) return lines.join('\n') + '\n';
@@ -1013,6 +1015,25 @@ class Session {
     throw new Error(`timed out waiting for ${JSON.stringify(cond)}`);
   }
 
+  // The lines this agent was shown: they stay in its context, so a log
+  // that repeats them (log(await text()) after each step) needs only its new
+  // ones.
+  remember(out) {
+    for (const l of out.split('\n')) if (l.trim()) this.seen.add(l.trim());
+    return out;
+  }
+
+  // A logged block of 6 lines or more, most of them shown before: only the
+  // new lines, in order, and how many were left out.
+  fold(block) {
+    const lines = block.split('\n');
+    if (lines.length < 6) return block;
+    const old = lines.filter(l => !l.trim() || this.seen.has(l.trim())).length;
+    if (old < lines.length * 0.5) return block;
+    const fresh = lines.filter(l => l.trim() && !this.seen.has(l.trim()));
+    return [...fresh, `(${old} more lines as shown before)`].join('\n');
+  }
+
   // A script: run in its own sandboxed node, its API calls answered here.
   async script(code, timeoutS, print, cwd) {
     if (!this.lastList) await this.report({ full: true });
@@ -1077,13 +1098,16 @@ class Session {
     // Whatever the script left behind: dialogs it opened, a print.
     await this.afterAction().catch(() => {});
     const out = [];
-    if (logs.length) out.push(logs.join('\n'));
+    if (logs.length) out.push(logs.map(b => this.fold(b)).join('\n'));
     if (result?.value !== undefined) out.push(`returned: ${typeof result.value === 'string' ? result.value : JSON.stringify(result.value, null, 0)}`);
     if (result?.error) failure = result.error;
     else if (!result && !failure) failure = (err.trim().split('\n').find(l => /Error/.test(l)) ?? err.trim()).slice(0, 400) || 'the script stopped';
     if (failure) out.push(`error: ${failure}`);
-    out.push('page now: ' + await this.report().catch(e => `(could not read the page: ${e.message})\n`));
-    print(out.join('\n') + (out.at(-1).endsWith('\n') ? '' : '\n'));
+    const said = new Set(logs.join('\n').split('\n').map(l => l.trim()).filter(Boolean));
+    out.push('page now: ' + await this.report({ logged: said }).catch(e => `(could not read the page: ${e.message})\n`));
+    // Remembered once printed: what the logs held in full counts too.
+    for (const b of logs) this.remember(b);
+    print(this.remember(out.join('\n')) + (out.at(-1).endsWith('\n') ? '' : '\n'));
     return failure ? 1 : 0;
   }
 }
