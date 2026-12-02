@@ -2,9 +2,15 @@
 # misu-ai-seat: drive the agent's seat (seat 1) and its AI workspace.
 #   open COMMAND…           start an app on your seat (an executable command)
 #   list | focus WINDOW_ID  the windows on your workspace | focus one
-#   click X Y | double-click X Y | move X Y | drag X1 Y1 X2 Y2
+#   click X Y | click LABEL  a point, or the control with that label in the
+#                           focused window (and a dialog over it); also double-click
+#   fill LABEL VALUE        a text field (its text replaced), a check box (true or
+#                           false), a drop-down (its choice) or a slider (a number)
+#   move X Y | drag X1 Y1 X2 Y2
 #   scroll DX DY [X Y]      in wheel steps (about 70 px; DY > 0 is down), at X Y
 #   type TEXT | key COMBO [N]  your keyboard (N: press it N times)
+#                           click, fill, scroll, type and key print what changed
+#                           in the view: "now:" lines, "gone:" lines
 #   view [WINDOW_ID]        a window as text: its controls, their state and the
 #                           point to click, and what it shows (else: shot)
 #   shot [FILE]             a screenshot of your seat's view; prints where
@@ -20,14 +26,13 @@ case ${1-} in
   list) exec python3 "$(dirname "$(realpath "$0")")/misu-ai-seat-view.py" --list ;;
   focus) seat focus-window "${2:?usage: misu-ai-seat focus WINDOW_ID}" ;;
   move) shift; seat pointer "$@" ;;
-  key) [[ ${3-} =~ ^[0-9]+$ ]] || seat key "${2:?usage: misu-ai-seat key COMBO [N]}"
-    for (( i = 0; i < $3; i++ )); do wm msg seat 1 key "$2" >/dev/null || exit; done; echo '{"ok":true}' ;;
+  click|double-click|fill|type|key|scroll) exec python3 "$(dirname "$(realpath "$0")")/misu-ai-seat-view.py" --act "$@" ;;
   view) shift; exec python3 "$(dirname "$(realpath "$0")")/misu-ai-seat-view.py" "$@" ;;
   shot) seat screenshot "${2:-${XDG_RUNTIME_DIR:?}/misu-ai-seat.png}" ;;
   workspace) (( $# == 1 )) || { echo 'usage: misu-ai-seat workspace' >&2; exit 2; }; seat workspace 0 ;;
   task) shift
     [[ -z ${MISU_AI_SEAT_TASK-} ]] || { echo "misu-ai-seat: you are the task agent: do the task yourself with the other commands" >&2; exit 2; }
     exec node "$(dirname "$(realpath "$0")")/misu-ai-seat-task.mjs" "$@" ;;
-  '') echo 'usage: misu-ai-seat task|open|list|view|focus|click|double-click|move|drag|scroll|type|key|shot|workspace … (--help)' >&2; exit 2 ;;
+  '') echo 'usage: misu-ai-seat task|open|list|view|focus|click|double-click|fill|move|drag|scroll|type|key|shot|workspace … (--help)' >&2; exit 2 ;;
   *) seat "$@" ;;
 esac

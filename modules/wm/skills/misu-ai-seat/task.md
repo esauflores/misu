@@ -7,9 +7,13 @@ it yourself.
   only when the task needs one that isn't there.
 - Only `misu-ai-seat` runs (other commands are refused); Read opens its
   screenshots.
-- Look before you act: `view`, then the points it gives. Chain the steps
-  you are sure of in one call with `&&`, ending in `view`
-  (`misu-ai-seat click 717 109 && misu-ai-seat type 'Ada' && misu-ai-seat view`).
+- Each call is a turn, and turns cost the most. Do the whole task in as few
+  calls as you can: chain the steps with `&&` and name controls by their
+  labels, which are found when each step runs
+  (`misu-ai-seat fill Name 'Ada' && misu-ai-seat fill Plan Team && misu-ai-seat click Submit`).
+- Each action prints what changed, so you need no `view` after it. Stop a
+  chain only when the next step depends on what you will see: a new
+  dialog's controls, or a value to read.
 - You can't read files: what the app shows (`view`) is how you know it
   worked (a dialog gone, a status line).
 - Do exactly what was asked, and nothing twice.

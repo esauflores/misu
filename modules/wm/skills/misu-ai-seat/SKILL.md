@@ -30,7 +30,10 @@ misu-ai-seat list                  # the windows on your workspace, with their I
 misu-ai-seat focus WINDOW_ID
 misu-ai-seat view [WINDOW_ID]      # the focused window as text: controls, their state, the point to click
 misu-ai-seat shot                  # a screenshot of your view; prints its path
-misu-ai-seat click 300 200         # also double-click X Y, move X Y, drag X1 Y1 X2 Y2
+misu-ai-seat click Submit          # a control by its label (as view shows it), found when it runs
+misu-ai-seat click 300 200         # or a point; also double-click, move X Y, drag X1 Y1 X2 Y2
+misu-ai-seat fill Email 'ada@example.com'   # a field's text; a check box: true/false;
+misu-ai-seat fill Plan Team                  # a drop-down: its choice; a slider: a number
 misu-ai-seat scroll 0 3 658 400    # 3 wheel steps (~70 px each) down at 658,400; negative is up
 misu-ai-seat type 'hello world'
 misu-ai-seat key ctrl+shift+t
@@ -39,14 +42,19 @@ misu-ai-seat workspace             # show the AI workspace
 misu-ai-seat animations off        # anything else goes to wm msg seat 1
 ```
 
-Replies are JSON: check `error` and the exit status. `open` confirms the
-launch, not a window: run `list` after it.
+`click`, `fill`, `type`, `key` and `scroll` print what changed in the
+window: `now:` lines (new or changed) and `gone:` lines. Other replies are
+JSON: check `error` and the exit status. `open` confirms the launch, not a
+window: run `list` after it.
 
-Look with `view` before you act and after an action that changes the
-window. Each control's line ends with the point to click (`at X Y`). The
-text the window shows follows in reading order. A list shows only the rows
-on screen: scroll, then `view` again. An open drop-down lists its choices
-as rows. Take a `shot` (and Read it) only when `view` says the window has
+Look with `view` before you act. Each control's line ends with the point to
+click (`at X Y`). The text the window shows follows in reading order.
+Prefer labels to points: a label is found in the window as it is when the
+command runs, so one call can do a whole form, a drop-down's choice and
+rows that move. A control with no name of its own goes by the text beside
+it or just above it. A click on a list row that is not on screen scrolls
+the list to it. When several controls fit a label, the error lists them:
+click the one you mean by its point. Take a `shot` (and Read it) only when `view` says the window has
 no tree (X11, Electron, Zed), or when you need a picture. A `shot` shows
 your seat's view, including windows off the user's screen.
 
