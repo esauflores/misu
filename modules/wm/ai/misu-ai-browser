@@ -605,7 +605,9 @@ async function locate(cdp, target) {
     });
     if (found) return f;
   }
-  fail(/^[0-9]+$/.test(target) ? `no control ${target}; take a snapshot` : `nothing matches ${target}`);
+  // Plain words are read as a CSS selector: a label needs text: (or a number).
+  const hint = /^(text:|[0-9]+(,[0-9]+)?$)/.test(target) || /[.#\[>:]/.test(target) ? '' : `. For a label, write text:${target}`;
+  fail(/^[0-9]+$/.test(target) ? `no control ${target}; take a snapshot` : `nothing matches ${target}${hint}`);
 }
 // Run BODY on a target's element (el) in its frame.
 async function onTarget(cdp, target, body) {
@@ -1793,6 +1795,16 @@ async function pipeline(steps, shared) {
     const at = args.findIndex(a => a.startsWith('--by='));
     if (at >= 0) { let end = at + 1; while (end < args.length && !args[end].startsWith('--')) end++; args.splice(at, end - at, args.slice(at, end).join(' ')); }
     const by = option(args, 'by');
+    // drag's two targets: a word that starts text:, or a number or X,Y, starts
+    // one, and plain words after it are part of it (drag text:Fix login text:Done).
+    if (args[0] === 'drag') {
+      const targets = [];
+      for (const a of args.slice(1)) {
+        if (a.startsWith('--') || !targets.length || /^(text:|[0-9]+(,[0-9]+)?$)/.test(a)) targets.push(a);
+        else targets[targets.length - 1] += ' ' + a;
+      }
+      args = ['drag', ...targets];
+    }
     const [cmd, ...rest] = args;
     let said = '';
     if (cmd === 'click' || cmd === 'hover') {
@@ -1921,7 +1933,9 @@ async function main() {
   const via = option(args, 'via');
   const expect = option(args, 'expect');
   if (args.some(a => /^--(is|by)(=|$)/.test(a))) fail("--by picks a control by label inside run steps: run 'click Buy --by=Blue mug'", 2);
-  const closeAfter = flag(args, 'close-on-success');
+  // A task's tabs close when it ends, so there the flag does nothing: on an
+  // early click (one that opens a menu), it would close the tab mid-task.
+  const closeAfter = flag(args, 'close-on-success') && !process.env.MISU_BROWSER_TASK;
   const pageOnly = flag(args, 'page-only');
   const jsonOutput = flag(args, 'json');
   const all = flag(args, 'all');

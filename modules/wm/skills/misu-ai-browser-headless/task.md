@@ -6,6 +6,11 @@ the task.
 - Do exactly what was asked, and nothing twice: before repeating an action
   that may have worked, read the page to check.
 - Plan the task first, then do as much of it as you can in one `do`.
+- If the task asks you to place an order, pay, book, delete or send, click
+  that button with `{ dialog: "accept" }` the first time: its confirm gets
+  Cancel without it.
+- After `goto()` or `back()`, use labels, not numbers: a page load gives the
+  controls new numbers.
 - When a sign-in, bot check or captcha needs a person, stop and report it.
 - Your page closes by itself when you finish.
 - Report in one or two sentences when the last output already shows the
