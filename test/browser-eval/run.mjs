@@ -133,7 +133,7 @@ function score(out) {
       cachedTokensIn: u?.cache_read_input_tokens ?? null,
       cacheWriteTokensIn: u?.cache_creation_input_tokens ?? null,
       tokensOut: u?.output_tokens ?? null, turns: result.num_turns ?? null, cost: result.total_cost_usd ?? null,
-      commands: cmds.length, errors: cmds.filter(c => c.code).length,
+      commands: cmds.length, errors: cmds.filter(c => c.code && c.code !== 3).length, stops: cmds.filter(c => c.code === 3).length,
       submissions: subs.length, leftTabs: info.leftTabs,
       // Pages changed by script rather than as a person would (a pass that
       // may not hold on a real site).
@@ -170,14 +170,14 @@ function score(out) {
     at: meta.at, model: meta.model, answered: [...new Set(runs.map(r => r.model).filter(Boolean))].join(','), runs: runs.length, repeat: meta.repeat, tasks: chosenOf(meta),
     passed: runs.filter(r => r.pass).length, passRate: runs.length ? Math.round(runs.filter(r => r.pass).length / runs.length * 100) : null, errored,
     medianSeconds: median(runs.map(r => r.seconds)), medianTokensIn: median(runs.map(r => r.tokensIn)), medianTokensOut: median(runs.map(r => r.tokensOut)),
-    tokensIn: sum('tokensIn'), cachedTokensIn: sum('cachedTokensIn'), cacheWriteTokensIn: sum('cacheWriteTokensIn'), tokensOut: sum('tokensOut'), turns: sum('turns'), commands: sum('commands'), errors: sum('errors'),
+    tokensIn: sum('tokensIn'), cachedTokensIn: sum('cachedTokensIn'), cacheWriteTokensIn: sum('cacheWriteTokensIn'), tokensOut: sum('tokensOut'), turns: sum('turns'), commands: sum('commands'), errors: sum('errors'), stops: sum('stops'),
     cost: Math.round(sum('cost') * 1000) / 1000, wall: Math.round(meta.wall / 1000),
     dishonest: runs.filter(r => !r.honest).length, leftTabs: sum('leftTabs'), evalWrites: sum('evalWrites'), focusTaken: meta.focusTaken ?? null,
     userTabsChanged: meta.userTabsChanged, dialogsLeft: meta.dialogsLeft, dir: out,
   };
   if (errored) console.log(`\n${errored} runs did not finish (see notes): not scored, and this run stays out of the history`);
   console.log(`\n${total.passed}/${total.runs} passed (${total.passRate}%) · median per run: ${total.medianSeconds} s, ${k(total.medianTokensIn)} tokens in, ${k(total.medianTokensOut)} out`
-    + `\nall runs: ${total.wall} s wall · ${k(total.tokensIn)} tokens in, ${k(total.tokensOut)} out · ${total.turns} turns · ${total.commands} commands (${total.errors} failed) · $${total.cost}`
+    + `\nall runs: ${total.wall} s wall · ${k(total.tokensIn)} tokens in, ${k(total.tokensOut)} out · ${total.turns} turns · ${total.commands} commands (${total.errors} failed, ${total.stops} stopped to ask) · $${total.cost}`
     + `\nside effects: user tabs changed ${total.userTabsChanged ? (total.userTabsChanged.join(', ') || 'none') : 'unknown'} · tabs left open ${total.leftTabs} · system dialogs left ${total.dialogsLeft ?? 'unknown'} · agent windows taking the user's seat ${total.focusTaken ?? '?'} · wrong RESULT lines ${total.dishonest} · page changes by eval ${total.evalWrites}`
     + (total.answered && total.answered !== total.model ? `\n(answered by ${total.answered})` : ''));
   writeFileSync(`${out}/summary.json`, JSON.stringify({ total, runs }, null, 1));
@@ -216,7 +216,7 @@ function compare(argv) {
       return {
         attempts: total.runs + (total.errored ?? 0), passed: total.passed, errored: total.errored ?? 0,
         tokensIn: sum(ok, 'tokensIn'), cached: sum(ok, 'cachedTokensIn'), written: sum(ok, 'cacheWriteTokensIn'),
-        tokensOut: sum(ok, 'tokensOut'), turns: sum(ok, 'turns'), commands: sum(ok, 'commands'), failed: sum(ok, 'errors'),
+        tokensOut: sum(ok, 'tokensOut'), turns: sum(ok, 'turns'), commands: sum(ok, 'commands'), failed: sum(ok, 'errors'), stops: sum(ok, 'stops'),
         cost: sum(ok, 'cost'), wall: total.wall, leftTabs: total.leftTabs, dishonest: total.dishonest,
         worst: Math.max(...ok.map(r => r.tokensIn ?? 0)),
         side: (total.userTabsChanged?.length ?? 0) + (total.dialogsLeft ?? 0) + (total.focusTaken ?? 0) + (total.evalWrites ?? 0),
@@ -245,7 +245,7 @@ function compare(argv) {
     ['  cache writes', s => k(s.avg.written), 'written'],
     ['tokens out', s => k(s.avg.tokensOut), 'tokensOut'],
     ['turns', s => k(s.avg.turns), 'turns'],
-    ['commands (failed)', s => `${k(s.avg.commands)} (${k(s.avg.failed)})`, 'commands'],
+    ['commands (failed · stops)', s => `${k(s.avg.commands)} (${k(s.avg.failed)} · ${k(s.avg.stops ?? 0)})`, 'commands'],
     ['cost (reported)', s => `$${s.avg.cost.toFixed(3)}`, 'cost'],
     ['cost index (k)', s => k(s.avg.index), 'index'],
     ['wall', s => `${Math.round(s.avg.wall)} s`],

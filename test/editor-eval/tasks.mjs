@@ -15,6 +15,15 @@ const untouched = (files, ...except) => files.changed().every(f => except.includ
 
 export const tasks = [
   {
+    id: 'relative',
+    covers: 'a path relative to the caller\'s folder (the task agent works in a folder of its own)',
+    prompt: 'Show me src/server.rs at line 9 in Zed.',
+    // That file in the project, and no tab anywhere else (the agent's own folder).
+    check: (s, files) => windows(s).some(w => activeTabs(w).some(t => t.path === `${files.root}/src/server.rs` && t.line === 9))
+      && windows(s).every(w => w.panes.every(p => p.tabs.every(t => !t.path || t.path.startsWith(`${files.root}/`))))
+      && untouched(files),
+  },
+  {
     id: 'show-def',
     covers: 'finding a definition, opening a project at a file and line',
     prompt: 'Show me, in Zed, where `parse_config` is defined in the project at PROJ.',

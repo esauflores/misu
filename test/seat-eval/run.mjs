@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Measures how well agents get GUI tasks done with misu-ai-seat task: each
 // task in tasks.mjs opens its fixture window (fixtures/app.py, GTK 4) on
-// seat 1, then goes, as a plain request, to that command, one at a time.
+// an agent seat, then goes, as a plain request, to that command there.
 // Whether a task is done comes from what the fixture recorded (result.json)
 // or, for a value to read, the agent's RESULT line; never from its word
 // alone. Time, tokens, turns and cost from the model's own report.
@@ -10,7 +10,8 @@
 //   test/seat-eval/run.mjs --score DIR      score a finished run again
 //   test/seat-eval/run.mjs --compare NAME=RUN[,RUN...] NAME=RUN[,RUN...] [--tasks]
 //
-// One agent at a time: they would share seat 1's focus. Runs go to
+// One agent per agent seat at a time, all seats at once (each its own
+// workspace, focus and pointer). Runs go to
 // ~/.cache/misu-seat-eval/<time>-<model>/; history.jsonl keeps a line per run.
 // MISU_SEAT_EVAL_VARIANT=NAME labels a run (a change being measured).
 import { spawn, execFileSync } from 'node:child_process';
@@ -38,31 +39,32 @@ const readLines = f => existsSync(f) ? readFileSync(f, 'utf8').split('\n').filte
 const readJson = (f, fallback) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return fallback; } };
 const median = xs => { const v = xs.filter(x => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-// The windows on seat 1's workspace.
-const seatWindows = () => {
+// The windows on agent seat `n`'s workspace.
+const seatWindows = n => {
   try {
-    const t = JSON.parse(execFileSync('wm', ['msg', 'seat', '1', 'tree'], { encoding: 'utf8' })).result;
-    const ws = t.seats.find(s => s.id === 1)?.workspace;
+    const t = JSON.parse(execFileSync('wm', ['msg', 'tree'], { encoding: 'utf8' })).result;
+    const ws = t.seats.find(s => s.id === n)?.workspace;
     return t.workspaces.find(w => w.id === ws)?.windows ?? [];
   } catch { return []; }
 };
 const fixture = w => w.app_id.startsWith('org.misu.SeatEval.');
 
-async function runOne(run, out) {
+async function runOne(run, out, n) {
   const dir = `${out}/${run.name}`;
   mkdirSync(dir, { recursive: true });
   run.out = dir;
-  // The fixture on seat 1, waited for until its windows show.
-  execFileSync(seat, ['open', 'python3', `${here}fixtures/app.py`, run.task.id, dir], { stdio: 'ignore' });
+  const env = { ...process.env, MISU_AI_SEAT: String(n) };
+  // The fixture on seat n, waited for until its windows show.
+  execFileSync(seat, ['open', 'python3', `${here}fixtures/app.py`, run.task.id, dir], { stdio: 'ignore', env });
   let setupFailed = null, i = 0;
-  for (; i < 40 && seatWindows().filter(fixture).length < (run.task.windows ?? 1); i++) await sleep(250);
+  for (; i < 40 && seatWindows(n).filter(fixture).length < (run.task.windows ?? 1); i++) await sleep(250);
   if (i === 40) setupFailed = 'setup: the fixture showed no window';
   await sleep(500);
   const started = Date.now();
   const code = setupFailed ? null : await new Promise(resolve => {
     const prompt = `${run.task.prompt.replaceAll('OUT', dir)}\n\nEnd with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
     const child = spawn(seat, ['task', '--model', model, '--timeout', String(timeoutMin), prompt],
-      { env: { ...process.env, MISU_AI_SEAT_TASK_TRANSCRIPT: `${dir}/transcript.jsonl` }, stdio: ['ignore', 'pipe', 'pipe'] });
+      { env: { ...env, MISU_AI_SEAT_TASK_TRANSCRIPT: `${dir}/transcript.jsonl` }, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     child.stdout.on('data', d => { stdout += d; });
     child.stderr.on('data', d => { stderr += d; });
@@ -70,11 +72,11 @@ async function runOne(run, out) {
   });
   const wall = Date.now() - started;
   // Windows the agent left besides the fixture's, then the fixture closed.
-  const extra = seatWindows().filter(w => !fixture(w)).map(w => `${w.app_id} "${w.title}"`);
+  const extra = seatWindows(n).filter(w => !fixture(w)).map(w => `${w.app_id} "${w.title}"`);
   try { execFileSync('pkill', ['-f', `fixtures/app.py ${run.task.id} ${dir}$`]); } catch { /* gone already */ }
-  for (let j = 0; j < 20 && seatWindows().some(fixture); j++) await sleep(250);
-  writeFileSync(`${dir}/run.json`, JSON.stringify({ task: run.task.id, wall, code, setupFailed, out: dir, extra }));
-  process.stderr.write(`  ${run.name} done in ${Math.round(wall / 1000)} s\n`);
+  for (let j = 0; j < 20 && seatWindows(n).some(fixture); j++) await sleep(250);
+  writeFileSync(`${dir}/run.json`, JSON.stringify({ task: run.task.id, wall, code, setupFailed, out: dir, extra, seat: n }));
+  process.stderr.write(`  ${run.name} done in ${Math.round(wall / 1000)} s on seat ${n}\n`);
 }
 
 // A codex exec --json transcript in the shape of Claude's result line.
@@ -247,9 +249,13 @@ const at = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const out = `${home}/${at}-${model}${variant ? `-${variant}` : ''}`;
 mkdirSync(out, { recursive: true });
 const runs = chosen.flatMap(task => Array.from({ length: repeat }, (_, i) => ({ task, name: `${task.id}-${i + 1}` })));
-console.error(`${model}: ${runs.length} runs, one at a time; in ${out}`);
+console.error(`${model}: ${runs.length} runs, one per agent seat at a time; in ${out}`);
+// A worker per agent seat, each taking the next run.
+const agentSeats = JSON.parse(execFileSync('wm', ['msg', 'tree'], { encoding: 'utf8' })).result.seats.map(s => s.id).filter(id => id >= 1);
+const queue = [...runs];
 const started = Date.now();
-for (const r of runs) await runOne(r, out);
+await Promise.all(agentSeats.map(async n => { for (let r; (r = queue.shift());) await runOne(r, out, n); }));
+process.stderr.write(`${runs.length} runs on ${agentSeats.length} seats in ${Math.round((Date.now() - started) / 1000)} s\n`);
 writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, how, variant, runs: runs.map(r => r.name), wall: Date.now() - started }));
 const total = score(out);
 const before = readLines(`${home}/history.jsonl`).filter(h => h.model === model && h.how === how && h.variant === variant).at(-1);

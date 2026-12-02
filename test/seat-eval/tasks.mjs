@@ -52,4 +52,34 @@ export const tasks = [
     prompt: 'In the "Library" window on your seat, open Report 47.',
     check: r => r.opened === 'Report 47',
   },
+  {
+    id: 'menu',
+    covers: 'a menu button with no text, its popover',
+    prompt: 'In the "Report" window on your seat, export the report as CSV.',
+    check: r => r.exported === 'CSV',
+  },
+  {
+    id: 'confirm',
+    covers: 'a confirm dialog in a window of its own',
+    prompt: 'In the "Account" window on your seat, delete the account. Confirm it when asked.',
+    check: r => r.deleted === true,
+  },
+  {
+    id: 'order',
+    covers: 'a spin button, a radio group',
+    prompt: 'In the "Order" window on your seat, order 12 mugs with Express shipping.',
+    check: r => r.quantity === 12 && r.shipping === 'Express',
+  },
+  {
+    id: 'search',
+    covers: 'a search field filtering a long list',
+    prompt: 'In the "Contacts" window on your seat, open the contact Zoe Quint.',
+    check: r => r.opened === 'Zoe Quint',
+  },
+  {
+    id: 'qt-form',
+    covers: 'a Qt window: a field, a combo box, a check box',
+    prompt: 'In the "Weather settings" window on your seat, set the city to Lisbon, the units to Imperial, turn on the daily forecast, and save.',
+    check: r => r.city === 'Lisbon' && r.units === 'Imperial' && r.daily === true,
+  },
 ];

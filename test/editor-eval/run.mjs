@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Measures how well agents work in their own Zed with misu-ai-editor task:
 // each task in tasks.mjs goes, as a plain request, to that command
-// (modules/wm/ai/misu-ai-editor), one at a time, working on a fresh copy of the
+// (modules/wm/ai/misu-ai-editor), one per agent seat at a time, working on a fresh copy of the
 // fixture projects, with a Zed instance of its own (MISU_AI_EDITOR_DIR).
 // Whether a task is done comes from that Zed's state (misu-ai-editor state
 // --json) and the files after the run, not from what the agent says; time,
@@ -14,9 +14,8 @@
 // Every model gets the task agent's one prompt and skill: fable, opus, sonnet,
 // haiku (default) in Claude, luna (any gpt-*) in Codex, which reports no
 // cost, so it comes from its tokens at API prices. Measure as
-// test/editor-eval/OPTIMIZATIONS.md sets out. One agent at a time: agents
-// share seat 1's keyboard focus, so two at once would type into each
-// other's Zed. Runs go to ~/.cache/misu-zed-eval/<time>-<model>/;
+// test/editor-eval/OPTIMIZATIONS.md sets out. One agent per agent seat at
+// a time, all seats at once: each its own seat, workspace and Zed. Runs go to ~/.cache/misu-zed-eval/<time>-<model>/;
 // history.jsonl there keeps a line per run.
 import { spawn, execFileSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -54,7 +53,7 @@ function prompt(task, run) {
   return `${task.prompt.replaceAll('PROJ', run.proj).replaceAll('OTHER', run.other).replaceAll('UNTRUSTED', run.untrusted)}\n\nEnd with one line: \`RESULT: done\` or \`RESULT: failed: <why>\`.`;
 }
 
-async function runOne(run, out) {
+async function runOne(run, out, seat) {
   const dir = `${out}/${run.name}`;
   // Projects under the run (in the home folder, which the user trusts), the
   // untrusted one in the temp folder, the Zed instance's data apart.
@@ -68,7 +67,7 @@ async function runOne(run, out) {
   cpSync(`${here}fixtures/other`, run.other, { recursive: true });
   rmSync(run.untrusted, { recursive: true, force: true });
   cpSync(`${here}fixtures/other`, run.untrusted, { recursive: true });
-  const env = { ...process.env, MISU_AI_EDITOR_DIR: zedDir };
+  const env = { ...process.env, MISU_AI_EDITOR_DIR: zedDir, MISU_AI_SEAT: String(seat) };
   // A task's setup, each step waited for (Zed saves a window within a second).
   let setupFailed = null;
   for (const [n, a] of (run.task.setup ?? []).entries()) {
@@ -322,10 +321,14 @@ const at = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const out = `${home}/${at}-${model}`;
 mkdirSync(out, { recursive: true });
 const runs = chosen.flatMap(task => Array.from({ length: repeat }, (_, i) => ({ task, copy: i + 1, name: `${task.id}-${i + 1}` })));
-console.error(`${model}: ${runs.length} runs, one at a time; in ${out}`);
+console.error(`${model}: ${runs.length} runs, one per agent seat at a time; in ${out}`);
 const windowsBefore = zedWindows();
 const started = Date.now();
-for (const r of runs) await runOne(r, out);
+// A worker per agent seat, each taking the next run.
+const agentSeats = JSON.parse(execFileSync('wm', ['msg', 'tree'], { encoding: 'utf8' })).result.seats.map(s => s.id).filter(id => id >= 1);
+const queue = [...runs];
+await Promise.all(agentSeats.map(async n => { for (let r; (r = queue.shift());) await runOne(r, out, n); }));
+process.stderr.write(`${runs.length} runs on ${agentSeats.length} seats in ${Math.round((Date.now() - started) / 1000)} s\n`);
 writeFileSync(`${out}/meta.json`, JSON.stringify({ at, model, repeat, how, runs: runs.map(r => r.name), wall: Date.now() - started, zedWindowsLeft: Math.max(0, zedWindows() - windowsBefore) }));
 const total = score(out);
 const before = readLines(`${home}/history.jsonl`).filter(h => h.model === model && h.how === how && !h.variant && !h.clean).at(-1);

@@ -9,11 +9,6 @@ import json
 import os
 import sys
 
-import gi
-
-gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, GLib, Gtk  # noqa: E402
-
 TASK, OUT = sys.argv[1], sys.argv[2]
 RESULT = os.path.join(OUT, "result.json")
 
@@ -28,6 +23,38 @@ def record(**data):
     now.update(data)
     with open(RESULT, "w") as f:
         json.dump(now, f)
+
+
+# Qt apps take every seat too, through their own toolkit: one Qt window.
+if TASK == "qt-form":
+    from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFormLayout, QLabel, QLineEdit,
+                                 QPushButton, QWidget)
+    qapp = QApplication([sys.argv[0]])
+    qapp.setDesktopFileName("org.misu.SeatEval.qt_form")  # its Wayland app id
+    w = QWidget()
+    w.setWindowTitle("Weather settings")
+    city, units, daily, status = QLineEdit(), QComboBox(), QCheckBox("Daily forecast"), QLabel("")
+    units.addItems(["Metric", "Imperial"])
+    city.setAccessibleName("City")
+    units.setAccessibleName("Units")
+    save = QPushButton("Save")
+    save.clicked.connect(lambda: (record(city=city.text(), units=units.currentText(), daily=daily.isChecked()),
+                                  status.setText("Saved.")))
+    form = QFormLayout(w)
+    form.addRow("City", city)
+    form.addRow("Units", units)
+    form.addRow(daily)
+    form.addRow(save)
+    form.addRow(status)
+    w.resize(460, 300)
+    w.show()
+    sys.exit(qapp.exec())
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gio, GLib, Gtk  # noqa: E402
+
 
 
 def box(*children, vertical=True, spacing=8, margin=16):
@@ -208,7 +235,93 @@ def scroll(win):
     return box(Gtk.Label(label="Pick a report", xalign=0), sw, button("Open", open_), status)
 
 
-BUILD = {"form": form, "read": read, "list": listing, "slider": slider, "save-dialog": save_dialog,
+def menu(win):
+    win.set_title("Report")
+    status = Gtk.Label(label="")
+    pop = Gtk.Popover()
+    items = box(margin=4, spacing=2)
+    for fmt in ("PDF", "CSV", "Spreadsheet"):
+        def export(fmt=fmt):
+            pop.popdown()
+            record(exported=fmt)
+            status.set_label(f"Exported as {fmt}.")
+        b = Gtk.Button(label=f"Export as {fmt}", has_frame=False)
+        b.connect("clicked", lambda *_, e=export: e())
+        items.append(b)
+    pop.set_child(items)
+    more = Gtk.MenuButton(icon_name="open-menu-symbolic", popover=pop, tooltip_text="Main menu")
+    more.update_property([Gtk.AccessibleProperty.LABEL], ["Main menu"])
+    return box(box(Gtk.Label(label="Quarterly report", xalign=0, hexpand=True), more, vertical=False, margin=0),
+               Gtk.Label(label="Revenue rose 12% over the quarter.", xalign=0), status)
+
+
+def confirm(win):
+    win.set_title("Account")
+    status = Gtk.Label(label="")
+
+    def ask():
+        d = Gtk.AlertDialog(message="Delete the account?", detail="This can't be undone.", buttons=["Cancel", "Delete"],
+                            cancel_button=0, default_button=0)
+
+        def done(d, res):
+            try:
+                choice = d.choose_finish(res)
+            except GLib.Error:
+                return
+            if choice == 1:
+                record(deleted=True)
+                status.set_label("Account deleted.")
+        d.choose(win, None, done)
+    return box(Gtk.Label(label="Signed in as ada@example.com", xalign=0), button("Delete account…", ask), status)
+
+
+def order(win):
+    win.set_title("Order")
+    qty = Gtk.SpinButton.new_with_range(1, 99, 1)
+    first = None
+    ships = []
+    for name in ("Standard", "Express", "Overnight"):
+        r = Gtk.CheckButton(label=name, group=first)
+        first = first or r
+        ships.append(r)
+    ships[0].set_active(True)
+    status = Gtk.Label(label="")
+
+    def place():
+        qty.update()
+        record(quantity=qty.get_value_as_int(), shipping=next(r.get_label() for r in ships if r.get_active()))
+        status.set_label("Order placed.")
+    return box(Gtk.Label(label="Blue mug, $12 each", xalign=0), labeled("Quantity", qty),
+               Gtk.Label(label="Shipping", xalign=0), *ships, button("Place order", place), status)
+
+
+def search(win):
+    win.set_title("Contacts")
+    first = ["Ada", "Ben", "Cleo", "Dev", "Eli", "Fay", "Gus", "Hana", "Ivo", "Jun", "Kai", "Lena", "Milo", "Nia",
+             "Omar", "Pia", "Quin", "Rosa", "Sami", "Tess", "Uma", "Vic", "Wren", "Xia", "Yara", "Zoe"]
+    last = ["Abbott", "Brooks", "Chen", "Diaz", "Evans", "Fox", "Gray", "Hale", "Quint"]
+    names = sorted(f"{f} {l}" for f in first for l in last)
+    entry = Gtk.SearchEntry(placeholder_text="Search contacts")
+    entry.update_property([Gtk.AccessibleProperty.LABEL], ["Search contacts"])
+    lb = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+    for n in names:
+        lb.append(Gtk.Label(label=n, xalign=0, margin_top=4, margin_bottom=4, margin_start=8))
+    lb.set_filter_func(lambda row: entry.get_text().lower() in names[row.get_index()].lower())
+    entry.connect("search-changed", lambda *_: lb.invalidate_filter())
+    sw = Gtk.ScrolledWindow(vexpand=True)
+    sw.set_child(lb)
+    sw.set_size_request(320, 300)
+    status = Gtk.Label(label="")
+
+    def open_():
+        row = lb.get_selected_row()
+        if row is not None:
+            record(opened=names[row.get_index()])
+            status.set_label(f"Opened {names[row.get_index()]}.")
+    return box(entry, sw, button("Open", open_), status)
+
+
+BUILD = {"menu": menu, "confirm": confirm, "order": order, "search": search, "form": form, "read": read, "list": listing, "slider": slider, "save-dialog": save_dialog,
          "tabs": tabs, "two-windows": two_windows, "scroll": scroll}
 
 
