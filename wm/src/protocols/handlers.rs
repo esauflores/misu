@@ -265,12 +265,28 @@ impl XdgShellHandler for State {
     }
 
     /// A menu takes the pointer and keyboard of the seat it was opened
-    /// with (the client names it), and only that seat's: a click outside
-    /// it closes it, the other seats carry on.
+    /// with, and only that seat's: a click outside it closes it, the other
+    /// seats carry on. The client names a seat, but GTK 4 names its first
+    /// (the user's) whichever seat clicked. So in an app an agent seat
+    /// started (the only apps that see two seats), the grab is that seat's
+    /// while it works there; else the named seat's, or failing that one that
+    /// works in the app.
     fn grab(&mut self, surface: PopupSurface, seat: wl_seat::WlSeat, serial: Serial) {
-        let Some(seat) = Seat::<State>::from_resource(&seat) else { return };
+        let Some(named) = Seat::<State>::from_resource(&seat) else { return };
         let kind = PopupKind::Xdg(surface);
         let Ok(root) = find_popup_root_surface(&kind) else { return };
+        let client = root.client();
+        let works_in = |s: &Seat<State>| {
+            let ours = |f: Option<WlSurface>| f.is_some_and(|f| f.client() == client);
+            ours(s.get_pointer().and_then(|p| p.current_focus()))
+                || ours(s.get_keyboard().and_then(|k| k.current_focus()))
+        };
+        let launcher = self.launcher_of(&root).map(|i| self.seats[i].seat.clone()).filter(|s| *s != named);
+        let seat = match launcher {
+            Some(launcher) if works_in(&launcher) => launcher,
+            _ if works_in(&named) => named,
+            _ => self.seats.list.iter().map(|s| s.seat.clone()).find(|s| works_in(s)).unwrap_or(named),
+        };
         // Only for popups of what is laid out: a window or a layer surface.
         if self.window_for_surface(&root).is_none() && self.layer_of(&root).is_none() {
             return;

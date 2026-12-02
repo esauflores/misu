@@ -21,7 +21,8 @@ mise install                                   # Rust, pinned in mise.toml
 /usr/bin/mise exec -- cargo clippy --all-targets
 ```
 
-- After every change, `cargo test` must pass and clippy must be clean.
+- After every change, `cargo test` must pass, clippy must be clean and
+  `cargo fmt --check` too (`rustfmt.toml`: 120 columns).
 - Add a test for each fix: in `tests/unit.rs` (one module per subject: the
   layout with fake windows, animations, screens, the socket's commands and
   events, the options), or a step in `tests/e2e.rs` driven through `wm msg`.
@@ -54,7 +55,9 @@ mise install                                   # Rust, pinned in mise.toml
   one seat (`next-seat` switches).
 - **Animations are per seat**: a seat's changes animate when its animations
   are on and a screen shows it. An `Anim` retargets from its current value
-  and never restarts.
+  and never restarts. A seat that no screen shows sees no animation, even
+  another seat's on the same workspace: its clicks and screenshots use where
+  things are headed (`State::placed`, `Workspace::settled_rects`).
 - **Columns are as wide as the screen** (`DEFAULT_WIDTH` 1.0): one app per
   screen, scrolled between. Other apps that apps open tile too, except:
   - a toplevel with a parent (xdg `set_parent`: a dialog) floats centered
@@ -82,6 +85,10 @@ mise install                                   # Rust, pinned in mise.toml
 - **Menus** (xdg popup grabs) are per seat. The client names the seat
   (`grab`'s `wl_seat`), and wm holds only that seat's pointer and keyboard
   (`SeatData::menu`).
+  - GTK 4 names its first seat (seat 0) whichever seat clicked. So in an app
+    an agent seat started, the grab goes to that seat while its pointer or
+    keyboard is in the app; seat 0 stays free. GTK then closes the menu only
+    on seat 0's click outside it: the agent picks an item or presses Escape.
   - Smithay closes a menu on a click on another client's surface. A click
     inside the same app is the app's (GTK closes its popover).
   - wm lets go of a closed menu's grab each frame (`end_menus`), not on the
@@ -176,7 +183,7 @@ mise install                                   # Rust, pinned in mise.toml
 
 ## Status
 
-Tests: 72 unit plus the e2e run; clippy clean.
+Tests: 74 unit plus the e2e run; clippy and `cargo fmt` clean.
 
 wm replaced scroll in six steps. Each step was tested in Misu's KVM VM
 (`/opt/misu/test/vm.sh`, see Misu's `AGENTS.md`) before the next:
@@ -200,7 +207,7 @@ How each feature works is in its module's header. What is tested, and where:
 | Floating dialogs | `layout.rs` | e2e: a GTK 4 window and its dialog |
 | Capture (ext-image-copy-capture, foreign toplevel list) and wlr-screencopy | `protocols/capture.rs`, `screencopy.rs` | e2e: `grim -o` against seat 0's screenshot, `grim -T` on seat 1's hidden window; VM: screen sharing through the portal (`test/portal-check.py`; needs portal 0.9) |
 | Full screen | `layout.rs`, `state.rs` | e2e: the test bar, and clicks where it was |
-| Menus per seat | `state.rs` | e2e: a GTK popover holds seat 0 only, and a click outside ends it; closing on a focus change is untested |
+| Menus per seat | `state.rs`, `protocols/handlers.rs` | e2e: a GTK popover holds seat 0 only, and a click outside ends it; one in seat 1's app holds seat 1, not seat 0; closing on a focus change is untested |
 | Decorations: server side always, borders, rounded corners | `protocols/decorations.rs` | e2e: a corner is cut |
 | Fractional scale (every surface's preferred scale is 1) | `protocols/handlers.rs` | e2e: Chromium's page reaches its window's corner at Brave's 0.9 scale |
 | Opening animation | `backend/shot.rs` | — |
@@ -234,11 +241,5 @@ Known and left for now:
 - The pinned smithay's libseat notifier unwraps dispatch errors, so losing
   seatd can panic (seen at guest poweroff with wm still running). Stop wm
   before seatd; an orderly IPC quit works. A fix needs a smithay change.
-- A seat that no screen shows can animate its view of a workspace for 250 ms
-  when a window closes or the screen resizes there (`Workspace::arrange`
-  clamps all views with the shown seat's flag). A fix needs the viewer in
-  the layout.
 - Nested, the seat the host drives can end up on a virtual screen that
   nobody sees.
-- `cargo fmt --check` fails (531 places, long one-line `json!` calls).
-  Decide between `cargo fmt` and a `rustfmt.toml` with a wider `max_width`.

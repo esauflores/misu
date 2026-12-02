@@ -596,7 +596,8 @@ fn nested_in_headless_cage() {
     assert_eq!(own_windows(&tree), vec![last]);
 
     dialog_floats(&wm, &dir);
-    menu_grabs(&wm, &dir);
+    menu_grabs(&wm, &dir, 0);
+    menu_grabs(&wm, &dir, 1);
     x11_apps(&wm, &dir);
     chromium_scale(&wm, &dir);
     clipboards(&wm);
@@ -1051,15 +1052,16 @@ GLib.MainLoop().run()
 }
 
 /// A GTK window's menu (an autohide popover, an xdg_popup grab) holds the
-/// pointer and keyboard of seat 0, which opened it, and no one else's; a
-/// click of seat 0's outside it closes it.
-fn menu_grabs(wm: &Wm, dir: &Path) {
+/// pointer and keyboard of seat `s`, which started the app and works in it,
+/// and no one else's; a click of its own outside it closes it. GTK names
+/// seat 0 for the grab either way.
+fn menu_grabs(wm: &Wm, dir: &Path, s: usize) {
     if !has_gtk4() {
         eprintln!("menus: skipped, needs python3 with GTK 4");
         return;
     }
-    let closed = dir.join("menu-closed");
-    let script = dir.join("menu.py");
+    let closed = dir.join(format!("menu-closed-{s}"));
+    let script = dir.join(format!("menu-{s}.py"));
     fs::write(
         &script,
         format!(
@@ -1067,7 +1069,7 @@ fn menu_grabs(wm: &Wm, dir: &Path) {
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk, GLib
 Gtk.init()
-window = Gtk.Window(title="e2e-menu")
+window = Gtk.Window(title="e2e-menu-{s}")
 box = Gtk.Box(valign=Gtk.Align.START, halign=Gtk.Align.START)
 button = Gtk.Button(label="menu")
 box.append(button)
@@ -1076,29 +1078,46 @@ popover = Gtk.Popover(autohide=True, child=Gtk.Label(label="an item"))
 popover.set_parent(button)
 popover.connect("closed", lambda _: open({closed:?}, "w").write("closed"))
 window.present()
-GLib.timeout_add(500, lambda: popover.popup() and False)
+GLib.timeout_add(1500, lambda: popover.popup() and False)
 GLib.MainLoop().run()
 "#,
             closed = closed.display().to_string()
         ),
     )
     .unwrap();
-    let pid = spawn_tracked(wm, 0, dir, "menu", &format!("env GDK_BACKEND=wayland python3 {}", script.display()));
-    wait_for("the menu to grab seat 0", || (seat(&wm.tree(), 0)["grab"] == true).then_some(()));
+    let title = format!("e2e-menu-{s}");
+    let pid = spawn_tracked(
+        wm,
+        s,
+        dir,
+        &format!("menu-{s}"),
+        &format!("env GDK_BACKEND=wayland python3 {}", script.display()),
+    );
+    // Seat s works in the window (its pointer there) before the menu opens.
+    let window = wait_for("the menu's window", || titled(&wm.tree(), &title));
+    let (x, y) = center(&wm.tree(), s, &window);
+    let low = y + window["height"].as_i64().unwrap() / 3;
+    wm.msg(&format!("seat {s} pointer {x} {low}"));
+    wait_for(&format!("the menu to grab seat {s}"), || (seat(&wm.tree(), s)["grab"] == true).then_some(()));
     let tree = wm.tree();
-    assert_eq!(seat(&tree, 1)["grab"], false, "seat 1 is free");
-    wm.msg(&format!("seat 0 screenshot {}", dir.join("menu.png").display()));
+    assert_eq!(seat(&tree, 1 - s)["grab"], false, "seat {} is free", 1 - s);
+    wm.msg(&format!("seat {s} screenshot {}", dir.join(format!("menu-{s}.png")).display()));
     assert!(!closed.exists());
 
+    if s != 0 {
+        // GTK closes it only on a click of the seat it named (seat 0): the
+        // agent picks an item or presses Escape. Gone with its app.
+        kill(&pid);
+        wait_for(&format!("seat {s} free again"), || (seat(&wm.tree(), s)["grab"] == false).then_some(()));
+        return;
+    }
     // Seat 0 clicks low in the window, far from the menu by the button.
-    let window = titled(&tree, "e2e-menu").unwrap();
-    let (x, y) = center(&tree, 0, &window);
-    wm.msg(&format!("seat 0 click {x} {}", y + window["height"].as_i64().unwrap() / 3));
-    wait_for("the menu closed", || closed.exists().then_some(()));
+    wm.msg(&format!("seat {s} click {x} {low}"));
+    wait_for(&format!("seat {s}'s menu closed"), || closed.exists().then_some(()));
     // Free again: its next frame lets go of the grab, the keyboard is back
     // on the window.
-    wait_for("seat 0 free again", || (seat(&wm.tree(), 0)["grab"] == false).then_some(()));
-    assert_eq!(focus(&wm.tree(), 0), window["id"].as_u64());
+    wait_for(&format!("seat {s} free again"), || (seat(&wm.tree(), s)["grab"] == false).then_some(()));
+    assert_eq!(focus(&wm.tree(), s), window["id"].as_u64());
     kill(&pid);
 }
 

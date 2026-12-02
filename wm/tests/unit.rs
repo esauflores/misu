@@ -172,6 +172,22 @@ mod layout {
     }
 
     #[test]
+    fn a_seat_no_screen_shows_sees_where_things_end_up() {
+        let now = Instant::now();
+        let (mut ws, windows) = workspace(3, now);
+        ws.finish();
+        // its view on the first column, which closes: the second slides in
+        ws.remove(&windows[0], now, true);
+        let soon = now + Duration::from_millis(50);
+        let live: Vec<i32> = ws.rects(OTHER, soon).map(|(_, r)| r.loc.x).collect();
+        let settled: Vec<i32> = ws.settled_rects(OTHER).map(|(_, r)| r.loc.x).collect();
+        let view = ws.view_target(OTHER);
+        let end: Vec<i32> = ws.targets().map(|(_, r)| r.loc.x - view as i32).collect();
+        assert_ne!(live, end, "the live columns are still sliding");
+        assert_eq!(settled, end, "the settled ones are already where they end up");
+    }
+
+    #[test]
     fn neighbors_and_moves() {
         let now = Instant::now();
         let (mut ws, windows) = workspace(3, now);
@@ -1211,6 +1227,45 @@ mod input {
         assert_eq!(state.seats[1].workspace, ai);
     }
 
+    #[test]
+    fn every_agent_seat_keeps_its_own_workspace_and_shares_the_killswitch() {
+        use smithay::reexports::{calloop::EventLoop, wayland_server::Display};
+        use wm::{
+            Config,
+            input::Action,
+            state::{State, new_output},
+        };
+        if !isolated("input::every_agent_seat_keeps_its_own_workspace_and_shares_the_killswitch") {
+            return;
+        }
+        let mut event_loop = EventLoop::try_new().unwrap();
+        let config = Config { ai_workspace: true, seats: 4, ..Default::default() };
+        let mut state = State::new(&mut event_loop, Display::new().unwrap(), config);
+        let screen = state.add_screen(new_output("first", "virtual", "1", (800, 600).into()));
+        let homes: Vec<_> = (1..4).map(|s| state.seats[s].workspace).collect();
+        assert_eq!(homes[0], state.ai_workspace.unwrap());
+        assert!(homes[1] != homes[2] && !homes.contains(&state.seats[0].workspace));
+        // None of them is a numbered workspace of the screen.
+        assert_eq!(state.tree()["screens"][0]["workspaces"].as_array().unwrap().len(), 1);
+
+        // Each stays on its own: no switching, no taking another's.
+        for (i, seat) in (1..4).enumerate() {
+            state.run(seat, Action::Workspace(0));
+            state.run(seat, Action::AiWorkspace);
+            assert_eq!(state.seats[seat].workspace, homes[i]);
+            assert!(state.take_workspace(seat, homes[(i + 1) % 3]).is_err());
+        }
+        assert_eq!(state.shows(screen), state.seats[0].workspace);
+
+        // One switch for every agent seat; the user's seat is its own.
+        assert_eq!(state.set_paused(2, Some(true)), (vec![1, 2, 3], true));
+        assert!((1..4).all(|s| state.seats[s].paused) && !state.seats[0].paused);
+        assert_eq!(state.set_paused(1, None), (vec![1, 2, 3], false));
+        assert!((0..4).all(|s| !state.seats[s].paused));
+        assert_eq!(state.set_paused(0, Some(true)), (vec![0], true));
+        assert!(!state.seats[1].paused);
+    }
+
     /// Run `test` again in a child with its own socket directory, so a
     /// backend-free State doesn't change the environment of parallel tests.
     /// True in the child, which goes on with the test.
@@ -1408,7 +1463,10 @@ mod session {
         let text = json!([{"command": joined, "cwd": "/", "seat": 0, "screen": "s", "number": 1, "column": 0}]);
         assert_eq!(parse(&text.to_string())[0].app.command, split);
         // Real argument lists, and a lone path with a space that exists, stay.
-        assert_eq!(wm::session::unjoin(owned(&["brave", "--user-data-dir=/x y"])), owned(&["brave", "--user-data-dir=/x y"]));
+        assert_eq!(
+            wm::session::unjoin(owned(&["brave", "--user-data-dir=/x y"])),
+            owned(&["brave", "--user-data-dir=/x y"])
+        );
         let dir = std::env::temp_dir().join("wm unjoin test");
         std::fs::create_dir_all(&dir).unwrap();
         let lone = vec![dir.to_string_lossy().into_owned()];

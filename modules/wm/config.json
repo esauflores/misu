@@ -19,7 +19,9 @@
       "#f2f2f2",
       "#eb5c5c",
       "#5cb8f2",
-      "#8cd973"
+      "#8cd973",
+      "#e5b84d",
+      "#c38cf2"
     ],
     "inactive": "#121318"
   },
@@ -81,7 +83,7 @@
     "XF86MonBrightnessDown": "spawn brightnessctl set 5%- && qs -c misu ipc call osd brightness"
   },
   "modifier": "super",
-  "seats": 2,
+  "seats": 6,
   "ai_workspace": true,
   "uncaptured_layers": [],
   "startup": [

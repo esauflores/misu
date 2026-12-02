@@ -513,14 +513,15 @@ impl State {
             Command::Type(text) => self.send_text(seat, &text)?,
             Command::FocusWindow(id) => self.focus_window_id(seat, id)?,
             Command::Busy => {}
-            Command::Pause(target, _) if target == seat => {
+            Command::Pause(target, _)
+                if target == seat || (self.agent_home(seat).is_some() && self.agent_home(target).is_some()) =>
+            {
                 return Err("a seat can't pause itself, or switch itself on".into());
             }
             Command::Pause(target, on) => {
                 let target = self.seat_index(Some(target))?;
-                let paused = &mut self.seats.list[target].paused;
-                *paused = on.unwrap_or(!*paused);
-                tracing::info!("seat{seat}: seat{target} {}", if *paused { "paused" } else { "switched on" });
+                let (seats, paused) = self.set_paused(target, on);
+                tracing::info!("seat{seat}: seats {seats:?} {}", if paused { "paused" } else { "switched on" });
             }
         }
         Ok(Value::Null)
@@ -561,7 +562,13 @@ impl State {
 
     fn window_json(&self, window: &Window, ws: WorkspaceId) -> Value {
         let (app_id, title) = window_info(window);
-        json!({ "id": window_id(window), "app_id": app_id, "title": title, "workspace": ws.0, "number": self.number(ws) })
+        // Its app's process, to tell apart same-titled windows on other seats.
+        let pid = window
+            .toplevel()
+            .and_then(|t| smithay::reexports::wayland_server::Resource::client(t.wl_surface()))
+            .and_then(|c| c.get_credentials(&self.display_handle).ok())
+            .map(|c| c.pid);
+        json!({ "id": window_id(window), "app_id": app_id, "title": title, "pid": pid, "workspace": ws.0, "number": self.number(ws) })
     }
 
     /// The seats, screens and windows, for `diff`.
@@ -653,7 +660,7 @@ impl State {
                 let ws = &self.workspaces[&s.workspace];
                 let more = json!({
                     "index": i, "workspace_number": self.number(s.workspace),
-                    "view": ws.view_target(i), "animating": ws.is_animating(i, now),
+                    "view": ws.view_target(i), "animating": self.is_shown(i) && ws.is_animating(i, now),
                     "pointer": { "x": p.x, "y": p.y, "over": over },
                     // The layer surface with its keyboard, by namespace.
                     "layer_focus": s.layer_focus.as_ref().map(|l| l.namespace().to_owned()),

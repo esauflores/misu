@@ -121,7 +121,8 @@ impl Tile for Window {
 /// centered, at that size, each way it can't fill (a game's fixed 1281x720
 /// window in a column or over the whole screen); else all of it.
 pub fn fit_in(room: Rectangle<i32, Logical>, max: Size<i32, Logical>) -> Rectangle<i32, Logical> {
-    let fit = |at: i32, room: i32, max: i32| if max > 0 && max < room { (at + (room - max) / 2, max) } else { (at, room) };
+    let fit =
+        |at: i32, room: i32, max: i32| if max > 0 && max < room { (at + (room - max) / 2, max) } else { (at, room) };
     let (x, w) = fit(room.loc.x, room.size.w, max.w);
     let (y, h) = fit(room.loc.y, room.size.h, max.h);
     Rectangle::new((x, y).into(), (w, h).into())
@@ -410,6 +411,14 @@ impl<W: Tile> Workspace<W> {
     pub fn rects(&self, seat: usize, now: Instant) -> impl Iterator<Item = (&W, Rectangle<i32, Logical>)> {
         let view = self.view(seat, now);
         self.place(|c| c.x.value(now) - view).into_iter()
+    }
+
+    /// Where each window is headed, as `seat` sees it: no column and no view
+    /// on the way. For a seat that no screen shows, which sees no animation:
+    /// its clicks and screenshots land where things end up, not mid-slide.
+    pub fn settled_rects(&self, seat: usize) -> impl Iterator<Item = (&W, Rectangle<i32, Logical>)> {
+        let view = self.view_target(seat);
+        self.place(|c| c.x.target() - view).into_iter()
     }
 
     /// Where each window is headed on the screen, before any view.

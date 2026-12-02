@@ -182,13 +182,14 @@ impl State {
     ) -> Vec<ShotElement> {
         let mut elements = Vec::new();
         let workspace = &self.workspaces[&ws];
-        let placed: Vec<_> = workspace
-            .rects(viewer, now)
+        let placed: Vec<_> = self
+            .placed(ws, viewer, now)
+            .into_iter()
             // Covered, only the full-screen window and dialogs show: the
             // neighbors' borders reach into its edges, and would show
             // through a translucent one.
             .filter(|(w, _)| !covered || workspace.is_fullscreen(w) || workspace.is_floating(w))
-            .map(|(w, r)| (w.clone(), Rectangle::new(r.loc + Point::from((0, dy)), r.size)))
+            .map(|(w, r)| (w, Rectangle::new(r.loc + Point::from((0, dy)), r.size)))
             .collect();
         // Only for someone looking (`State::animates`).
         let animate = viewer < self.seats.list.len() && self.animates(viewer);

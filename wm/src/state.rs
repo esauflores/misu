@@ -100,6 +100,9 @@ pub struct State {
     /// workspace until they show something.
     pub unmapped: Vec<Window>,
     pub ai_workspace: Option<WorkspaceId>,
+    /// Each agent seat's own workspace, from seat 1 (whose is `ai_workspace`):
+    /// with `ai_workspace` on, every seat but the user's is an agent's.
+    pub agent_workspaces: Vec<WorkspaceId>,
     next_workspace: u64,
     next_screen: u32,
     /// The plugged-in screens, left to right. Screens not here float.
@@ -183,6 +186,7 @@ impl State {
             workspaces: HashMap::new(),
             unmapped: Vec::new(),
             ai_workspace: None,
+            agent_workspaces: Vec::new(),
             next_workspace: 1,
             next_screen: 1,
             connected: Vec::new(),
@@ -223,8 +227,11 @@ impl State {
         // to appear takes.
         for seat in 0..state.config.seats.max(1) {
             let ws = state.new_workspace(None);
-            if seat == 1 && state.config.ai_workspace {
-                state.ai_workspace = Some(ws);
+            if seat >= 1 && state.config.ai_workspace {
+                state.agent_workspaces.push(ws);
+                if seat == 1 {
+                    state.ai_workspace = Some(ws);
+                }
             }
             state.seats.add(&dh, ws, &state.config.input.keyboard);
         }
@@ -300,7 +307,7 @@ impl State {
         if workspaces.is_empty() {
             let shown: Vec<WorkspaceId> = self.shown().map(|(_, w, _)| w).collect();
             let unseen = self.seats.list.iter().map(|s| s.workspace).find(|w| {
-                Some(*w) != self.ai_workspace
+                !self.is_agent_workspace(*w)
                     && !shown.contains(w)
                     && self.screen_of(*w).is_some_and(|s| self.connected.contains(&s))
             });
@@ -468,11 +475,33 @@ impl State {
     }
 
     pub(crate) fn numbered_workspaces(&self, screen: ScreenId) -> impl Iterator<Item = WorkspaceId> + '_ {
-        self.screens[&screen].workspaces.iter().copied().filter(|&ws| Some(ws) != self.ai_workspace)
+        self.screens[&screen].workspaces.iter().copied().filter(|&ws| !self.is_agent_workspace(ws))
+    }
+
+    /// An agent seat's own workspace, which it never leaves.
+    pub(crate) fn agent_home(&self, seat: usize) -> Option<WorkspaceId> {
+        seat.checked_sub(1).and_then(|i| self.agent_workspaces.get(i)).copied()
+    }
+
+    pub(crate) fn is_agent_workspace(&self, ws: WorkspaceId) -> bool {
+        self.agent_workspaces.contains(&ws)
+    }
+
+    /// Switch `target` off (`Some(true)`), on, or over (`None`). An agent
+    /// seat's switch is every agent seat's: the bar's one killswitch stops
+    /// them all. The seats switched, and whether they are paused now.
+    pub fn set_paused(&mut self, target: usize, on: Option<bool>) -> (Vec<usize>, bool) {
+        let paused = on.unwrap_or(!self.seats[target].paused);
+        let seats: Vec<usize> =
+            if self.agent_home(target).is_some() { (1..=self.agent_workspaces.len()).collect() } else { vec![target] };
+        for &seat in &seats {
+            self.seats.list[seat].paused = paused;
+        }
+        (seats, paused)
     }
 
     pub(crate) fn can_visit(&self, seat: usize, ws: WorkspaceId) -> bool {
-        seat != 1 || self.ai_workspace.is_none_or(|ai| ai == ws)
+        self.agent_home(seat).is_none_or(|home| home == ws)
     }
 
     /// Take `ws` off its screen, leaving a fresh one there if it was the last.
@@ -517,7 +546,7 @@ impl State {
         if screen.shown != Some(ws) {
             let from = screen.shown.replace(ws);
             let index = |w: WorkspaceId| {
-                if Some(w) == self.ai_workspace {
+                if self.agent_workspaces.contains(&w) {
                     Some(screen.workspaces.len())
                 } else {
                     screen.workspaces.iter().position(|&x| x == w)
@@ -592,6 +621,18 @@ impl State {
             .or_else(|| layer(&[Layer::Bottom, Layer::Background]))
     }
 
+    /// Each window of `ws` and its room, as `seat` sees it: at `now` while
+    /// a screen shows the seat, else where things are headed (a seat no
+    /// screen shows sees no animation, even when another seat's does).
+    pub fn placed(&self, ws: WorkspaceId, seat: usize, now: Instant) -> Vec<(Window, Rectangle<i32, Logical>)> {
+        let ws = &self.workspaces[&ws];
+        if self.is_shown(seat) {
+            ws.rects(seat, now).map(|(w, r)| (w.clone(), r)).collect()
+        } else {
+            ws.settled_rects(seat).map(|(w, r)| (w.clone(), r)).collect()
+        }
+    }
+
     /// The window under `pos` for `seat` (its popups too), and where it is
     /// drawn.
     pub fn window_under(&self, seat: usize, pos: Point<f64, Logical>) -> Option<(Window, Point<i32, Logical>)> {
@@ -599,7 +640,7 @@ impl State {
             return None;
         }
         let ws = &self.workspaces[&self.seats[seat].workspace];
-        let placed: Vec<_> = ws.rects(seat, Instant::now()).collect();
+        let placed = self.placed(self.seats[seat].workspace, seat, Instant::now());
         // Past the area, only a full-screen window or a menu: a neighbor
         // column starts at its edge, where the bar may not take the pointer,
         // but a window's menus can reach over the bar.
@@ -619,7 +660,7 @@ impl State {
             // (Chromium's reach ~10px out) would set a resize cursor over a
             // neighbor or the gap, and wm has no interactive resize.
             let popup = || window.surface_under(at, WindowSurfaceType::POPUP).is_some();
-            let hit = if in_area || ws.is_fullscreen(window) {
+            let hit = if in_area || ws.is_fullscreen(&window) {
                 popup() || (geometry.to_f64().contains(at) && window.is_in_input_region(&at))
             } else {
                 popup()
@@ -967,7 +1008,7 @@ impl State {
 
     /// Send `seat` to the `index`th workspace (from 0) of its screen.
     pub fn switch_workspace(&mut self, seat: usize, index: usize) {
-        if seat == 1 && self.ai_workspace.is_some() {
+        if self.agent_home(seat).is_some() {
             return;
         }
         if let Some(target) = self.nth_workspace(seat, index)
@@ -977,8 +1018,9 @@ impl State {
         }
     }
 
+    /// Workspace 0: an agent seat's own, else seat 1's.
     pub(crate) fn show_ai_workspace(&mut self, seat: usize) -> Result<(), String> {
-        let ws = self.ai_workspace.ok_or("workspace 0 is disabled")?;
+        let ws = self.agent_home(seat).or(self.ai_workspace).ok_or("workspace 0 is disabled")?;
         if self.seats[seat].workspace == ws {
             return Ok(());
         }
@@ -1017,11 +1059,11 @@ impl State {
             return Err(format!("no workspace {}", ws.0));
         }
         if !self.can_visit(seat, ws) {
-            return Err("seat 1 is assigned to workspace 0".into());
+            return Err(format!("seat {seat} is an agent's: it stays on its own workspace"));
         }
         let to = self.screen_for(seat).ok_or("no screen to take it to")?;
-        let to = if Some(ws) == self.ai_workspace && !self.connected.contains(&to) {
-            self.connected.first().copied().ok_or("no connected screen for workspace 0")?
+        let to = if self.is_agent_workspace(ws) && !self.connected.contains(&to) {
+            self.connected.first().copied().ok_or("no connected screen for an agent's workspace")?
         } else {
             to
         };
@@ -1038,7 +1080,7 @@ impl State {
     /// Send `seat`'s focused window to the `index`th workspace of its
     /// screen; with `follow`, the seat goes too, still focused on it.
     pub fn move_to_workspace(&mut self, seat: usize, index: usize, follow: bool) {
-        if seat == 1 && self.ai_workspace.is_some() {
+        if self.agent_home(seat).is_some() {
             return;
         }
         let Some(window) = self.seats[seat].focus.clone() else { return };
@@ -1361,7 +1403,8 @@ fn size_range(window: &Window) -> (Size<i32, Logical>, Size<i32, Logical>) {
 /// extension's window (Bitwarden's popup).
 fn lone_dialog(window: &Window, area: Size<i32, Logical>) -> bool {
     let (min, max) = size_range(window);
-    crate::layout::fixed_dialog(area, min, max) || window_info(window).0.is_some_and(|id| crate::layout::extension_window(&id))
+    crate::layout::fixed_dialog(area, min, max)
+        || window_info(window).0.is_some_and(|id| crate::layout::extension_window(&id))
 }
 
 /// `pid`'s parent, from `/proc/PID/stat` (after the parenthesised name,

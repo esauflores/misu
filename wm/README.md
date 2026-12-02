@@ -102,9 +102,11 @@ laptop's panel turns off while its lid is closed. See `src/screens.rs`.
 that show on screen but are left out of screenshots, screen captures and
 shares, and agents' screenshots.
 
-Set `"ai_workspace": true` with at least two seats to reserve workspace 0
-for seat 1. Run `wm msg workspace 0` or bind that command to show it. For a
-change to this setting, restart wm.
+Set `"ai_workspace": true` with at least two seats to make every seat from
+1 an agent's: each stays on a workspace of its own, which the screens don't
+number. Seat 1's is workspace 0: run `wm msg workspace 0` or bind that
+command to show it. Pausing one agent seat (`pause`) pauses them all. For a
+change to these settings, restart wm.
 
 A session locker (swaylock, hyprlock: `ext-session-lock`) locks every seat,
 an agent's too: screens show only the locker, every keyboard goes to it,

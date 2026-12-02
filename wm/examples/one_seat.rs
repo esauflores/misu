@@ -72,7 +72,14 @@ fn main() {
 }
 
 impl Dispatch<XdgSurface, ()> for App {
-    fn event(app: &mut Self, xdg: &XdgSurface, event: xdg_surface::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+    fn event(
+        app: &mut Self,
+        xdg: &XdgSurface,
+        event: xdg_surface::Event,
+        _: &(),
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
         let xdg_surface::Event::Configure { serial } = event else { return };
         xdg.ack_configure(serial);
         let (w, h) = app.size;
@@ -97,7 +104,14 @@ fn tempfile() -> File {
 }
 
 impl Dispatch<XdgToplevel, ()> for App {
-    fn event(app: &mut Self, _: &XdgToplevel, event: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        app: &mut Self,
+        _: &XdgToplevel,
+        event: xdg_toplevel::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let xdg_toplevel::Event::Configure { width, height, .. } = event
             && !app.fixed
             && width > 0

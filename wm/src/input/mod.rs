@@ -234,35 +234,29 @@ impl State {
         }
         let backend = self.config.backend;
         let keyboard = self.seats[seat].seat.get_keyboard().unwrap();
-        let intercepted = keyboard.input_intercept(
-            source,
-            self,
-            keycode,
-            key_state,
-            |state, mods, handle| {
-                // Remember intercepted presses so releases stay intercepted even
-                // when Ctrl/Alt was released before the function key.
-                if key_state == KeyState::Released && state.seats[seat].intercepted_keys.remove(&keycode) {
-                    return FilterResult::Intercept(KeyboardAction::Suppress);
+        let intercepted = keyboard.input_intercept(source, self, keycode, key_state, |state, mods, handle| {
+            // Remember intercepted presses so releases stay intercepted even
+            // when Ctrl/Alt was released before the function key.
+            if key_state == KeyState::Released && state.seats[seat].intercepted_keys.remove(&keycode) {
+                return FilterResult::Intercept(KeyboardAction::Suppress);
+            }
+            // Shift+digits give symbols, so match on the unshifted key.
+            let sym = handle.raw_latin_sym_or_raw_current_sym().unwrap_or(handle.modified_sym());
+            if key_state == KeyState::Pressed {
+                if let Some(vt) = virtual_terminal(backend, mods, sym) {
+                    state.seats[seat].intercepted_keys.insert(keycode);
+                    return FilterResult::Intercept(KeyboardAction::ChangeVt(vt));
                 }
-                // Shift+digits give symbols, so match on the unshifted key.
-                let sym = handle.raw_latin_sym_or_raw_current_sym().unwrap_or(handle.modified_sym());
-                if key_state == KeyState::Pressed {
-                    if let Some(vt) = virtual_terminal(backend, mods, sym) {
-                        state.seats[seat].intercepted_keys.insert(keycode);
-                        return FilterResult::Intercept(KeyboardAction::ChangeVt(vt));
-                    }
-                    let allowed = !state.is_locked()
-                        || state.config.locked_bindings.contains(&crate::input::bindings::pressed(mods, sym));
-                    if allowed && let Some(actions) = state.config.bindings.get(mods, sym) {
-                        let actions = actions.to_vec();
-                        state.seats[seat].intercepted_keys.insert(keycode);
-                        return FilterResult::Intercept(KeyboardAction::Run(actions));
-                    }
+                let allowed = !state.is_locked()
+                    || state.config.locked_bindings.contains(&crate::input::bindings::pressed(mods, sym));
+                if allowed && let Some(actions) = state.config.bindings.get(mods, sym) {
+                    let actions = actions.to_vec();
+                    state.seats[seat].intercepted_keys.insert(keycode);
+                    return FilterResult::Intercept(KeyboardAction::Run(actions));
                 }
-                FilterResult::Forward
-            },
-        );
+            }
+            FilterResult::Forward
+        });
         let action = match intercepted? {
             (FilterResult::Intercept(action), _) => Some(action),
             (FilterResult::Forward, mods_changed) => {

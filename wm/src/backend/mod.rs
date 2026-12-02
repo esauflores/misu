@@ -263,7 +263,8 @@ impl State {
             // none). A seat's workspace (the agent's) keeps 10 a second, so
             // pages and apps an agent drives there still move on; others 1.
             let throttle = screen.is_none().then(|| {
-                let seated = self.workspace_of(window).is_some_and(|ws| self.seats.list.iter().any(|s| s.workspace == ws));
+                let seated =
+                    self.workspace_of(window).is_some_and(|ws| self.seats.list.iter().any(|s| s.workspace == ws));
                 if seated { HIDDEN_SEATED_FRAME } else { HIDDEN_FRAME }
             });
             window.send_frame(output, elapsed, throttle, |_, _| Some(output.clone()));
