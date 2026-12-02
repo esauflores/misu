@@ -103,10 +103,9 @@ const PUBLISH_GAP: Duration = Duration::from_millis(16);
 const SAVE_GAP: Duration = Duration::from_secs(1);
 
 /// Realtime priority for wm's thread, from rtkit (as mutter's KMS thread):
-/// with agents' apps keeping every CPU busy, a normal thread was taken off
-/// the CPU for ~10 ms in the middle of a draw and missed the refresh (97% of
-/// its time off the CPU was spent waiting for one, 2026-12-02). wm blocks
-/// for each frame, so it needs little; `RLIMIT_RTTIME` (rtkit's condition)
+/// while apps keep every CPU busy, a normal thread waits for a CPU in the
+/// middle of a draw and misses the refresh. wm blocks for each frame, so it
+/// needs little CPU; `RLIMIT_RTTIME` (rtkit's condition)
 /// kills it if it ever spins 200 ms without blocking, and misu-session
 /// starts it again. rtkit resets it on fork, so apps don't get it.
 fn realtime() {

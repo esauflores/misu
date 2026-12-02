@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// misu-ai-browser-headless: the web for agents in Obscura (a headless browser in
-// Rust: V8, no Chromium, a DevTools server), driven in code mode. An agent
-// writes one script per step of its task, against a small page API, and
-// gets back only what the script logged and what changed on the page:
+// misu-ai-browser-headless: the web for agents in Obscura, a headless browser
+// in Rust (V8, no Chromium, a DevTools server), driven in code mode. An agent
+// writes one script for each step of its task, with a small page API. It gets
+// back only what the script logged and what changed on the page:
 //
 //   misu-ai-browser-headless open URL          your page (a new one), its controls and text
 //   misu-ai-browser-headless do 'SCRIPT'       run SCRIPT (JavaScript, await allowed) with the page API

@@ -1,9 +1,9 @@
 // The task agents' `claude -p` arguments for no thinking: `--thinking
 // disabled` when this Claude Code takes it, else nothing.
 //
-// The flag is not in `claude --help`. With tools, Haiku still thinks, but in
-// the A/B tests of 2026-12-02 the cost index was 4–6% lower with it, in all
-// four task agents (test/browser-eval/OPTIMIZATIONS.md). A Claude Code
+// The flag is not in `claude --help`. With tools, Haiku still thinks, but
+// the task agents cost less with it (test/browser-eval/OPTIMIZATIONS.md,
+// "Thinking off"). A Claude Code
 // without the flag would refuse the whole call, so ask it first: a wrong
 // value fails at once, with no API call, and lists the values it takes. The
 // answer is kept per Claude Code install (its real path holds the version).

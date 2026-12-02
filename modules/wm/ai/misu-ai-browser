@@ -72,25 +72,29 @@ const USAGE = `usage: misu-ai-browser COMMAND [--as=NAME] [--tab=ID | --user-tab
   close                  quit this seat's Brave, every tab in it (the user's
                          too): to finish, use close-tab instead
 Click and form accept --expect=COND (as in wait) to verify a new outcome.
-Add --close-on-success to close your tab once the action succeeds (and --expect held).
-Add --find=TEXT to filter a page's controls, or use snapshot --find=TEXT or
-text --max=CHARS when you need more.
-Loading a page (open URL, goto, reload, an action leading to a page) prints
-its controls and other text, as snapshot and text would. An action that
-changes the page in place prints the text lines that appeared and went away,
-and, when controls changed, those added (+) and gone (-) since the last listing
-(all of them when most changed). Actions also print tabs they opened,
-files they downloaded (to ${'~'}/Downloads/misu-agent-N), dialogs, bot checks
-that need a person. Dialogs are answered as they open: alerts accepted,
-confirms and prompts dismissed unless the command has --dialog=accept
-(prompt text: --dialog=accept:TEXT).
-Commands act on your current tab: the last one you opened, went to or named
-with --tab (one of yours; an ID's first characters will do). A tab of the
-user's only with --user-tab=ID, when the user handed it to you (never closed);
-another agent's never. --as=NAME on every command keeps a set of tabs of your
-own when other agents may use this Brave at the same time. Numbers come from the latest snapshot (a page load's
-counts or an action's current controls); on a page without frames a control
-keeps its number until the next page load.`;
+Add --close-on-success to close your tab after the action succeeds (and --expect held).
+Add --find=TEXT to filter a page's controls. For more, use snapshot --find=TEXT
+or text --max=CHARS.
+A page load (open URL, goto, reload, an action that loads a page) prints the
+page's controls and other text, as snapshot and text do.
+An action that changes the page in place prints:
+  - the text lines that appeared and the lines that went away;
+  - the controls added (+) and gone (-) since the last listing (all of them
+    when most changed);
+  - tabs it opened, files it downloaded (to ${'~'}/Downloads/misu-agent-N),
+    dialogs, and bot checks that need a person.
+Dialogs get an answer when they open: alerts are accepted, confirms and
+prompts dismissed. Use --dialog=accept to accept them (prompt text:
+--dialog=accept:TEXT).
+Commands act on your current tab: the last tab you opened, went to or named
+with --tab (one of yours; the first characters of its ID are enough).
+Use a tab of the user's only with --user-tab=ID, and only when the user gave
+it to you (never close it). Never use another agent's tab.
+When other agents can use this Brave at the same time, add --as=NAME to every
+command: it keeps a set of tabs of your own.
+Numbers come from the latest snapshot (a page load's controls, or an action's
+current controls). On a page without frames, a control keeps its number until
+the next page load.`;
 
 const seat = '1';
 const profile = `${process.env.XDG_CACHE_HOME || process.env.HOME + '/.cache'}/misu-agent-brave-${seat}`;
@@ -318,7 +322,7 @@ async function attach(page, policy, navigating) {
   try {
     await cdp.send('Page.enable', {}, 3000);
   } catch {
-    if (!navigating) fail('the tab is not responding: busy (a long script or a slow load: wait and retry) or blocked by a dialog (goto a page to clear it)');
+    if (!navigating) fail('the tab is not responding. A long script or a slow load keeps it busy: wait and retry. Or a dialog blocks it: goto a page to clear it.');
   }
   return cdp;
 }
@@ -1447,7 +1451,7 @@ async function upload(cdp, target, files) {
   // clicked with the chooser caught, whose input then takes the files. The
   // system file window never opens.
   const chooser = await click(cdp, target, paths);
-  if (!chooser) fail(`${target} is not a file input, takes no dropped files, and clicking it opened no file chooser (it may have opened a menu or dialog: take a snapshot and upload to the control that opens the chooser, often "Browse" or "Upload", or to the drop area)`);
+  if (!chooser) fail(`${target} is not a file input and takes no dropped files, and a click on it opened no file chooser. If it opened a menu or a dialog, take a snapshot. Then upload to the control that opens the chooser (often "Browse" or "Upload"), or to the drop area.`);
   if (chooser.mode === 'selectSingle' && paths.length > 1) fail(`the file chooser ${target} opened takes one file; upload them one at a time`);
   if (!chooser.backendNodeId) fail(`the file chooser ${target} opened has no file input to fill (a folder picker or the File System Access API)`);
   await cdp.send('DOM.setFileInputFiles', { files: paths, backendNodeId: chooser.backendNodeId }, 5000, chooser.sessionId);
