@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# misu-ai-seat: drive the agent's seat (seat 1) and its AI workspace.
+# misu-ai-seat: drive an agent's seat (MISU_AI_SEAT, else seat 1) and its
+# own workspace.
 #   open COMMAND…           start an app on your seat (an executable command)
 #   list | focus WINDOW_ID  the windows on your workspace | focus one
 #   click X Y | click LABEL  a point, or the control with that label in the
@@ -14,15 +15,40 @@
 #   view [WINDOW_ID]        a window as text: its controls, their state and the
 #                           point to click, and what it shows (else: shot)
 #   shot [FILE]             a screenshot of your seat's view; prints where
-#   workspace               show the AI workspace
-#   anything else           passed on to wm msg seat 1 (animations off, …)
+#   workspace               go back to your own workspace
+#   anything else           passed on to wm msg seat N (animations off, …)
 #   task "TASK"             a whole GUI task done by its own clean agent (Haiku,
-#                           or --model luna in Codex); prints its report and cost
+#                           or --model luna in Codex) on a free agent seat (or
+#                           MISU_AI_SEAT's), so several run at once; prints its
+#                           report and cost
 set -euo pipefail
-seat() { exec wm msg seat 1 "$@"; }
+given=${MISU_AI_SEAT-}
+export MISU_AI_SEAT=${MISU_AI_SEAT:-1}
+[[ $MISU_AI_SEAT =~ ^[1-9][0-9]*$ ]] || { echo "misu-ai-seat: MISU_AI_SEAT must be an agent seat (1 or more), not $MISU_AI_SEAT" >&2; exit 2; }
+seat() { exec wm msg seat "$MISU_AI_SEAT" "$@"; }
+
+# Claim the first agent seat no other task holds (a lock held until the task
+# ends; a crash lets it go). Waits while every seat is busy.
+claim() {
+  local dir=${XDG_RUNTIME_DIR:?}/misu-ai-seat n count
+  mkdir -p "$dir"
+  count=$(wm msg tree | jq '[.result.seats[] | select(.id >= 1)] | length')
+  (( count > 0 )) || { echo 'misu-ai-seat: no agent seat' >&2; exit 1; }
+  while :; do
+    for (( n = 1; n <= count; n++ )); do
+      exec {lock}>"$dir/$n.lock"
+      if flock -n "$lock"; then MISU_AI_SEAT=$n; return; fi
+      exec {lock}>&-
+    done
+    sleep 1
+  done
+}
 case ${1-} in
   -h|--help|help) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//p}' "$0" ;;
-  open) shift; (( $# )) || { echo 'usage: misu-ai-seat open COMMAND…' >&2; exit 2; }; seat spawn "$@" ;;
+  # Apps the agent opens join the accessibility bus, for view and labels: Qt
+  # (QGIS) and Chromium only do when told to, or when the whole session is.
+  open) shift; (( $# )) || { echo 'usage: misu-ai-seat open COMMAND…' >&2; exit 2; }
+    seat spawn env QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 ACCESSIBILITY_ENABLED=1 "$@" ;;
   list) exec python3 "$(dirname "$(realpath "$0")")/misu-ai-seat-view.py" --list ;;
   focus) seat focus-window "${2:?usage: misu-ai-seat focus WINDOW_ID}" ;;
   move) shift; seat pointer "$@" ;;
@@ -32,6 +58,7 @@ case ${1-} in
   workspace) (( $# == 1 )) || { echo 'usage: misu-ai-seat workspace' >&2; exit 2; }; seat workspace 0 ;;
   task) shift
     [[ -z ${MISU_AI_SEAT_TASK-} ]] || { echo "misu-ai-seat: you are the task agent: do the task yourself with the other commands" >&2; exit 2; }
+    [[ -n $given ]] || claim  # a caller that names the seat holds it
     exec node "$(dirname "$(realpath "$0")")/misu-ai-seat-task.mjs" "$@" ;;
   '') echo 'usage: misu-ai-seat task|open|list|view|focus|click|double-click|fill|move|drag|scroll|type|key|shot|workspace … (--help)' >&2; exit 2 ;;
   *) seat "$@" ;;

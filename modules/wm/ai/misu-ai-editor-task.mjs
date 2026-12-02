@@ -73,8 +73,8 @@ const [cmd, cmdArgs, cmdEnv] = codex
   ? (writeFileSync(join(work, '.system.md'), `${system}\n\nRun the misu-ai-* commands with your shell tool. Find code with \`rg -n PATTERN FOLDER\`, read it with \`sed -n\`, and edit it with your patch tool.`),
     ['codex', ['exec', '--json', '--skip-git-repo-check', '--ephemeral', '-m', model, '-C', work, '-s', 'danger-full-access',
       '-c', `model_reasoning_effort="${effort}"`, '-c', `model_instructions_file=${JSON.stringify(join(work, '.system.md'))}`,
-      '--disable', 'apps', '--disable', 'plugins', '--enable', 'skip_host_skill_discovery', '--enable', 'omit_skill_descriptions', task], { ...process.env, MISU_AI_EDITOR_TASK: '1' }])
-  : ['claude', claudeArgs, { ...process.env, MISU_AI_EDITOR_TASK: '1', CLAUDE_CODE_PROMPT_CACHE_TTL: ttl, CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+      '--disable', 'apps', '--disable', 'plugins', '--enable', 'skip_host_skill_discovery', '--enable', 'omit_skill_descriptions', task], { ...process.env, MISU_AI_EDITOR_TASK: '1', MISU_AI_EDITOR_CWD: folder }])
+  : ['claude', claudeArgs, { ...process.env, MISU_AI_EDITOR_TASK: '1', MISU_AI_EDITOR_CWD: folder, CLAUDE_CODE_PROMPT_CACHE_TTL: ttl, CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
       CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }];
 const lines = [];
 const code = await new Promise(resolve => {

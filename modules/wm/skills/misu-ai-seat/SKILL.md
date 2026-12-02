@@ -22,7 +22,9 @@ cost. Exit status 1: it failed or said so.
 # Your own seat
 
 Everything goes through `misu-ai-seat`, on seat 1 and its AI workspace
-(the user opens it with Super+0 or its dot in the bar):
+(the user opens it with Super+0 or its dot in the bar), or on the seat that
+`MISU_AI_SEAT` names. Each `task` takes a free agent seat of its own, so
+several tasks can run at once, each in a background call:
 
 ```sh
 misu-ai-seat open foot             # start an app: an executable command, not a desktop entry
@@ -38,8 +40,8 @@ misu-ai-seat scroll 0 3 658 400    # 3 wheel steps (~70 px each) down at 658,400
 misu-ai-seat type 'hello world'
 misu-ai-seat key ctrl+shift+t
 misu-ai-seat key Right 50          # a key pressed 50 times (a slider's steps)
-misu-ai-seat workspace             # show the AI workspace
-misu-ai-seat animations off        # anything else goes to wm msg seat 1
+misu-ai-seat workspace             # back to your own workspace
+misu-ai-seat animations off        # anything else goes to wm msg seat N
 ```
 
 `click`, `fill`, `type`, `key` and `scroll` print what changed in the
@@ -53,12 +55,14 @@ Prefer labels to points: a label is found in the window as it is when the
 command runs, so one call can do a whole form, a drop-down's choice and
 rows that move. A control with no name of its own goes by the text beside
 it or just above it. A click on a list row that is not on screen scrolls
-the list to it. When several controls fit a label, the error lists them:
+the list to it. A label that isn't in the focused window is found in the
+other window on your workspace that has it, which then takes the focus.
+With no label, a role names the one control of it (`fill text …`). When several controls fit a label, the error lists them:
 click the one you mean by its point. Take a `shot` (and Read it) only when `view` says the window has
 no tree (X11, Electron, Zed), or when you need a picture. A `shot` shows
 your seat's view, including windows off the user's screen.
 
-When a command fails with "seat 1 is paused", the user switched your seat
+When a command fails with "seat N is paused", the user switched your seat
 off (the robot in the bar). Stop, tell the user, and wait. Only the user's
 click switches it on again, and `misu-ai-browser` stops with it.
 

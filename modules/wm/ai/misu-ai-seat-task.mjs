@@ -45,8 +45,8 @@ const runtime = process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid()}`;
 // The windows on its AI workspace, as the task starts.
 let shows = 'nothing';
 try {
-  const tree = JSON.parse(execFileSync('wm', ['msg', 'seat', '1', 'tree'], { encoding: 'utf8', timeout: 10000 })).result;
-  const ws = tree.seats.find(s => s.id === 1)?.workspace;
+  const tree = JSON.parse(execFileSync('wm', ['msg', 'seat', process.env.MISU_AI_SEAT ?? '1', 'tree'], { encoding: 'utf8', timeout: 10000 })).result;
+  const ws = tree.seats.find(s => s.id === +(process.env.MISU_AI_SEAT ?? 1))?.workspace;
   const wins = tree.workspaces.find(w => w.id === ws)?.windows ?? [];
   if (wins.length) shows = '\n' + wins.map(w => `window ${w.id}: ${w.app_id} "${w.title}" at ${Math.round(w.x)},${Math.round(w.y)} ${Math.round(w.width)}x${Math.round(w.height)}${w.activated ? ' (focused)' : ''}`).join('\n');
   // The focused window's view too, so the agent's first turn can act: a
@@ -58,6 +58,9 @@ try {
   }
 } catch { /* wm or the view not answering: the agent looks itself */ }
 task += `\n\nYour AI workspace shows: ${shows}`;
+// Read is for shots, which only a window with no tree needs (or an app the
+// task opens): otherwise its definition rides along in every turn for nothing.
+const shots = !/^`misu-ai-seat view/m.test(shows) || /no accessibility tree/.test(shows);
 
 const stateDir = join(process.env.XDG_STATE_HOME || join(process.env.HOME, '.local/state'), 'misu');
 const stamp = join(stateDir, 'misu-ai-seat-task-cache.json');
@@ -66,8 +69,8 @@ try { last = JSON.parse(readFileSync(stamp, 'utf8')); } catch { /* none yet */ }
 
 const work = mkdtempSync(join(tmpdir(), 'misu-seat-task-'));
 const claudeArgs = ['-p', task, '--model', model, '--effort', effort, ...noThinking(), '--system-prompt', system,
-  '--tools', 'Bash,Read', '--add-dir', runtime,
-  '--allowedTools', 'Bash(misu-ai-seat *)', 'Bash(misu-ai-seat:*)', `Read(/${runtime}/**)`,
+  '--tools', shots ? 'Bash,Read' : 'Bash', ...(shots ? ['--add-dir', runtime] : []),
+  '--allowedTools', 'Bash(misu-ai-seat *)', 'Bash(misu-ai-seat:*)', ...(shots ? [`Read(/${runtime}/**)`] : []),
   '--strict-mcp-config', '--setting-sources', 'project', '--disable-slash-commands', '--no-session-persistence',
   '--output-format', 'stream-json', '--verbose'];
 const prefix = createHash('sha256').update(claudeArgs.filter(a => a !== task).join('\0')).digest('hex').slice(0, 16);

@@ -16,8 +16,31 @@
 # database: the user's settings, keymap, themes, extensions and language
 # servers are linked in, and the projects the user trusts copied into its
 # database. Its database (workspaces, threads) and socket stay its own.
+#
+# Each agent seat has its own instance: MISU_AI_SEAT names the seat (else
+# seat 1), and `task` takes a free one, as misu-ai-seat's does.
 set -euo pipefail
-cache=${MISU_AI_EDITOR_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/misu-agent-zed-1}
+given=${MISU_AI_SEAT-}
+export MISU_AI_SEAT=${MISU_AI_SEAT:-1}
+[[ $MISU_AI_SEAT =~ ^[1-9][0-9]*$ ]] || { echo "misu-ai-editor: MISU_AI_SEAT must be an agent seat (1 or more), not $MISU_AI_SEAT" >&2; exit 2; }
+# The first agent seat no other task holds, as misu-ai-seat's task claims it
+# (the same locks): held until the task ends.
+claim() {
+  local dir=${XDG_RUNTIME_DIR:?}/misu-ai-seat n count
+  mkdir -p "$dir"
+  count=$(wm msg tree | jq '[.result.seats[] | select(.id >= 1)] | length')
+  (( count > 0 )) || { echo 'misu-ai-editor: no agent seat' >&2; exit 1; }
+  while :; do
+    for (( n = 1; n <= count; n++ )); do
+      exec {lock}>"$dir/$n.lock"
+      if flock -n "$lock"; then MISU_AI_SEAT=$n; return; fi
+      exec {lock}>&-
+    done
+    sleep 1
+  done
+}
+[[ ${1-} == task && -z $given && -z ${MISU_AI_EDITOR_TASK-} ]] && claim
+cache=${MISU_AI_EDITOR_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/misu-agent-zed-$MISU_AI_SEAT}
 # Zed's socket goes in it, and a socket's path fits in 108 bytes: past that,
 # Zed exits as it starts, saying nothing.
 if (( ${#cache} + 17 > 107 )); then
@@ -29,7 +52,7 @@ fi
 # its current session, each tab with its file and cursor (line:column,
 # counted in the file as saved), panes left to right (or top to bottom), and
 # the window's id in wm (`wm msg tree`) when its title names the project:
-# only windows on the AI workspace count, so a window of the user's Zed with
+# only windows on this seat's workspace count, so a window of the user's Zed with
 # a project of the same name is never taken for the agent's. Zed saves no unsaved edits there while it
 # runs, so they don't show.
 state() {
@@ -55,8 +78,8 @@ state() {
     LEFT JOIN editor_selections s ON s.editor_id = i.item_id AND s.workspace_id = w.workspace_id
     WHERE w.session_id = (SELECT value FROM kv_store WHERE key = 'session_id') AND w.timestamp >= '$since'
     ORDER BY w.workspace_id, c.parent_group_id, c.position, i.position;")
-  titles=$(wm msg tree 2>/dev/null | jq -c '[.result.screens[].ai_workspace] as $ai
-    | [.result.workspaces[].windows[] | select(.app_id == "dev.zed.Zed" and (.workspace as $w | $ai | index($w))) | {id, title}]' || echo '[]')
+  titles=$(wm msg tree 2>/dev/null | jq -c --argjson seat "$MISU_AI_SEAT" '(.result.seats[] | select(.id == $seat) | .workspace) as $ws
+    | [.result.workspaces[].windows[] | select(.app_id == "dev.zed.Zed" and .workspace == $ws) | {id, title}]' || echo '[]')
   local json
   json=$(jq -c '.[]' <<<"${rows:-[]}" | while read -r row; do
     local path start line=null col=null
@@ -92,7 +115,7 @@ restricted() {
     misu-ai-seat focus "$id" >/dev/null
     sleep 0.3
     tree=$(wm msg tree)
-    read -r x y < <(jq -r --argjson id "$id" '.result as $r | ($r.seats[] | select(.index == 1) | .view) as $view
+    read -r x y < <(jq -r --argjson id "$id" --argjson seat "$MISU_AI_SEAT" '.result as $r | ($r.seats[] | select(.id == $seat) | .view) as $view
       | $r.workspaces[].windows[] | select(.id == $id) | "\(.x - $view + .width / 2 | floor) \(.y + 178)"' <<<"$tree")
     misu-ai-seat click "$x" "$y" >/dev/null
     misu-ai-seat key ctrl+alt+shift+s >/dev/null
@@ -122,6 +145,9 @@ quit() {
 # PATH[:LINE[:COL]] as an absolute path ($p) and its position ($pos).
 parse() {
   p=$1 pos=
+  # A task agent works in a folder of its own: its relative paths are the
+  # caller's (MISU_AI_EDITOR_CWD).
+  [[ $p == /* || -z ${MISU_AI_EDITOR_CWD-} ]] || p=$MISU_AI_EDITOR_CWD/$p
   for _ in 1 2; do
     [[ -e $p ]] && break
     if [[ $p =~ ^(.+)(:[0-9]+)$ ]]; then p=${BASH_REMATCH[1]} pos=${BASH_REMATCH[2]}$pos; fi
@@ -267,7 +293,7 @@ if (( dirs == 0 )); then
   done
 fi
 
-# Spawned as one shell line (`wm msg seat 1 spawn`): each argument quoted.
+# Spawned as one shell line (`wm msg seat N spawn`): each argument quoted.
 reply=$(misu-ai-seat open "$(printf '%q ' zeditor --user-data-dir "$cache" "${flags[@]}" "${args[@]}")")
 if ! jq -e .ok <<<"$reply" >/dev/null 2>&1; then echo "$reply" >&2; exit 1; fi
 

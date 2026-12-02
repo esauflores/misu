@@ -1,7 +1,8 @@
 """misu-ai-seat view [WINDOW_ID]: a window on the agent's seat as text, from
 its accessibility tree (AT-SPI), in place of a screenshot: each control with
 its role, name, state or value and the screen point to click, and the text
-it shows. Run by misu-ai-seat; WINDOW_ID defaults to seat 1's focus.
+it shows. Run by misu-ai-seat; WINDOW_ID defaults to the seat's focus
+(MISU_AI_SEAT, else seat 1).
 
 --act CMD ARGS: misu-ai-seat's actions (click, double-click, fill, type, key,
 scroll). A click takes a point or a control's label, found in the focused
@@ -24,6 +25,8 @@ import gi
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi  # noqa: E402
 
+SEAT = os.environ.get("MISU_AI_SEAT", "1")
+
 # The roles an agent acts on: one line each, with the point to click.
 CONTROLS = {
     "button", "push button", "toggle button", "check box", "radio button", "text", "entry", "password text",
@@ -34,12 +37,12 @@ S = Atspi.StateType
 
 
 def seat_tree():
-    out = subprocess.run(["wm", "msg", "seat", "1", "tree"], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(["wm", "msg", "seat", SEAT, "tree"], capture_output=True, text=True, check=True).stdout
     return json.loads(out)["result"]
 
 
 def target_window(tree, wanted):
-    seat = next(s for s in tree["seats"] if s["id"] == 1)
+    seat = next(s for s in tree["seats"] if s["id"] == int(SEAT))
     wins = [w for ws in tree["workspaces"] if ws["id"] == seat["workspace"] for w in ws["windows"]]
     wid = int(wanted) if wanted else seat.get("focus")
     win = next((w for w in wins if w["id"] == wid), None)
@@ -61,9 +64,20 @@ def frames():
                 yield f
 
 
+def pid_of(f):
+    try:
+        return f.get_process_id()
+    except Exception:
+        return None
+
+
 def match(win):
-    """The window's frame: the same title, the active one among several."""
+    """The window's frame: the same title, in the same process when wm knows
+    it (another seat may show a window with the same title), the active one
+    among several."""
     same = [f for f in frames() if (f.get_name() or "") == win["title"]]
+    own = [f for f in same if win.get("pid") and pid_of(f) == win["pid"]]
+    same = own or same
     if not same:
         return None
     return next((f for f in same if f.get_state_set().contains(S.ACTIVE)), same[0])
@@ -178,7 +192,8 @@ def describe(f, win, controls=None):
             named.add(name)
             # a list item's or tab's children may be controls of their own;
             # anything else's are its label
-            if role == "combo box" and st.contains(S.EXPANDED):
+            # An open drop-down's list, or a menu button's popover, is under it.
+            if st.contains(S.EXPANDED):
                 for c in kids:
                     if c is not None and c is not button and c.get_role_name() != "toggle button":
                         walk(c, depth + 1, clip, off, parent)
@@ -192,16 +207,30 @@ def describe(f, win, controls=None):
             if c is not None:
                 walk(c, depth + 1, clip, off, parent)
 
-    walk(f, 0, (0, 0, win["width"], win["height"]))
+    # A window that draws its own shadow (GTK 3: the portal's file chooser)
+    # is bigger on the bus than in wm by the shadow's margins: AT-SPI counts
+    # from the shadow's corner, wm from the window's.
+    try:
+        fe = f.get_extents(Atspi.CoordType.WINDOW)
+        margin = (max(0, (fe.width - win["width"]) // 2), max(0, (fe.height - win["height"]) // 2))
+    except Exception:
+        margin = (0, 0)
+    walk(f, 0, (0, 0, win["width"], win["height"]), (-margin[0], -margin[1]))
     # A control with no name of its own (a slider, a field) goes by the text
     # beside it on its left, else the nearest text just above it.
+    # A named one also goes by the text left of it ("Units" for a Qt combo
+    # box that is named after its choice).
     texts = [(cy, cx, t) for cy, cx, t, is_text in lines if is_text]
     bare = [c for c in controls or [] if not c["label"]]
     for cy, cx, text in texts:
-        # a text names only the first nameless control right of it
-        right = [c for c in bare if not c["label"] and abs(c["cy"] - cy) <= 6 and c["cx"] > cx]
+        # a text names only the first control right of it
+        right = [c for c in controls or [] if abs(c["cy"] - cy) <= 6 and c["cx"] > cx]
         if right:
-            min(right, key=lambda c: c["cx"])["label"] = text
+            c = min(right, key=lambda c: c["cx"])
+            if not c["label"]:
+                c["label"] = text
+            else:
+                c["near"] = text
     for c in bare:
         above = [t for t in texts if 0 < c["top"] - t[0] <= 40]
         if not c["label"] and above:
@@ -277,7 +306,7 @@ def saved():
 
 
 def wm(*args):
-    r = subprocess.run(["wm", "msg", "seat", "1", *map(str, args)], capture_output=True, text=True)
+    r = subprocess.run(["wm", "msg", "seat", SEAT, *map(str, args)], capture_output=True, text=True)
     out = (r.stdout or r.stderr).strip()
     try:
         err = json.loads(out).get("error")
@@ -298,14 +327,18 @@ def find(controls, label, roles=None, scrolled=None):
     pool = [c for c in controls if roles is None or c["role"] in roles]
     want = norm(label)
     word = lambda c: f" {want} " in f" {norm(c['label'])} "
-    for fits in (lambda c: norm(c["label"]) == want, lambda c: norm(c["label"]).startswith(want + " "),
-                 word, lambda c: want in norm(c["label"])):
+    for fits in (lambda c: norm(c["label"]) == want, lambda c: norm(c.get("near")) == want,
+                 lambda c: norm(c["label"]).startswith(want + " "), word, lambda c: want in norm(c["label"])):
         found = [c for c in pool if fits(c)]
         if len(found) == 1:
             return found[0]
         if found:
-            sys.exit(f'misu-ai-seat: several controls fit "{label}": '
-                     + "; ".join(c["line"] for c in found[:8]) + ". Click the one you mean by its point")
+            raise LookupError(f'misu-ai-seat: several controls fit "{label}": '
+                              + "; ".join(c["line"] for c in found[:8]) + ". Click the one you mean by its point")
+    # a role's name, when one control has it (fill text …, fill slider 70)
+    same = [c for c in pool if c["role"] == want]
+    if len(same) == 1:
+        return same[0]
     rows = [c for c in pool if c["role"] in ("list item", "tree item", "table cell")]
     if scrolled is not None and rows:
         x, y = rows[0]["x"], (rows[0]["y"] + rows[-1]["y"]) // 2
@@ -323,7 +356,44 @@ def find(controls, label, roles=None, scrolled=None):
                 continue  # at the bottom: the ups come next
             if [c["line"] for c in rows] == before:
                 break  # at the top too
-    sys.exit(f'misu-ai-seat: no control "{label}" in the window now. Run view, or click by point')
+    raise LookupError(f'misu-ai-seat: no control "{label}" in the window now. Run view, or click by point')
+
+
+def locate(label, scrolled=None):
+    """The control named LABEL in the focused window, else in the one other
+    window on the workspace that has it, which then takes the focus (a code
+    read in one window, typed into another)."""
+    tree = seat_tree()
+    win, lines, controls = snapshot(tree)
+    try:
+        return win, lines, find(controls, label, scrolled=scrolled)
+    except LookupError as e:
+        first = e
+    if "several" in str(first):
+        sys.exit(str(first))
+    _, wins = target_window(tree, None)
+    hits = []
+    for w in wins:
+        if w["id"] == win["id"]:
+            continue
+        f = match(w)
+        found = []
+        if f is not None:
+            describe(f, w, found)
+        try:
+            hits.append((w, find(found, label)))
+        except LookupError:
+            pass
+    if len(hits) != 1:
+        sys.exit(str(first))
+    w, _ = hits[0]
+    subprocess.run(["wm", "msg", "seat", SEAT, "focus-window", str(w["id"])], capture_output=True)
+    time.sleep(0.2)
+    win, lines, controls = snapshot(seat_tree())
+    try:
+        return win, lines, find(controls, label)
+    except LookupError as e:
+        sys.exit(str(e))
 
 
 def settle(before):
@@ -366,16 +436,14 @@ def act(cmd, args):
         if point:
             wm(cmd, *args)
             return report("ok", before, before_win)
-        win, lines, controls = snapshot(seat_tree())
-        c = find(controls, " ".join(args), scrolled=[])
+        win, lines, c = locate(" ".join(args), scrolled=[])
         wm(cmd, c["x"], c["y"])
         return report(f'clicked {c["line"]}', lines, win["id"])
     if cmd == "fill":
         if len(args) != 2:
             sys.exit("usage: misu-ai-seat fill LABEL VALUE (each quoted)")
         label, value = args
-        win, lines, controls = snapshot(seat_tree())
-        c = find(controls, label)
+        win, lines, c = locate(label)
         role = c["role"]
         if role in ("text", "entry", "password text", "spin button"):
             wm("click", c["x"], c["y"])
@@ -402,7 +470,10 @@ def act(cmd, args):
                 wm("click", c["x"], c["y"])
                 time.sleep(0.3)
                 _, _, opened = snapshot(seat_tree())
-                choice = find(opened, value, ("list item", "menu item", "radio menu item", "check menu item"))
+                try:
+                    choice = find(opened, value, ("list item", "menu item", "radio menu item", "check menu item"))
+                except LookupError as e:
+                    sys.exit(str(e))
                 wm("click", choice["x"], choice["y"])
         else:
             sys.exit(f"misu-ai-seat: fill takes a text field, check box, slider or drop-down, not {c['line']}: click it")
@@ -429,7 +500,7 @@ def main():
     # misu-ai-seat list: the windows on its workspace, one line each (the
     # user's own aren't its business)
     if sys.argv[1:] == ["--list"]:
-        seat = next(s for s in tree["seats"] if s["id"] == 1)
+        seat = next(s for s in tree["seats"] if s["id"] == int(SEAT))
         wins = [w for ws in tree["workspaces"] if ws["id"] == seat["workspace"] for w in ws["windows"]]
         print("\n".join(window_line(w) for w in wins) or "no windows on your workspace")
         return

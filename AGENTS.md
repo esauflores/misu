@@ -85,9 +85,10 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
     notifications. Media always shows; record shows only while recording.
     A tray item's menu opens as a card (`plugins/traymenu`).
   - `plugins/agent` is the agent seat's card, under the rail's robot
-    (`plugins/ai`, which pulses while seat 1 works; its card is stacked under
-    AI usage). It has the killswitch: while it is off, wm refuses seat 1's
-    commands, and `misu-ai-browser` checks it through `wm msg seat 1 busy`.
+    (`plugins/ai`, which pulses while any agent seat works; its card is
+    stacked under AI usage). It has the killswitch: while it is off, wm
+    refuses every agent seat's commands, and `misu-ai-browser` checks it
+    through `wm msg seat 1 busy`.
     Only the bar can flip it: wm takes `pause` only from the bar's process,
     right after a hand clicked it, never from a command (an agent's socket
     clicks don't count).
@@ -143,17 +144,18 @@ When you add a package or an installed file, put it in its module's
 
 ## Seats and agent tools
 
-Seats are independent users (see `wm/README.md`). Seat 0 is the user. Seat 1
-stays on the dedicated AI workspace, which the user can open with Super+0 or
-its bar dot.
+Seats are independent users (see `wm/README.md`). Seat 0 is the user. Seats
+1 to 5 are agents' (`"seats": 6`), each confined to a workspace of its own,
+which the bar doesn't number. The user can open seat 1's, the AI workspace,
+with Super+0 or its bar dot. One killswitch pauses every agent seat.
 
 - An app the user launched sees only seat 0's `wl_seat`. An app an agent seat
   launched sees that seat's and seat 0's. So the user can work in an agent's
   apps (QGIS, any Qt or GTK 4 app), but agents never in the user's.
 - Apps that no seat launched (the ones D-Bus or systemd start, Nautilus
   included) count as seat 0's. But the desktop portal sees every seat, so the
-  agent answers the file dialogs its own apps open. Its confinement to the
-  AI workspace keeps it out of the user's.
+  agent answers the file dialogs its own apps open. Its confinement to its
+  own workspace keeps it out of the user's.
 - A one-seat app that an agent launched takes the user's seat if it keeps the
   first (Brave, Electron): then the agent can't drive it. It takes the
   agent's seat if it keeps the last (Zed): then wm carries the user's input
@@ -166,13 +168,17 @@ its bar dot.
 The `misu-ai-*` tools are in `modules/wm/ai/`. Their skills (`skills/`) are
 linked into `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`.
 
-- `misu-ai-seat` drives seat 1: `open <command>`, `list`, `focus`, pointer
+- `misu-ai-seat` drives seat `MISU_AI_SEAT` (else 1; never 0): `open <command>`, `list`, `focus`, pointer
   and keys, `view` (the focused window as text from the apps' accessibility
   tree, with points to click, in place of screenshots), `shot`, `workspace`.
-  Anything else goes to `wm msg seat 1`.
+  Anything else goes to `wm msg seat N`. Its `task` claims a free agent seat
+  (a lock in `$XDG_RUNTIME_DIR/misu-ai-seat/`), so several tasks run at once;
+  the seat eval runs one per seat.
 - `misu-ai-browser` runs a seat's own Brave profile, driven over DevTools.
-- `misu-ai-editor` runs a separate Zed instance, with the user's settings,
-  themes, extensions and trusted projects linked or copied in.
+- `misu-ai-editor` runs a separate Zed instance for each agent seat
+  (`~/.cache/misu-agent-zed-N`), with the user's settings, themes,
+  extensions and trusted projects linked or copied in. Its `task` claims a
+  free seat with the same locks, so editor tasks also run at once.
 - `misu-ai-browser-headless` is the headless counterpart in Obscura (no
   window, no pointer on a seat), in code mode after Cloudflare's. The agent
   writes one script for each step, against a typed page API: its one tool is

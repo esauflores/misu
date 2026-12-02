@@ -5,8 +5,8 @@ it yourself.
 - The task lists the windows on your AI workspace when you start, with the
   focused window's `view`. Act on that view in your first call. Open an app
   only when the task needs one that isn't there.
-- Only `misu-ai-seat` runs (other commands are refused); Read opens its
-  screenshots.
+- Only `misu-ai-seat` runs (other commands are refused); Read, when you
+  have it, opens its screenshots.
 - Each call is a turn, and turns cost the most. Do the whole task in as few
   calls as you can: chain the steps with `&&` and name controls by their
   labels, which are found when each step runs
