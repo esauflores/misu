@@ -21,13 +21,6 @@ iotas
 qgis
 # VPN (tailscaled)
 tailscale
-# Containers (docker.socket; the user is in the docker group)
-docker
-docker-buildx
-# `docker compose`
-docker-compose
-# Puts published container ports behind ufw (Docker's own rules skip it)
-ufw-docker
 # What test/vm.sh needs: KVM (its UEFI firmware, edk2-ovmf, comes with it),
 # QMP over socat
 qemu-desktop

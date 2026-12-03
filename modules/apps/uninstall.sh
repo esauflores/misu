@@ -31,12 +31,6 @@ for app in misu-youtube; do
 done
 run rm -f /etc/brave/policies/managed/misu.json
 
-run systemctl disable --now tailscaled docker.socket docker.service || true
-run gpasswd -d "$target_user" docker || true
-# ufw-docker's rules out of /etc/ufw/after{,6}.rules (backed up beside them).
-if command -v ufw-docker >/dev/null; then
-  run ufw-docker uninstall || true
-  run ufw reload || true
-fi
+run systemctl disable --now tailscaled || true
 
 remove_packages apps

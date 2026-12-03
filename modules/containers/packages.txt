@@ -1,0 +1,7 @@
+# Containers (docker.socket; the user is in the docker group)
+docker
+docker-buildx
+# `docker compose`
+docker-compose
+# Puts published container ports behind ufw (Docker's own rules skip it)
+ufw-docker

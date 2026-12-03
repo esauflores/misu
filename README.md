@@ -30,11 +30,20 @@ NetworkManager and a regular user in `wheel`, then log in as that user and
 follow the steps above. To keep working on it from your projects folder, link
 it: `ln -s /opt/misu ~/Projects/misu`.
 
+For a partial install, include any missing prerequisites. The installer checks
+them before it updates packages. The `apps` module needs mise from `shell`.
+The `greeter` module needs Quickshell from `base` and the Misu session from `wm`.
+The `containers` module needs ufw from `base`.
+
+Use `sudo ./install.sh containers` to install Docker separately. If you
+installed Docker through `apps`, use `sudo ./uninstall.sh containers` to remove
+its Misu integration. Add `--packages` to remove its packages.
+
 ## Layout
 
 - `modules/`: `base`, `intel`, `boot`, `greeter`, `wm`, `bar`, `theme`,
-  `shell`, `apps`, `games` and `android`, each with its `packages.txt`, `install.sh` and
-  `uninstall.sh`; `AGENTS.md` says what each holds
+  `shell`, `apps`, `containers`, `games` and `android`, each with its
+  `packages.txt`, `install.sh` and `uninstall.sh`; `AGENTS.md` says what each holds
 - `wm/`: the compositor (see `wm/README.md`)
 - `test/vm.sh`: Arch test VM under KVM
 

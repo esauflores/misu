@@ -13,7 +13,9 @@ set -euo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 M=$ROOT/modules
-MODULES=(base intel boot greeter wm bar theme shell apps games android)
+MODULES=(base intel boot wm greeter bar theme shell apps containers games android)
+
+selected_module() { [[ " ${selected[*]} " == *" $1 "* ]]; }
 
 DRY_RUN=0 UNINSTALL=0 PURGE=0 selected=()
 for arg; do
@@ -22,7 +24,13 @@ for arg; do
     --uninstall) UNINSTALL=1 ;;
     --packages) PURGE=1 ;;
     -*) echo "unknown option: $arg" >&2; exit 1 ;;
-    *) [[ -d $M/$arg ]] || { echo "unknown module: $arg" >&2; exit 1; }; selected+=("$arg") ;;
+    *)
+      if [[ $arg == *[[:space:]]* || " ${MODULES[*]} " != *" $arg "* ]]; then
+        echo "unknown module: $arg" >&2
+        exit 1
+      fi
+      selected+=("$arg")
+      ;;
   esac
 done
 if (( ! ${#selected[@]} )); then selected=("${MODULES[@]}"); fi
@@ -89,12 +97,35 @@ remove_packages() {
 if (( UNINSTALL )); then
   for (( i = ${#MODULES[@]} - 1; i >= 0; i-- )); do
     m=${MODULES[i]}
-    [[ " ${selected[*]} " == *" $m "* ]] || continue
+    selected_module "$m" || continue
     echo "== uninstall $m"
     source "$M/$m/uninstall.sh"
   done
   echo 'Uninstall complete.'
   exit 0
+fi
+
+# Check partial installs before changing packages or services. A prerequisite
+# can already be present or be installed earlier in this run.
+missing_prerequisite() {
+  echo "$1 requires $2. Include the $3 module in the install command." >&2
+  exit 1
+}
+
+if selected_module apps && ! selected_module shell && ! command -v mise >/dev/null; then
+  missing_prerequisite apps mise shell
+fi
+if selected_module greeter; then
+  if ! selected_module base && ! command -v qs >/dev/null; then
+    missing_prerequisite greeter Quickshell base
+  fi
+  if ! selected_module wm && { [[ ! -x /usr/local/bin/wm || ! -x $home/.local/bin/misu-wm-config ]] ||
+      [[ ! -r ${XDG_CONFIG_HOME:-$home/.config}/wm/config.json ]]; }; then
+    missing_prerequisite greeter 'the Misu wm session' wm
+  fi
+fi
+if selected_module containers && ! selected_module base && ! command -v ufw >/dev/null; then
+  missing_prerequisite containers ufw base
 fi
 
 # yay runs as the user and calls sudo for pacman itself, which would ask for the
@@ -141,7 +172,7 @@ fi
 as_user yay -Syu --noconfirm --removemake
 
 for m in "${MODULES[@]}"; do
-  [[ " ${selected[*]} " == *" $m "* ]] || continue
+  selected_module "$m" || continue
   echo "== install $m"
   source "$M/$m/install.sh"
 done

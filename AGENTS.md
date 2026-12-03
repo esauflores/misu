@@ -105,8 +105,6 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
   - Zed (it replaced VS Code): on Wayland, 0.9 font sizes, defaults merged
     into its settings, matugen theme `Misu`.
   - Loupe and mpv: image, video and audio defaults; mpv keeps the last frame.
-  - Docker with Compose: socket-activated, the user in the `docker` group,
-    published ports kept behind ufw by `ufw-docker`.
   - AI CLIs: Codex unrestricted, like Claude Code. `apps/agents/AGENTS.md` is
     linked as their global rules (`~/.claude/CLAUDE.md` and
     `~/.codex/AGENTS.md`): answers in ASD-STE100 Simplified Technical
@@ -123,6 +121,8 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
     on recorded calls).
   - Workflow skills for Claude Code and Codex: systematic-debugging,
     verification-before-completion, grill-me, handoff, writing-for-agents.
+- `containers`: Docker and Compose. Docker starts on demand through its socket.
+  The module adds the user to the `docker` group and uses `ufw-docker` to protect published ports.
 - `games`: Steam from the multilib repository (the module enables it), with
   the Intel GPU's 32-bit OpenGL and Vulkan drivers, and GE-Proton
   (`proton-ge-custom-bin`). Steam runs through xwayland-satellite. The
