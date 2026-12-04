@@ -250,6 +250,10 @@ Zed with `misu-ai-editor`), `seat-eval` (GUI apps on their seat with
 - Never commit or push until the user has verified the change and asked for
   it, every time. Earlier permission does not carry over to the next change.
 - Keep every `install.sh` idempotent: they run again after changes.
+- Write the scripts for one version, installed from zero: the current
+  checkout on a new Arch system. Each `uninstall.sh` undoes only what its
+  `install.sh` does now. When something leaves Misu, remove its steps from
+  both scripts; clean up the host by hand, once.
 - After a bar change, run `test/bar-check.py`: scripted checks, headless,
   about two minutes; the running bar stays as it is. Optional: `--review`
   adds Haiku, which looks at each card's screenshot (about $0.01).
