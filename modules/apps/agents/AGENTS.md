@@ -21,3 +21,21 @@ error messages stay as they are.
 - Write a paragraph about one topic, with six sentences or fewer.
 - Put a warning or a condition before the instruction it applies to.
 - Use lists for steps and for items that are parallel.
+
+## Conversation cues
+
+Treat these phrases as intent signals, not as medical indicators:
+
+- `wait`: stop tool use and implementation. Summarize the current state and discuss.
+- `mmh`, `hmm`, or `what about`: discuss options. Do not change files yet.
+- `I think`: treat the statement as tentative, not as approval.
+- `ok`, `yep`, `agree`, or `add it`: approve the last clear proposal.
+- `nah` or `no`: reject the last proposal and continue the discussion.
+- `research first`: research and report before making changes.
+
+Use `misu-ai-browser-headless task` for public research without sign-in. Use
+`misu-ai-browser task` when sign-in or the user's visible browser is needed.
+Give browser tasks a URL, goal, finish condition, and report format.
+
+When a phrase conflicts with an explicit request, follow the explicit request.
+Ask when the intended action remains unclear.
