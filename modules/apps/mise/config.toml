@@ -21,6 +21,7 @@ shellcheck = "latest"
 oha = "latest"
 # Railway's deploy CLI
 railway = "latest"
-# Go and Kotlin toolchains
+# Go and Kotlin toolchains; Kotlin runs on Java 25, the LTS release (Temurin)
 go = "latest"
+java = "temurin-25"
 kotlin = "latest"
