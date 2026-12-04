@@ -18,7 +18,8 @@ unlink_ours "$home/.codex/AGENTS.md"
 unlink_ours "$home/.hermes/SOUL.md"
 if [[ -L $home/.hermes/skins/misu.yaml ]]; then as_user rm "$home/.hermes/skins/misu.yaml"; fi
 if [[ -f $home/.hermes/.misu-installed ]]; then
-  as_user rm -f "$home/.local/bin/hermes" "$home/.hermes/.misu-installed"
+  as_user rm -f "$home/.local/bin/hermes" "$home/.hermes/.misu-installed" \
+    "$home/.local/share/applications/com.nousresearch.hermes.desktop"
   as_user rm -rf "$home/.hermes/hermes-agent"
 fi
 for app in \
