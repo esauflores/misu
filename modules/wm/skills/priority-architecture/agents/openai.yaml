@@ -1,0 +1,4 @@
+interface:
+  display_name: "Priority Architecture"
+  short_description: "Choose the simplest architecture and rank work with RICE-E"
+  default_prompt: "Use $priority-architecture to inspect the problem, compare simple architecture options, and rank the recommendation with RICE-E."

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # apps: herdr, Zed (defaults merged into its settings), default applications, Brave Origin's flags and policies,
-# AI CLIs (from mise), Archify, fast-anything and workflow skills.
+# AI CLIs (from mise), Archify and workflow skills.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" "${d##*/}" "$@"; }
 
 : "${home:?}"  # set by install.sh
@@ -45,18 +45,13 @@ without_sudo as_user env HOME="$home" bash -c 'cd && mise exec -- npx -y skills@
 # (just the diagram: few nodes, short labels, no cards; explainers only when
 # asked).
 as_user "$M/apps/archify/skin" "$home/.agents/skills/archify" "$home/.claude/skills/archify"
-# fast-anything's skill (https://github.com/EL4CTEO/fast-anything), the same way:
-# it teaches the scan, port, verify, enable loop of the fast-anything CLI
-# (from mise, above). Its MCP server is left out; the skill and CLI do the same.
-without_sudo as_user env HOME="$home" bash -c 'cd && mise exec -- npx -y skills@latest add EL4CTEO/fast-anything --skill fast-anything --agent codex --agent claude-code --global --copy --yes'
 # Workflow skills, the same way. From obra/superpowers: systematic-debugging
 # (root cause before any fix) and verification-before-completion (a command's
-# output before any "done"). From mattpocock/skills: grill-me (a plan
-# questioned a round at a time; it only calls grilling, so both go in),
-# handoff (the session summed up for a fresh agent) and writing-for-agents
+# output before any "done"). From mattpocock/skills: handoff
+# (the session summed up for a fresh agent) and writing-for-agents
 # (how to write skills and AGENTS.md).
 without_sudo as_user env HOME="$home" bash -c 'cd && mise exec -- npx -y skills@latest add obra/superpowers --skill systematic-debugging --skill verification-before-completion --agent codex --agent claude-code --global --copy --yes'
-without_sudo as_user env HOME="$home" bash -c 'cd && mise exec -- npx -y skills@latest add mattpocock/skills --skill grill-me --skill grilling --skill handoff --skill writing-for-agents --agent codex --agent claude-code --global --copy --yes'
+without_sudo as_user env HOME="$home" bash -c 'cd && mise exec -- npx -y skills@latest add mattpocock/skills --skill handoff --skill writing-for-agents --agent codex --agent claude-code --global --copy --yes'
 # Tools other packages pull in, kept out of the launcher: v4l-utils' Qt test
 # apps (ffmpeg needs v4l-utils), qt6ct, which the theme module configures,
 # qt6-tools' developer apps (QGIS needs the package), and

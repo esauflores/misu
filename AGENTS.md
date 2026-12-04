@@ -134,10 +134,10 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
     its node, an ERD table's fields in it, the panel filling the window with
     the legend and zoom in its bottom corners; no Node index, no selecting.
     zshrc points `ARCHIFY_CHROME` at Brave for Archify's browser checks.
-  - fast-anything: its CLI and skill (hot functions ported to Rust, checked
-    on recorded calls).
-  - Workflow skills for Claude Code and Codex: systematic-debugging,
-    verification-before-completion, grill-me, handoff, writing-for-agents.
+  - Workflow skills for Claude Code and Codex: use `priority-architecture`
+    for architecture, system design, stack choices, refactors, performance
+    work, and competing fixes. Other workflows include systematic-debugging,
+    verification-before-completion, handoff, and writing-for-agents.
 - `containers`: Docker and Compose. Docker starts on demand through its socket.
   The module adds the user to the `docker` group and uses `ufw-docker` to protect published ports.
 - `games`: Steam from the multilib repository (the module enables it), with
