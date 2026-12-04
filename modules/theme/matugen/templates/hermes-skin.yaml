@@ -4,6 +4,11 @@
 name: misu
 description: Misu palette from matugen
 
+# One line each in place of the large logo and the caduceus: a short start.
+# The hero's width is its column's, so its spaces keep the model on one line.
+banner_logo: "[bold {{colors.primary.default.hex}}]Hermes Agent[/]"
+banner_hero: "[{{colors.primary.default.hex}}]☤                               [/]"
+
 colors:
   background: "{{colors.surface.default.hex}}"
   ui_text: "{{colors.on_surface.default.hex}}"
