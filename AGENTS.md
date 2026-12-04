@@ -117,7 +117,9 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
 - `apps`:
   - herdr, mimeapps, Iotas, QGIS, Tailscale, and `test/vm.sh`'s QEMU.
   - Hermes Agent: the persistent coordinator for research, memory, schedules,
-    provider routing and delegation. Its data stays in `~/.hermes/`.
+    provider routing and delegation. Its `SOUL.md` is `apps/agents/AGENTS.md`
+    (the rules Claude Code and Codex read), and it reads `~/.agents/skills`.
+    matugen writes its skin `misu`. Its data stays in `~/.hermes/`.
   - Obscura, the headless browser for `misu-ai-browser-headless`.
   - Brave Origin, the only browser: 0.9 scale, policies in
     `/etc/brave/policies/managed` (no password manager, forced extensions).

@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# apps: removes the links and Brave Origin's policies. Hermes data, Codex's config
-# (~/.codex/config.toml, unrestricted at install) is the user's and stays.
+# apps: removes the links, Brave Origin's policies and the Hermes program.
+# These are the user's and stay: Hermes's data in ~/.hermes, and Codex's config
+# (~/.codex/config.toml, unrestricted at install).
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" --uninstall "${d##*/}" "$@"; }
 
 : "${home:?}"  # set by install.sh
 
-# The skills' copies (Archify and the workflow skills) (Claude Code and Codex), while mise's npx is still there.
+# The skills' copies for Claude Code and Codex (Archify and the workflow
+# skills), while mise's npx is still there.
 as_user env HOME="$home" bash -c 'cd && mise exec -- npx -y skills@latest remove archify systematic-debugging verification-before-completion handoff writing-for-agents --global --yes' || true
 unlink_ours "$home/.config/herdr/config.toml"
 unlink_ours "$home/.config/mimeapps.list"
@@ -13,8 +15,9 @@ unlink_ours "$home/.config/mpv/mpv.conf"
 unlink_ours "$home/.config/mise/config.toml"
 unlink_ours "$home/.claude/CLAUDE.md"
 unlink_ours "$home/.codex/AGENTS.md"
-# Remove only the Hermes installation made by Misu. Keep Hermes data, memory,
-# sessions and credentials so a later install can restore the same setup.
+# Hermes: Misu's links, and the program only when Misu installed it. Its data,
+# memory, sessions and credentials stay, so a later install restores the same
+# setup. Without the SOUL.md link, Hermes writes its default SOUL.md again.
 unlink_ours "$home/.hermes/SOUL.md"
 if [[ -L $home/.hermes/skins/misu.yaml ]]; then as_user rm "$home/.hermes/skins/misu.yaml"; fi
 if [[ -f $home/.hermes/.misu-installed ]]; then

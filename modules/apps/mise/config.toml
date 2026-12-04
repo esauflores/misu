@@ -21,5 +21,6 @@ shellcheck = "latest"
 oha = "latest"
 # Railway's deploy CLI
 railway = "latest"
+# Go and Kotlin toolchains
 go = "latest"
 kotlin = "latest"

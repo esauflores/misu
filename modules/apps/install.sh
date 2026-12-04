@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # apps: herdr, Zed (defaults merged into its settings), default applications, Brave Origin's flags and policies,
-# AI CLIs (from mise), Archify and workflow skills.
+# AI CLIs (from mise), Hermes Agent, Archify and workflow skills.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" "${d##*/}" "$@"; }
 
 : "${home:?}"  # set by install.sh
@@ -31,17 +31,21 @@ else
     'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --non-interactive --skip-browser --skip-computer-use'
   as_user touch "$home/.hermes/.misu-installed"
 fi
-# Hermes's skin "misu" is matugen's palette (theme module), so it follows the
-# wallpaper and survives Hermes updates. No Nous guest: its free trial shows a
-# Terms notice that can't be closed, and Misu uses its own providers. Desktop
-# app: the bar's font; no renderer accessibility tree (it costs the renderer
-# time on each page change, and no agent drives the user's apps); a renderer
-# heap ceiling, so a long session reloads the renderer and does not freeze the
-# machine; and the GPU always on: closing the app can fail its GPU process
-# relaunch, and Hermes then draws in software on every start after that.
-# One set of rules and skills for every agent: Hermes's SOUL.md is the same
-# file as Claude Code's and Codex's global rules, and it reads the shared
-# skills in ~/.agents/skills (read-only; skills it makes go to ~/.hermes/skills).
+# Hermes's settings:
+# - SOUL.md is the same file as Claude Code's and Codex's global rules, and
+#   skills.external_dirs adds the shared skills in ~/.agents/skills. Hermes
+#   only reads them; the skills that it makes go to ~/.hermes/skills.
+# - The skin "misu" is matugen's palette (theme module). It follows the
+#   wallpaper, and Hermes updates keep it.
+# - nous.guest off: the Nous guest's free trial shows a Terms notice that
+#   cannot be closed. Hermes uses the user's own providers.
+# - Desktop app: the bar's font, and no renderer accessibility tree (it costs
+#   the renderer time on each page change, and no agent drives the user's
+#   apps).
+# - A renderer heap ceiling: after a long session the renderer reloads, and
+#   the machine does not freeze.
+# - The GPU always on: when the app closes, its GPU process relaunch can
+#   fail. Hermes then draws in software on every start after that.
 link "$M/apps/agents/AGENTS.md" "$home/.hermes/SOUL.md"
 link "$home/.local/state/rice/hermes-skin.yaml" "$home/.hermes/skins/misu.yaml"
 for kv in skills.external_dirs='["~/.agents/skills"]' \
