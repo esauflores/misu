@@ -8,9 +8,6 @@
 run rm -f /usr/share/wayland-sessions/misu.desktop /usr/local/bin/wm
 unlink_ours "$home/.config/wm/config.json"
 as_user rm -f "$home/.local/state/rice/wm-config.json" "$home/.local/state/rice/wm-session.json" "$home/.local/state/rice/bar-mode" "$home/.local/state/rice/notifications-mode"
-run rm -f /etc/udev/rules.d/70-misu-uinput.rules /etc/modules-load.d/misu-uinput.conf
-run udevadm control --reload
-unlink_ours "$home/.config/scroll"
 unlink_ours "$home/.config/fuzzel/fuzzel.ini"
 unlink_ours "$home/.config/xdg-desktop-portal-wlr/config"
 unlink_ours "$home/.config/xdg-desktop-portal/portals.conf"

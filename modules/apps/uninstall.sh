@@ -30,7 +30,6 @@ for app in \
   libreoffice-startcenter libreoffice-base libreoffice-draw libreoffice-impress libreoffice-math; do
   unlink_ours "$home/.local/share/applications/$app.desktop"
 done
-unlink_ours "$home/.local/share/applications/dev.zed.Zed.desktop"
 # Zed's theme link; its settings.json is the user's, Misu's merged keys stay.
 if [[ -L $home/.config/zed/themes/misu.json ]]; then as_user rm "$home/.config/zed/themes/misu.json"; fi
 # btop's palette theme (the link into ~/.local/state/rice); btop.conf is the user's.

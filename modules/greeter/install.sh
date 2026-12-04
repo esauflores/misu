@@ -7,8 +7,6 @@
 : "${target_user:?}"  # set by install.sh
 
 install_packages greeter
-for p in greetd-regreet greetd-tuigreet; do if installed "$p"; then as_user yay -Rns --noconfirm "$p"; fi; done
-run rm -f /etc/greetd/regreet.toml /etc/greetd/regreet.css
 
 if [[ -f /etc/greetd/config.toml && ! -e /etc/greetd/config.toml.pre-misu ]] && ! cmp -s "$M/greeter/config.toml" /etc/greetd/config.toml; then
   run cp /etc/greetd/config.toml /etc/greetd/config.toml.pre-misu

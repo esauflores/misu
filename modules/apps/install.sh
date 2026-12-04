@@ -96,9 +96,6 @@ hidden_apps=(
   libreoffice-startcenter libreoffice-base libreoffice-draw libreoffice-impress libreoffice-math
 )
 for app in "${hidden_apps[@]}"; do link "$M/apps/hidden.desktop" "$home/.local/share/applications/$app.desktop"; done
-# Zed runs on Wayland (wm shows it only its launcher's seat); older installs
-# linked an entry over the system one that ran it on X11.
-unlink_ours "$home/.local/share/applications/dev.zed.Zed.desktop"
 # Zed rewrites settings.json from its UI (replacing a link), so Misu's
 # defaults (zed/settings.json) are merged into the user's file; Misu's keys
 # win. They are: 0.9 of its font sizes; panels on the right, 220 px wide so
