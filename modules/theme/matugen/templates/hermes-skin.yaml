@@ -1,0 +1,32 @@
+# Hermes skin "misu": the wallpaper's palette. apps links it to
+# ~/.hermes/skins/misu.yaml. The desktop app makes its other colors from
+# background, ui_text, ui_accent, ui_border, banner_dim and ui_error.
+name: misu
+description: Misu palette from matugen
+
+colors:
+  background: "{{colors.surface.default.hex}}"
+  ui_text: "{{colors.on_surface.default.hex}}"
+  ui_accent: "{{colors.primary.default.hex}}"
+  ui_border: "{{colors.outline_variant.default.hex}}"
+  ui_label: "{{colors.secondary.default.hex}}"
+  ui_ok: "{{colors.tertiary.default.hex}}"
+  ui_error: "{{colors.error.default.hex}}"
+  ui_warn: "{{colors.tertiary.default.hex}}"
+  banner_border: "{{colors.outline_variant.default.hex}}"
+  banner_title: "{{colors.primary.default.hex}}"
+  banner_accent: "{{colors.primary.default.hex}}"
+  banner_dim: "{{colors.on_surface_variant.default.hex}}"
+  banner_text: "{{colors.on_surface.default.hex}}"
+  prompt: "{{colors.on_surface.default.hex}}"
+  input_rule: "{{colors.outline_variant.default.hex}}"
+  response_border: "{{colors.primary.default.hex}}"
+  session_label: "{{colors.secondary.default.hex}}"
+  session_border: "{{colors.outline.default.hex}}"
+  status_bar_bg: "{{colors.surface_container.default.hex}}"
+  voice_status_bg: "{{colors.surface_container.default.hex}}"
+  selection_bg: "{{colors.surface_container_highest.default.hex}}"
+  completion_menu_bg: "{{colors.surface_container.default.hex}}"
+  completion_menu_current_bg: "{{colors.surface_container_highest.default.hex}}"
+  completion_menu_meta_bg: "{{colors.surface_container.default.hex}}"
+  completion_menu_meta_current_bg: "{{colors.surface_container_highest.default.hex}}"

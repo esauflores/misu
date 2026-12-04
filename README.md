@@ -44,6 +44,8 @@ its Misu integration. Add `--packages` to remove its packages.
 - `modules/`: `base`, `intel`, `boot`, `greeter`, `wm`, `bar`, `theme`,
   `shell`, `apps`, `containers`, `games` and `android`, each with its
   `packages.txt`, `install.sh` and `uninstall.sh`; `AGENTS.md` says what each holds
+- Hermes Agent is installed by `apps` as an optional coordinator; its user data
+  stays in `~/.hermes/`
 - `wm/`: the compositor (see `wm/README.md`)
 - `test/vm.sh`: Arch test VM under KVM
 

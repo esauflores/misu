@@ -21,6 +21,35 @@ link "$M/apps/mpv/mpv.conf" "$home/.config/mpv/mpv.conf"
 link "$M/apps/mise/config.toml" "$home/.config/mise/config.toml"
 # mise and npx fetch and run code from the network, so without_sudo.
 without_sudo as_user env HOME="$home" bash -c 'cd && mise install -y'
+# Hermes is the persistent coordinator for research, memory, schedules and
+# delegation. Its repository installer manages its own pinned Python runtime.
+# Skip its bundled browser and computer-use driver: Misu already provides them.
+if (( DRY_RUN )); then
+  echo "+ install Hermes Agent from hermes-agent.nousresearch.com"
+else
+  without_sudo as_user env HOME="$home" bash -c \
+    'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --non-interactive --skip-browser --skip-computer-use'
+  as_user touch "$home/.hermes/.misu-installed"
+fi
+# Hermes's skin "misu" is matugen's palette (theme module), so it follows the
+# wallpaper and survives Hermes updates. No Nous guest: its free trial shows a
+# Terms notice that can't be closed, and Misu uses its own providers. Desktop
+# app: the bar's font; no renderer accessibility tree (it costs the renderer
+# time on each page change, and no agent drives the user's apps); a renderer
+# heap ceiling, so a long session reloads the renderer and does not freeze the
+# machine; and the GPU always on: closing the app can fail its GPU process
+# relaunch, and Hermes then draws in software on every start after that.
+# One set of rules and skills for every agent: Hermes's SOUL.md is the same
+# file as Claude Code's and Codex's global rules, and it reads the shared
+# skills in ~/.agents/skills (read-only; skills it makes go to ~/.hermes/skills).
+link "$M/apps/agents/AGENTS.md" "$home/.hermes/SOUL.md"
+link "$home/.local/state/rice/hermes-skin.yaml" "$home/.hermes/skins/misu.yaml"
+for kv in skills.external_dirs='["~/.agents/skills"]' \
+  display.skin=misu nous.guest=false desktop.font_family='Space Grotesk' \
+  desktop.renderer_accessibility=false desktop.renderer_max_old_space_mb=2048 \
+  desktop.disable_gpu=false; do
+  as_user env HOME="$home" "$home/.local/bin/hermes" config set "${kv%%=*}" "${kv#*=}"
+done
 # Codex as unrestricted as Claude Code here: no sandbox, no approval prompts
 # (keys set in its config, the rest of the file left as Codex wrote it).
 as_user "$M/apps/codex/unrestricted" "$home/.codex/config.toml"

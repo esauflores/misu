@@ -39,3 +39,12 @@ Give browser tasks a URL, goal, finish condition, and report format.
 
 When a phrase conflicts with an explicit request, follow the explicit request.
 Ask when the intended action remains unclear.
+
+## Agent roles
+
+Claude Code, Codex and Hermes Agent read these same rules and share the skills
+in `~/.agents/skills`.
+
+- Hermes Agent coordinates: research, memory, schedules and delegation. It
+  sends repository coding to Claude Code through its `claude-code` skill.
+- Claude Code and Codex do the repository coding.

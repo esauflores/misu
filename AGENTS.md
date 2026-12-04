@@ -116,6 +116,8 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
 - `shell`: zsh, foot, starship.
 - `apps`:
   - herdr, mimeapps, Iotas, QGIS, Tailscale, and `test/vm.sh`'s QEMU.
+  - Hermes Agent: the persistent coordinator for research, memory, schedules,
+    provider routing and delegation. Its data stays in `~/.hermes/`.
   - Obscura, the headless browser for `misu-ai-browser-headless`.
   - Brave Origin, the only browser: 0.9 scale, policies in
     `/etc/brave/policies/managed` (no password manager, forced extensions).

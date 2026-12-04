@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# apps: removes the links and Brave Origin's policies. Codex's config
+# apps: removes the links and Brave Origin's policies. Hermes data, Codex's config
 # (~/.codex/config.toml, unrestricted at install) is the user's and stays.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" --uninstall "${d##*/}" "$@"; }
 
@@ -13,6 +13,14 @@ unlink_ours "$home/.config/mpv/mpv.conf"
 unlink_ours "$home/.config/mise/config.toml"
 unlink_ours "$home/.claude/CLAUDE.md"
 unlink_ours "$home/.codex/AGENTS.md"
+# Remove only the Hermes installation made by Misu. Keep Hermes data, memory,
+# sessions and credentials so a later install can restore the same setup.
+unlink_ours "$home/.hermes/SOUL.md"
+if [[ -L $home/.hermes/skins/misu.yaml ]]; then as_user rm "$home/.hermes/skins/misu.yaml"; fi
+if [[ -f $home/.hermes/.misu-installed ]]; then
+  as_user rm -f "$home/.local/bin/hermes" "$home/.hermes/.misu-installed"
+  as_user rm -rf "$home/.hermes/hermes-agent"
+fi
 for app in \
   qv4l2 qvidcap qt6ct assistant designer linguist qdbusviewer footclient foot-server limine-snapper-restore \
   libreoffice-startcenter libreoffice-base libreoffice-draw libreoffice-impress libreoffice-math; do
