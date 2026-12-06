@@ -1,6 +1,6 @@
 ---
 name: misu-ai-seat
-description: 'GUI apps on Misu, on your own wm seat (seat 1), which the user can watch. For a task in a GUI app (forms, settings, dialogs, reading a window) run `misu-ai-seat task "TASK"` with a complete brief (app or window, values, what counts as done, what to report): a cheap task agent does it and prints its report. Read this skill first to drive the seat yourself: for a screen you need in your own context, or after its task agent fails. The web: misu-ai-browser; code in Zed: misu-ai-editor.'
+description: 'GUI app tasks: forms, settings, dialogs, reading a window. Your own wm seat on Misu (seat 1), which the user can watch. For a task in a GUI app run `misu-ai-seat task "TASK"` with a complete brief (app or window, values, what counts as done, what to report): a cheap task agent does it and prints its report. Read this skill first to drive the seat yourself: for a screen you need in your own context, or after its task agent fails. The web: misu-ai-browser; code in Zed: misu-ai-editor.'
 ---
 
 ## A whole task: `misu-ai-seat task "TASK"`

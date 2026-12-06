@@ -1,6 +1,6 @@
 ---
 name: misu-ai-metrics
-description: Read how Misu is doing right now (frame pacing, wm and bar CPU and memory, system load, temperature, battery and power draw, GPU, top processes, session errors) as JSON with misu-ai-metrics. Use whenever a question or a change touches Misu's speed, smoothness, power or health, before and after the change.
+description: 'Misu speed, smoothness, power or health: read live metrics. misu-ai-metrics prints frame pacing, wm and bar CPU and memory, system load, temperature, battery and power draw, GPU, top processes and session errors as JSON. Use it before and after a change that touches them.'
 ---
 
 # Misu's metrics

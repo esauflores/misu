@@ -1,6 +1,6 @@
 ---
 name: misu-ai-editor
-description: 'Zed on Misu, your own instance, which the user sees. To open, split or close files, run one command yourself, alone in its call (chains need the user''s approval): `misu-ai-editor PATH[:LINE]…`, `split LEFT[:LINE] RIGHT[:LINE]`, `-n DIR`, `close FILE…`, `quit`; `ok:` means done, and open files stay open, so open only new ones. For other Zed work (finding code and showing it, an edit, a layout) run `misu-ai-editor task "TASK"` from the project''s folder with a complete brief: a cheap task agent does it. Read this skill first for anything else.'
+description: 'Show code to the user in Zed: open, split, close, edit files. Your own Zed instance on Misu, which the user sees. To open, split or close files, run one command yourself, alone in its call (chains need the user''s approval): `misu-ai-editor PATH[:LINE]…`, `split LEFT[:LINE] RIGHT[:LINE]`, `-n DIR`, `close FILE…`, `quit`; `ok:` means done, and open files stay open, so open only new ones. For other Zed work (finding code and showing it, an edit, a layout) run `misu-ai-editor task "TASK"` from the project''s folder with a complete brief: a cheap task agent does it. Read this skill first for anything else.'
 ---
 
 ## A whole task: `misu-ai-editor task "TASK"`

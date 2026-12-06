@@ -1,6 +1,6 @@
 ---
 name: misu-ai-browser-headless
-description: 'Headless Obscura on Misu: the web with no window and no sign-ins, run as code and the fastest. When nobody needs to watch (reading or comparing pages, forms, localhost sites), hand `misu-ai-browser-headless task "TASK"` the URL, the data, the finish line and the report wanted: a cheap task agent writes scripts against the page and returns what it found. Read this skill first to write those scripts yourself: for a page you need in your own context, or after its task agent fails. Sign-ins or the user''s eyes: misu-ai-browser.'
+description: 'Web tasks with no sign-in: read, compare, forms, localhost. Headless Obscura on Misu, with no window, run as code and the fastest. When nobody needs to watch, hand `misu-ai-browser-headless task "TASK"` the URL, the data, the finish line and the report wanted: a cheap task agent writes scripts against the page and returns what it found. Read this skill first to write those scripts yourself: for a page you need in your own context, or after its task agent fails. Sign-ins or the user''s eyes: misu-ai-browser.'
 ---
 
 ## A whole task: `misu-ai-browser-headless task "TASK"`
