@@ -37,22 +37,20 @@ for f in "$M"/wm/bin/* "$M"/wm/ai/*; do
   link "$f" "$home/.local/bin/${f##*/}"
 done
 # Agent skills (skills/<name>/SKILL.md): how AI agents use the misu-* commands,
-# e.g. misu-ai-seat for independent input and screenshots. ~/.agents/skills holds them; ~/.claude/skills and
-# ~/.codex/skills get a link per skill to it, so the rest of those folders
-# stays the user's. Links to skills the checkout no longer has go first.
+# e.g. misu-ai-seat for independent input and screenshots. ~/.agents/skills holds them (Codex and Hermes
+# read it); ~/.claude/skills gets a link per skill to it, so the rest of that
+# folder stays the user's. Links to skills the checkout no longer has go first.
 for link_ in "$home"/.agents/skills/*; do
   [[ -L $link_ && $(readlink "$link_") == "$M/wm/skills/"* && ! -e $link_ ]] || continue
   name=${link_##*/}
-  for agent_dir in "$home/.claude/skills" "$home/.codex/skills"; do
-    if [[ -L $agent_dir/$name && $(readlink "$agent_dir/$name") == "$link_" ]]; then as_user rm "$agent_dir/$name"; fi
-  done
+  if [[ -L $home/.claude/skills/$name && $(readlink "$home/.claude/skills/$name") == "$link_" ]]; then as_user rm "$home/.claude/skills/$name"; fi
   as_user rm "$link_"
 done
 for skill in "$M"/wm/skills/*/; do
   skill=${skill%/}
   name=${skill##*/}
   link "$skill" "$home/.agents/skills/$name"
-  for agent_dir in "$home/.claude/skills" "$home/.codex/skills"; do link "$home/.agents/skills/$name" "$agent_dir/$name"; done
+  link "$home/.agents/skills/$name" "$home/.claude/skills/$name"
 done
 # Subagents are gone (misu-ai-browser task and misu-ai-editor task are commands, for Claude Code and
 # Codex alike): links to the agents/ folder the checkout had go.

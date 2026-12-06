@@ -187,7 +187,8 @@ with Super+0 or its bar dot. One killswitch pauses every agent seat.
   overlay.
 
 The `misu-ai-*` tools are in `modules/wm/ai/`. Their skills (`skills/`) are
-linked into `~/.agents/skills`, `~/.claude/skills` and `~/.codex/skills`.
+linked into `~/.agents/skills` (Codex and Hermes read it) and
+`~/.claude/skills`.
 
 - `misu-ai-seat` drives seat `MISU_AI_SEAT` (else 1; never 0): `open <command>`, `list`, `focus`, pointer
   and keys, `view` (the focused window as text from the apps' accessibility

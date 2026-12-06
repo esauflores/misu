@@ -21,11 +21,9 @@ unlink_ours "$home/.local/bin/misu-sidecar"
 for skill in "$home"/.agents/skills/*; do
   [[ -L $skill && $(readlink "$skill") == "$M/wm/skills/"* ]] || continue
   name=${skill##*/}
-  # the agents' links point at ~/.agents/skills, not into the checkout
-  for agent_dir in "$home/.claude/skills" "$home/.codex/skills"; do
-    link_=$agent_dir/$name
-    if [[ -L $link_ && $(readlink "$link_") == "$home/.agents/skills/$name" ]]; then as_user rm "$link_"; fi
-  done
+  # Claude Code's link points at ~/.agents/skills, not into the checkout
+  link_=$home/.claude/skills/$name
+  if [[ -L $link_ && $(readlink "$link_") == "$home/.agents/skills/$name" ]]; then as_user rm "$link_"; fi
   unlink_ours "$home/.agents/skills/$name"
 done
 for agent in "$home"/.claude/agents/*.md "$home"/.codex/agents/*.toml; do
