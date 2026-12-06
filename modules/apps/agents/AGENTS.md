@@ -64,7 +64,7 @@ Put a lesson in the narrowest skill that fits:
   work outside any repo.
 
 When a repo gets its first project skill, link `.claude/skills` to
-`../.agents/skills` (Claude Code reads only that folder), and run
-`hermes skills trust <repo>` so Hermes loads it inside the repo. Codex reads
-`.agents/skills` directly. Write skills with the file tools, not
+`../.agents/skills` (Claude Code reads only `.claude/skills`; Codex reads
+`.agents/skills` natively), and run `hermes skills trust <repo>` so Hermes
+loads it inside the repo. Write skills with the file tools, not
 `skill_manage`, which writes only profile skills.
