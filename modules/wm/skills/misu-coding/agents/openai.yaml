@@ -1,0 +1,4 @@
+interface:
+  display_name: "Misu Coding"
+  short_description: "Architecture, stack defaults, Python style and spikes"
+  default_prompt: "Use $misu-coding to inspect the problem, compare simple options, and rank the recommendation with RICE-E."
