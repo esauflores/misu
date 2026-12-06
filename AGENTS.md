@@ -238,7 +238,8 @@ linked into `~/.agents/skills` (Codex and Hermes read it) and
 `misu-ai-browser`; `--tool headless` for `misu-ai-browser-headless`, and
 `headless-check.mjs` without a model), `editor-eval` (the same for their own
 Zed with `misu-ai-editor`), `seat-eval` (GUI apps on their seat with
-`misu-ai-seat`).
+`misu-ai-seat`). `.claude/skills` links to it, because Claude Code reads only
+that folder.
 
 ## Rules
 

@@ -48,3 +48,23 @@ in `~/.agents/skills`.
 - Hermes Agent coordinates: research, memory, schedules and delegation. It
   sends repository coding to Claude Code through its `claude-code` skill.
 - Claude Code and Codex do the repository coding.
+
+## Skills
+
+Put a lesson in the narrowest skill that fits:
+
+- **A project lesson** goes in that repo's project skill:
+  `.agents/skills/<project>/SKILL.md`, one per project, named after it. Keep
+  project facts in the repo's `AGENTS.md`. The project skill holds the
+  procedures and points to the shared skills it uses (for example
+  `misu-coding`). Put long procedures in its `references/`.
+- **A lesson for all projects** goes in the shared skill that fits, in
+  `/opt/misu/modules/wm/skills/` (for example `misu-coding` for coding).
+- **Hermes profile skills** (`~/.hermes/skills/`) are only for Hermes's own
+  work outside any repo.
+
+When a repo gets its first project skill, link `.claude/skills` to
+`../.agents/skills` (Claude Code reads only that folder), and run
+`hermes skills trust <repo>` so Hermes loads it inside the repo. Codex reads
+`.agents/skills` directly. Write skills with the file tools, not
+`skill_manage`, which writes only profile skills.
