@@ -4,7 +4,7 @@
 //! the first seat focusing it, else the inactive color. A full-screen
 //! window has none. The colors are the config file's `colors`.
 //!
-//! Windows have rounded corners (`RADIUS`): their own surfaces are drawn
+//! Windows have rounded corners (`RADIUS`, squircles): their own surfaces are drawn
 //! with a texture shader that cuts them to the window's geometry
 //! (`Rounded`), and the border is a ring round them drawn by a pixel shader.
 //! Popups (menus) aren't cut; full-screen windows are square.
@@ -153,20 +153,36 @@ fn mix(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
     [0, 1, 2, 3].map(|i| a[i] * t + b[i] * (1.0 - t))
 }
 
-/// The corners' radius, inside the border.
-pub const RADIUS: i32 = 8;
+/// The corners' radius, inside the border. A squircle's corner looks
+/// smaller than a circle's of the same radius, so it is larger than the
+/// 8 px a circular one had.
+pub const RADIUS: i32 = 12;
 
 /// A rounded rectangle's signed distance: `p` from its center, `extent`
-/// its half size (`half` is reserved in GLSL ES).
+/// its half size (`half` is reserved in GLSL ES). The corners are
+/// squircles (superellipses, exponent 4), not circular arcs: the curve
+/// leaves the straight edge gradually, as on phones, so it reads as
+/// smooth rather than stamped on. In a corner the superellipse's value is
+/// divided by its gradient's length, which makes it a true distance near
+/// the edge: the antialiasing is even, and a band at a distance (the
+/// border) is as wide at the corners as along the sides.
 const ROUNDED_BOX: &str = "
 float rounded_box(vec2 p, vec2 extent, float r) {
     vec2 q = abs(p) - extent + r;
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+    vec2 m = max(q, 0.0) / max(r, 0.0001);
+    float n = pow(pow(m.x, 4.0) + pow(m.y, 4.0), 0.25);
+    float outside = -r;
+    if (n > 0.0) {
+        vec2 g = m * m * m / (n * n * n);
+        outside = (n - 1.0) * r / length(g);
+    }
+    return min(max(q.x, q.y), 0.0) + outside;
 }
 ";
 
-/// A ring: the rounded rectangle filling the element less one `width`
-/// smaller with `radius - width` corners.
+/// A ring: the band up to `width` outside the window's own shape (the
+/// element less `width` each way, with `radius - width` corners), so it
+/// follows the window's corners at the same width all round.
 const BORDER_SHADER: &str = "
 precision highp float;
 uniform float alpha;
@@ -178,8 +194,9 @@ uniform float width;
 //ROUNDED_BOX
 void main() {
     vec2 p = v_coords * size - size / 2.0;
-    float outer = clamp(0.5 - rounded_box(p, size / 2.0, radius), 0.0, 1.0);
-    float inner = clamp(0.5 - rounded_box(p, size / 2.0 - width, max(radius - width, 0.0)), 0.0, 1.0);
+    float d = rounded_box(p, size / 2.0 - width, max(radius - width, 0.0));
+    float outer = clamp(0.5 - (d - width), 0.0, 1.0);
+    float inner = clamp(0.5 - d, 0.0, 1.0);
     float a = outer * (1.0 - inner) * color.a * alpha;
     gl_FragColor = vec4(color.rgb * a, a);
 }

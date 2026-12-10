@@ -18,7 +18,7 @@ mod layout {
         time::{Duration, Instant},
     };
 
-    use smithay::utils::{Logical, Rectangle, Size};
+    use smithay::utils::{Logical, Point, Rectangle, Size};
     use wm::layout::{
         DEFAULT_WIDTH, DURATION, Direction, GAP, Tile, Workspace, dialog_size, extension_window, fit_in, fixed_dialog,
     };
@@ -433,6 +433,21 @@ mod layout {
         assert_eq!(fit(1281, 720), Rectangle::new((42, 24).into(), (1281, 720).into()), "a game's fixed window");
         assert_eq!(fit(1366, 0), room, "a limit it fills");
         assert_eq!(fit(2000, 600), Rectangle::new((0, 84).into(), (1366, 600).into()), "one way only");
+    }
+
+    #[test]
+    fn a_window_short_of_its_column_is_centered() {
+        let now = Instant::now();
+        let (ws, windows) = workspace(1, now);
+        let (_, room) = ws.targets().next().unwrap();
+        // foot commits whole character cells: 7 px short across, 8 down.
+        windows[0].size.set(Some((room.size.w - 7, room.size.h - 8)));
+        let (_, placed) = ws.targets().next().unwrap();
+        assert_eq!(placed.loc, room.loc + Point::from((3, 4)), "the slack split on both sides");
+        assert_eq!(placed.size, Size::from((room.size.w - 7, room.size.h - 8)));
+        // Brave rounding its scale up a pixel: bigger is cut to the room, not moved.
+        windows[0].size.set(Some((room.size.w + 1, room.size.h + 1)));
+        assert_eq!(ws.targets().next().unwrap().1, room);
     }
 
     #[test]

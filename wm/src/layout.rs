@@ -96,6 +96,18 @@ impl Tile for Window {
             toplevel.with_pending_state(|s| {
                 s.size = Some(size);
                 set_fullscreen_state(&mut s.states, fullscreen);
+                // Tiled on every side: the size is the window's to fill,
+                // not a hint. Without it foot snaps to whole character cells
+                // (and keeps its rows and columns when its font changes),
+                // so the window shrank or grew a few pixels in its column.
+                for edge in [
+                    xdg_toplevel::State::TiledLeft,
+                    xdg_toplevel::State::TiledRight,
+                    xdg_toplevel::State::TiledTop,
+                    xdg_toplevel::State::TiledBottom,
+                ] {
+                    s.states.set(edge);
+                }
             });
             // Before its first commit the window gets this size with its
             // initial configure (see `commit` in handlers.rs).
@@ -119,7 +131,8 @@ impl Tile for Window {
 
 /// Where a window that takes at most `max` (0 for no limit) goes in `room`:
 /// centered, at that size, each way it can't fill (a game's fixed 1281x720
-/// window in a column or over the whole screen); else all of it.
+/// window in a column or over the whole screen, or a terminal a few pixels
+/// short of it); else all of it.
 pub fn fit_in(room: Rectangle<i32, Logical>, max: Size<i32, Logical>) -> Rectangle<i32, Logical> {
     let fit =
         |at: i32, room: i32, max: i32| if max > 0 && max < room { (at + (room - max) / 2, max) } else { (at, room) };
@@ -439,7 +452,11 @@ impl<W: Tile> Workspace<W> {
                 // keeps (its column has the bar's room before it), so a view
                 // with it at the edge has it all.
                 let loc = if c.fullscreen { Point::from((x, 0)) } else { origin + Point::from((x, GAP)) };
-                (&c.window, fit_in(Rectangle::new(loc, self.window_size(i)), c.window.max_size()))
+                let room = fit_in(Rectangle::new(loc, self.window_size(i)), c.window.max_size());
+                // An app that commits less than it was asked (foot, in whole
+                // character cells) is centered in its room, not left at its
+                // top-left corner with the slack all on one side.
+                (&c.window, fit_in(room, c.window.size()))
             })
             .collect();
         for float in &self.floats {

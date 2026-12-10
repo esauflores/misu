@@ -59,7 +59,12 @@ mise install                                   # Rust, pinned in mise.toml
   another seat's on the same workspace: its clicks and screenshots use where
   things are headed (`State::placed`, `Workspace::settled_rects`).
 - **Columns are as wide as the screen** (`DEFAULT_WIDTH` 1.0): one app per
-  screen, scrolled between. Other apps that apps open tile too, except:
+  screen, scrolled between. Column windows are told they are tiled on every
+  side (xdg `tiled_*` states), so they fill the column exactly: foot then
+  doesn't round itself down to whole character cells, nor resize when its
+  font changes. A window that still commits less than its column is centered
+  in it, each way (`layout::fit_in`); a bigger one is cut to it. Other apps
+  that apps open tile too, except:
   - a toplevel with a parent (xdg `set_parent`: a dialog) floats centered
     over its parent at 3/4 of the screen each way, within the sizes it
     allows (`layout::dialog_size`, `Workspace::floats`). It follows its
@@ -183,7 +188,7 @@ mise install                                   # Rust, pinned in mise.toml
 
 ## Status
 
-Tests: 75 unit plus the e2e run; clippy and `cargo fmt` clean.
+Tests: 76 unit plus the e2e run; clippy and `cargo fmt` clean.
 
 wm replaced scroll in six steps. Each step was tested in Misu's KVM VM
 (`/opt/misu/test/vm.sh`, see Misu's `AGENTS.md`) before the next:

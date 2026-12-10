@@ -369,9 +369,11 @@ fn nested_in_headless_cage() {
     let background = [20, 20, 25, 255];
     assert!(beside.iter().zip(background).all(|(&a, b)| a.abs_diff(b) <= 2), "the background beside it: {beside:?}");
     // Rounded: its very corner (the bottom right: seat 1's pointer is at
-    // the top left) is cut away, border and all.
+    // the top left) is cut away, border and all. The corners are
+    // squircles, which keep more of the corner than a circle: the window's
+    // own last pixel touches the border, so look at the border's (2 px out).
     let corner_at =
-        |key: &str, size: &str| (window[key].as_u64().unwrap() + window[size].as_u64().unwrap() - 1) as usize;
+        |key: &str, size: &str| (window[key].as_u64().unwrap() + window[size].as_u64().unwrap() - 1 + 2) as usize;
     let corner = at(corner_at("x", "width"), corner_at("y", "height"));
     assert!(corner.iter().zip(background).all(|(&a, b)| a.abs_diff(b) <= 2), "a rounded corner: {corner:?}");
     // Until seat 1 uses its pointer, nobody else sees it: it visits seat
@@ -605,6 +607,7 @@ fn nested_in_headless_cage() {
     idle_inhibit(&wm, &dir);
     activation(&wm, &dir);
     focus_previous(&wm);
+    tiled_fill(&wm);
     remote_input(&wm, &dir);
     pause_seat(&wm);
     seat_visibility(&wm, &dir);
@@ -816,11 +819,17 @@ ShellRoot {
     // Full screen: the focused window covers the screen, bar and all; the
     // bar is neither drawn nor clicked; back, it is below the bar again.
     wm.msg("seat 0 fullscreen");
-    let tree = wm.tree();
+    // The tree has the window at the size it committed, centered in its
+    // room until then: wait for the screen's.
+    let tree = wait_for("the window to take the screen's size", || {
+        let tree = wm.tree();
+        let window = windows(&tree, 1).into_iter().find(|w| w["id"] == focused).unwrap();
+        let screen = &tree["screens"][0];
+        let full = (&window["width"], &window["height"]) == (&screen["width"], &screen["height"]);
+        full.then_some(tree)
+    });
     let window = windows(&tree, 1).into_iter().find(|w| w["id"] == focused).unwrap();
-    let screen = &tree["screens"][0];
     assert_eq!(window["fullscreen"], true);
-    assert_eq!((&window["width"], &window["height"]), (&screen["width"], &screen["height"]));
     assert_eq!(window["y"], 0);
     assert_eq!(window["x"].as_f64().unwrap() - view(&tree, 0), 0.0, "seat 0's view has it at the edge");
     let png = dir.join("fullscreen.png");
@@ -1547,6 +1556,33 @@ fn focus_previous(wm: &Wm) {
     wm.msg("seat 0 focus previous");
     let tree = wm.tree();
     assert_eq!((seat(&tree, 0)["workspace"].clone(), focus(&tree, 0)), (home, last));
+}
+
+/// A column's window is tiled: foot as it comes (`resize-by-cells`, which
+/// rounds a floating window down to whole character cells) fills its
+/// column exactly, and keeps that size when its font grows (Ctrl+=).
+fn tiled_fill(wm: &Wm) {
+    let home = number(&wm.tree(), 0);
+    wm.msg("seat 0 workspace 6");
+    let ws = seat(&wm.tree(), 0)["workspace"].clone();
+    wm.msg("seat 0 spawn foot --config /dev/null");
+    // The window on seat 0's workspace and its column's size: its screen's
+    // area less the gaps.
+    let fill = |tree: &Value| -> Option<(Value, i64, i64)> {
+        let window = tree["workspaces"].as_array()?.iter().find(|w| w["id"] == ws)?["windows"].get(0)?.clone();
+        let screen = tree["screens"].as_array()?.iter().find(|s| s["id"] == seat(tree, 0)["screen"])?;
+        let (w, h) = (screen["area"]["width"].as_i64()? - 2 * 12, screen["area"]["height"].as_i64()? - 2 * 12);
+        Some((window, w, h))
+    };
+    let filled = |tree: &Value| fill(tree).is_some_and(|(win, w, h)| win["width"] == w && win["height"] == h);
+    wait_for("foot to fill its column", || filled(&wm.tree()).then_some(()));
+    wm.msg("seat 0 key ctrl+equal");
+    sleep(Duration::from_millis(500));
+    let tree = wm.tree();
+    assert!(filled(&tree), "the same size with a bigger font: {:?}", fill(&tree));
+    wm.msg("seat 0 close");
+    wait_for("the foot closed", || fill(&wm.tree()).is_none().then_some(()));
+    wm.msg(&format!("seat 0 workspace {home}"));
 }
 
 /// The seats an app sees: one seat 0 launched sees seat 0 alone; one seat 1
