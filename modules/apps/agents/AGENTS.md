@@ -29,6 +29,8 @@ Treat these phrases as intent signals, not as medical indicators:
 - `wait`: stop tool use and implementation. Summarize the current state and discuss.
 - `mmh`, `hmm`, or `what about`: discuss options. Do not change files yet.
 - `I think`: treat the statement as tentative, not as approval.
+- `maybe`: a soft request, not doubt. Do the suggested change when it is
+  clear.
 - `ok`, `yep`, `agree`, or `add it`: approve the last clear proposal.
 - `nah` or `no`: reject the last proposal and continue the discussion.
 - `research first`: research and report before making changes.
