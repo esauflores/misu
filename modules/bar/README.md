@@ -39,6 +39,7 @@ over IPC, and its own rail id still works in `rail` config.
 
 Plugins: `audio`, `battery`, `bluetooth`, `calendar` (the clock), `notifications` (the bell under it),
 `aiusage` (Claude and Codex usage via the `ai-usagebar` CLI, a tab each),
+`updates` (the number of pending repo and AUR updates, from `checkupdates` and `yay -Qua` every three hours; hidden at zero; a click runs `yay` in foot; no card),
 `agent` (seat 1 as a robot in the rail's middle, after record: it pulses while the agent works and opens a card with the On/Off switch, what the agent is doing and a row to its workspace; wm takes the switch only from the bar right after a real click, never as a command; hidden with one seat),
 `mpris`, `network`,
 `record` (screen recording over `wm`'s `misu-record`; a rail button and Super+Shift+R open it, a red dot while recording stops it),
@@ -47,7 +48,7 @@ Plugins: `audio`, `battery`, `bluetooth`, `calendar` (the clock), `notifications
 `clipboard` (cliphist history with image thumbnails; no rail button, Super+Shift+V opens it),
 `wallpaper` (a grid of `~/Pictures/Wallpapers` over `wm`'s `misu-wall`; no rail button, Super+Shift+Q opens it),
 `keys` (the wm key bindings, searchable, Enter runs one; no rail button, Super+K opens it),
-`session` (lock, suspend, log out, restart, power off; no rail button, Super+Esc opens it),
+`session` (lock, suspend (`suspend-then-hibernate`, else plain suspend), log out, restart, power off; no rail button, Super+Esc opens it),
 `share` (what to share on a screen share, over `wm`'s `misu-share-pick`; no rail button, the portal opens it). Built-in rail widgets:
 `quick-settings` (the Misu mark), `workspaces` (5 fixed dots plus any
 extra workspaces) and `tray`.
@@ -77,6 +78,7 @@ qs -c misu ipc call menu toggle audio       # any card: audio network bluetooth
                                             #   quicksettings
 qs -c misu ipc call bar toggle              # hide/reveal the rail
 qs -c misu ipc call osd brightness          # refresh brightness OSD after brightnessctl
+qs -c misu ipc call updates refresh         # count pending updates again
 ```
 
 ## Config
@@ -88,7 +90,7 @@ Optional `~/.config/misu/config.json` (live-reloaded). Every key has a default:
 | `rail.size` | `48` | rail width (px) |
 | `rail.reveal` | `true` | `false` hides the rail until hover |
 | `rail.top` | `["quick-settings","workspaces"]` | widget ids per zone |
-| `rail.center` | `["clock","notifications","ai","mpris","record"]` | |
+| `rail.center` | `["clock","notifications","ai","mpris","record","updates"]` | |
 | `rail.bottom` | `["tray","audio-output","bluetooth","network","battery"]` | other ids: `audio-input`, `ai-usage`, `agent`, `settings` |
 | `fontScale` | `1.0` | clamped 0.7–1.6; multiplied by Theme.cardScale (1.0) |
 | `fontFamily` | `"Space Grotesk"` | |
@@ -111,7 +113,7 @@ Rewriting the file recolors Misu live.
 ## Runtime dependencies
 
 Binaries: `wm` (`services/Wm.qml` follows `wm msg subscribe`), `nmcli`, `pactl`, `bluetoothctl`, `powerprofilesctl`,
-`brightnessctl`, `sh`, `jq`, `xdg-open`, and `ai-usagebar` (AUR `ai-usagebar-bin`; the AI usage
+`brightnessctl`, `sh`, `jq`, `xdg-open`, `checkupdates` (pacman-contrib), `yay`, `foot`, and `ai-usagebar` (AUR `ai-usagebar-bin`; the AI usage
 card runs `ai-usagebar usage --json` every five minutes and when opened. Claude
 and Codex work from their CLIs' logins; other providers go in
 `~/.config/ai-usagebar/config.toml`).

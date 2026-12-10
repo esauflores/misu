@@ -30,6 +30,7 @@ import "../plugins/share" as PluginShare
 import "../plugins/quicksettings" as PluginQuickSettings
 import "../plugins/ai" as PluginAi
 import "../plugins/traymenu" as PluginTrayMenu
+import "../plugins/updates" as PluginUpdates
 
 // One rail card: plugins/<kind>/Popout.qml riding the shared Popout, sliding
 // out of the right rail. The card is built on first open and kept, so
