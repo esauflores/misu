@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# base: does nothing. Its packages and services carry the network and
+# base: turns earlyoom off and removes its config. Its packages and other
+# services carry the network and
 # audio, so they stay even with --packages, as does NetworkManager's iwd backend
 # (/etc/NetworkManager/conf.d/misu-iwd.conf) and BlueZ's AlwaysPairable
 # (/etc/bluetooth/main.conf), zram swap (/etc/systemd/zram-generator.conf),
@@ -8,4 +9,5 @@
 # The XDG user folders are user data and stay too.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" --uninstall "${d##*/}" "$@"; }
 
-:
+run systemctl disable --now earlyoom || true
+run rm -f /etc/default/earlyoom

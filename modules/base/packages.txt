@@ -57,3 +57,5 @@ usbutils
 lsof
 # Fresh, fast pacman mirrors (reflector.timer, reflector/reflector.conf)
 reflector
+# Memory guard: kills the biggest process before the laptop freezes (base/earlyoom)
+earlyoom

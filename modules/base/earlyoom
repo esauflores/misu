@@ -1,0 +1,5 @@
+# Misu: earlyoom kills the biggest process when free RAM and free swap (zram)
+# both fall under the limits, before the kernel thrashes and the laptop
+# freezes. The session's core (wm, the bar, audio, the greeter, sshd, systemd,
+# D-Bus) is never picked. Installed as /etc/default/earlyoom.
+EARLYOOM_ARGS="-m 5 -s 10 -r 3600 --avoid '^(wm|qs|quickshell|pipewire|pipewire-pulse|wireplumber|Xwayland|xwayland-satel|greetd|cage|sshd|systemd|systemd-.*|dbus-.*)$'"

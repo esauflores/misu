@@ -24,6 +24,12 @@ fi
 # zram swap, half the RAM by default, zstd-compressed; applies from the next boot.
 run install -Dm644 "$M/base/zram-generator.conf" /etc/systemd/zram-generator.conf
 
+# earlyoom: when free RAM and free swap both fall under 5% and 10%, it kills
+# the biggest process, before the laptop freezes. The session's core is never
+# picked (base/earlyoom). systemd-oomd would act per cgroup, but every app
+# that wm starts shares the login's session scope with wm.
+run install -Dm644 "$M/base/earlyoom" /etc/default/earlyoom
+
 # Firewall: nothing comes in unless it answers a connection this machine made,
 # except over Tailscale's interface (the tailnet has its own ACLs). Loopback
 # stays open, so the VM's SSH forward on 127.0.0.1:2222 still works.
@@ -42,7 +48,7 @@ fi
 run install -Dm644 "$M/base/reflector/reflector.conf" /etc/xdg/reflector/reflector.conf
 run install -Dm644 "$M/base/paccache.conf" /etc/systemd/system/paccache.service.d/misu.conf
 
-run systemctl enable NetworkManager iwd bluetooth upower power-profiles-daemon paccache.timer ufw reflector.timer
+run systemctl enable NetworkManager iwd bluetooth upower power-profiles-daemon paccache.timer ufw reflector.timer earlyoom
 user_bus systemctl --user enable --now pipewire.socket pipewire-pulse.socket wireplumber.service
 
 # Desktop, Documents, Downloads, Music, Pictures, Public, Templates, Videos in
