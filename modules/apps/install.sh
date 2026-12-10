@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # apps: herdr, Zed (defaults merged into its settings), default applications, Brave Origin's flags and policies,
+# printing (CUPS), LocalSend and its LAN-only port,
 # AI CLIs (from mise), Hermes Agent, Archify and workflow skills.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" "${d##*/}" "$@"; }
 
@@ -12,6 +13,17 @@ for pkg in bitwarden-cli-bin claude-code openai-codex deepseek-harness-bin shell
 done
 install_packages apps
 run systemctl enable --now tailscaled
+# CUPS starts when a program first prints or asks for printers. Avahi (a
+# CUPS dependency) finds the network printers; ufw already lets mDNS in.
+run systemctl enable cups.socket avahi-daemon
+# LocalSend: phones find this laptop by UDP multicast and send over HTTPS,
+# both on port 53317. Open it only to the private LAN ranges (RFC 1918), not
+# to the internet; the tailnet is open already.
+for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
+  for proto in tcp udp; do
+    run ufw allow proto "$proto" from "$net" to any port 53317 comment 'misu localsend'
+  done
+done
 
 link "$M/apps/herdr/config.toml" "$home/.config/herdr/config.toml"
 link "$M/apps/mimeapps.list" "$home/.config/mimeapps.list"

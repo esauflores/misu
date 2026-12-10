@@ -21,6 +21,17 @@ iotas
 qgis
 # VPN (tailscaled)
 tailscale
+# Printing: CUPS, started on demand (cups.socket); it finds network printers
+# over Avahi and prints to IPP Everywhere ones driverless. Gutenprint and the
+# Foomatic database are the generic drivers for older printers; cups-pdf adds
+# a "PDF" printer that saves a PDF file.
+cups
+cups-pdf
+gutenprint
+foomatic-db-engine
+foomatic-db
+# Files to and from a phone on the same network (port 53317, opened to the LAN)
+localsend-bin
 # What test/vm.sh needs: KVM (its UEFI firmware, edk2-ovmf, comes with it),
 # QMP over socat
 qemu-desktop

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# apps: removes the links, Brave Origin's policies and the Hermes program.
+# apps: removes the links, Brave Origin's policies, the Hermes program,
+# CUPS's and Avahi's services and LocalSend's firewall rules.
 # These are the user's and stay: Hermes's data in ~/.hermes, and Codex's config
 # (~/.codex/config.toml, unrestricted at install).
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" --uninstall "${d##*/}" "$@"; }
@@ -43,5 +44,11 @@ done
 run rm -f /etc/brave/policies/managed/misu.json
 
 run systemctl disable --now tailscaled || true
+run systemctl disable --now cups.socket cups.service avahi-daemon || true
+for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
+  for proto in tcp udp; do
+    run ufw delete allow proto "$proto" from "$net" to any port 53317 || true
+  done
+done
 
 remove_packages apps

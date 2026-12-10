@@ -124,9 +124,11 @@ if selected_module greeter; then
     missing_prerequisite greeter 'the Misu wm session' wm
   fi
 fi
-if selected_module containers && ! selected_module base && ! command -v ufw >/dev/null; then
-  missing_prerequisite containers ufw base
-fi
+for m in containers apps; do
+  if selected_module "$m" && ! selected_module base && ! command -v ufw >/dev/null; then
+    missing_prerequisite "$m" ufw base
+  fi
+done
 
 # yay runs as the user and calls sudo for pacman itself, which would ask for the
 # password again on every call. For this run only, the user may run pacman
