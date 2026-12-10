@@ -60,9 +60,10 @@ table is only the map.
 | `misu-ai-browser-headless` | Obscura, headless (no window, no seat) | code mode (after Cloudflare's): one script for each step against a typed page API, through the MCP tool `run_script` or `do 'SCRIPT'`; it runs in `node --permission`, and the agent reads back only its logs and what changed; a daemon holds a page for each agent and shims dialogs, drag and drop, pointermove, named form fields, Files over postMessage |
 | `misu-ai-metrics [section…]` | nothing (read only) | JSON: frame pacing (`wm msg stats peek`), CPU, memory, temperature, battery, GPU, top processes, session errors |
 
-`misu-ai-seat-view.py` makes the `view` text. `misu-ai-seat-task.mjs`,
-`misu-ai-editor-task.mjs` and `claude-thinking.mjs` are code for the `task`
-commands.
+`misu-ai-seat-view.py` makes the `view` text. `task-agent.mjs` is the code
+that the four `task` commands share (options, system prompt, cache, Claude
+or Codex, report); `misu-ai-seat-task.mjs` and `misu-ai-editor-task.mjs` add
+what is their own.
 
 ## Task agents
 

@@ -119,7 +119,7 @@ needed.
   in every eval. But its cost index was lower in all four task agents, one
   batch each, alternated (2026-12-02): browser −5.7%, headless −4.1%, editor
   −4.5%, seat −4.8%, with 2–5% fewer turns. Each is within the spread, but
-  all point one way, so it is kept: `ai/claude-thinking.mjs` adds it when
+  all point one way, so it is kept: `ai/task-agent.mjs` (`noThinking`) adds it when
   this Claude Code takes it (a wrong value lists the ones it takes). The API
   accepts `thinking: {"type": "disabled"}` for Haiku 5.5, but only a task
   agent that calls the API itself could use it.
