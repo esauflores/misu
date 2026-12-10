@@ -23,7 +23,10 @@ PopoutBody {
 
     readonly property var actions: [
         { key: "L", label: "Lock", icon: "lock", confirm: false, cmd: ["misu-lock"] },
-        { key: "S", label: "Suspend", icon: "bedtime", confirm: false, cmd: ["systemctl", "suspend"] },
+        // After HibernateDelaySec (boot's sleep.conf drop-in) the sleep goes on
+        // to disk; plain suspend where hibernation is not set up.
+        { key: "S", label: "Suspend", icon: "bedtime", confirm: false,
+          cmd: ["sh", "-c", "systemctl suspend-then-hibernate || systemctl suspend"] },
         { key: "E", label: "Log out", icon: "logout", confirm: true, cmd: ["wm", "msg", "quit"] },
         { key: "R", label: "Restart", icon: "restart_alt", confirm: true, cmd: ["systemctl", "reboot"] },
         { key: "P", label: "Power off", icon: "power_settings_new", confirm: true, cmd: ["systemctl", "poweroff"] }

@@ -26,6 +26,66 @@ for word in "${quiet_boot[@]}"; do
   fi
 done
 
+# Hibernation, where / is btrfs: a swap file the size of the RAM, in its own
+# top-level subvolume @swap (beside @ and @home, so snapshots of / leave it out
+# and a rollback keeps it), mounted at /swap. Its priority, 10, is under zram's
+# 100, so zram takes swapped pages first. The resume hook (mkinitcpio drop-in)
+# and resume=, resume_offset= on the command line find the image at boot; the
+# offset is read from the file on every run. limine-update, below, rebuilds the
+# initramfs and the entries with them.
+if [[ $(findmnt -no FSTYPE /) == btrfs ]]; then
+  swapfile=/swap/swapfile
+  ram=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
+  size_g=$(( (ram + 1048575) / 1048576 ))  # GiB, rounded up
+  fs_uuid=$(findmnt -no UUID /)
+  fs_dev=$(findmnt -nvo SOURCE /)
+  free_g=$(( $(df --output=avail -B1G / | tail -n1) ))
+  if [[ ! -f $swapfile ]] && (( free_g < size_g + 20 )); then
+    echo "boot: only ${free_g}G free; hibernation needs ${size_g}G for its swap file and 20G to spare. Skipped." >&2
+  else
+    run install -Dm644 "$M/boot/hibernate/mkinitcpio.conf" /etc/mkinitcpio.conf.d/misu-resume.conf
+    run install -Dm644 "$M/boot/hibernate/logind.conf" /etc/systemd/logind.conf.d/misu-hibernate.conf
+    run install -Dm644 "$M/boot/hibernate/sleep.conf" /etc/systemd/sleep.conf.d/misu-hibernate.conf
+
+    if ! grep -Eq '^[^#]\S*\s+/swap\s' /etc/fstab; then
+      if (( DRY_RUN )); then echo "+ create subvolume @swap on $fs_dev, mount it at /swap (fstab)"
+      else
+        top=$(mktemp -d)
+        mount -o subvolid=5 "$fs_dev" "$top"
+        [[ -d $top/@swap ]] || btrfs subvolume create "$top/@swap"
+        umount "$top"; rmdir "$top"
+        install -d -m755 /swap
+        printf 'UUID=%s\t/swap\tbtrfs\tsubvol=/@swap,noatime\t0 0\n' "$fs_uuid" >>/etc/fstab
+        systemctl daemon-reload
+      fi
+    fi
+    if (( ! DRY_RUN )) && ! mountpoint -q /swap; then mount /swap; fi
+
+    # A file of another size (the RAM changed) is made again.
+    if [[ -f $swapfile ]] && (( $(stat -c %s "$swapfile") != size_g * 1073741824 )); then
+      if grep -q "^$swapfile " /proc/swaps; then run swapoff "$swapfile"; fi
+      run rm -f "$swapfile"
+    fi
+    if [[ ! -f $swapfile ]]; then run btrfs filesystem mkswapfile --size "${size_g}g" "$swapfile"; fi
+    if ! grep -Eq "^$swapfile\s" /etc/fstab; then
+      echo "+ add $swapfile (pri=10) to /etc/fstab"
+      (( DRY_RUN )) || printf '%s\tnone\tswap\tdefaults,pri=10\t0 0\n' "$swapfile" >>/etc/fstab
+    fi
+    if ! grep -q "^$swapfile " /proc/swaps; then run swapon --priority 10 "$swapfile"; fi
+
+    # map-swapfile needs root, so a dry run only says what it sets.
+    if (( DRY_RUN )); then
+      echo "+ set resume=UUID=$fs_uuid resume_offset=<btrfs inspect-internal map-swapfile -r $swapfile> in /etc/kernel/cmdline"
+    else
+      words="resume=UUID=$fs_uuid resume_offset=$(btrfs inspect-internal map-swapfile -r "$swapfile")"
+      if ! grep -q -- " $words\( \|$\)" /etc/kernel/cmdline; then
+        echo "+ set $words in /etc/kernel/cmdline"
+        sed -i -E '1{s/ ?\bresume(_offset)?=\S*//g; s/$/ '"$words"'/}' /etc/kernel/cmdline
+      fi
+    fi
+  fi
+fi
+
 esp=$(bootctl --print-esp-path 2>/dev/null || echo /boot)
 conf=$esp/limine.conf
 
