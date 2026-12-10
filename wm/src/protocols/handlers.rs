@@ -1,6 +1,6 @@
 //! Wayland protocol handlers: seats and selections, surfaces (a toplevel
-//! joins the layout with its first buffer), the xdg shell, the clipboards
-//! and idle notify.
+//! joins the layout with its first buffer), the xdg shell, the clipboards,
+//! idle notify and idle inhibit.
 
 use smithay::{
     backend::renderer::utils::on_commit_buffer_handler,
@@ -13,6 +13,7 @@ use smithay::{
         dnd::{DnDGrab, DndGrabHandler, GrabType, Source},
         pointer::{CursorImageStatus, Focus},
     },
+    reexports::calloop::timer::{TimeoutAction, Timer},
     reexports::wayland_server::{
         Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
         backend::ClientId,
@@ -26,6 +27,7 @@ use smithay::{
             add_blocker, add_pre_commit_hook, get_parent, is_sync_subsurface, with_states,
         },
         dmabuf::get_dmabuf,
+        idle_inhibit::{IdleInhibitHandler, IdleInhibitManagerState},
         idle_notify::{IdleNotifierHandler, IdleNotifierState},
         output::OutputHandler,
         pointer_constraints::PointerConstraintsHandler,
@@ -41,7 +43,7 @@ use smithay::{
     },
 };
 
-use crate::state::{ClientState, State, is_mapped};
+use crate::state::{ClientState, State, WorkspaceId, is_mapped};
 
 impl SeatHandler for State {
     type KeyboardFocus = WlSurface;
@@ -507,8 +509,49 @@ impl ExtDataControlHandler for State {
 
 // Idle notify (`ext-idle-notify`), so an idle daemon (swayidle) can act
 // after a seat has been idle a while, and before sleep. Idle is per seat:
-// input on one seat (an agent's) doesn't make another active. Idle
-// inhibit isn't offered yet.
+// input on one seat (an agent's) doesn't make another active.
+//
+// Idle inhibit (`zwp_idle_inhibit_manager_v1`): an app keeps idle off while
+// it shows something to watch (mpv playing, a video call). An inhibitor
+// counts while its surface's window is mapped and on a screen: on a
+// workspace a connected screen shows, inside that screen, and the session
+// isn't locked. It holds off idle for the seats on that workspace, the ones
+// that see it (`State::seats_seeing`); a seat elsewhere (an agent at work on
+// its own workspace) idles as before, and so does a seat whose workspace no
+// screen shows.
+//
+// smithay's notifier has one inhibit flag for every seat, so wm doesn't use
+// it. While an inhibitor exists, a timer checks every `INHIBIT_TICK` and
+// counts as activity for the seats it holds: that restarts their idle
+// timers, and an idle seat gets `resumed`, as with the flag. A seat no longer
+// held gets activity once more, so its full timeout starts then. Timeouts
+// shorter than the tick can still fire (swayidle's are whole seconds), and
+// the tick restarts ext-idle-notify v2's input-idle timers too, which should
+// ignore inhibitors.
+
+const INHIBIT_TICK: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// Idle inhibit's global and its inhibitors.
+pub struct Inhibitors {
+    _global: IdleInhibitManagerState,
+    /// One entry per inhibitor: a surface can have several.
+    surfaces: Vec<WlSurface>,
+    /// The seats held at the last check.
+    held: Vec<usize>,
+    /// Whether the check's timer runs.
+    ticking: bool,
+}
+
+impl Inhibitors {
+    pub fn new(dh: &DisplayHandle) -> Self {
+        Self {
+            _global: IdleInhibitManagerState::new::<State>(dh),
+            surfaces: Vec::new(),
+            held: Vec::new(),
+            ticking: false,
+        }
+    }
+}
 
 impl State {
     /// `seat` had input: it isn't idle.
@@ -516,10 +559,83 @@ impl State {
         let handle = self.seats[seat].seat.clone();
         self.idle.notify_activity(&handle);
     }
+
+    /// The seats that see what a screen shows of `ws`: the ones on it, while
+    /// a connected screen shows it.
+    pub fn seats_seeing(&self, ws: WorkspaceId) -> Vec<usize> {
+        if !self.shown().any(|(_, w, _)| w == ws) {
+            return Vec::new();
+        }
+        self.seats.list.iter().enumerate().filter(|(_, s)| s.workspace == ws).map(|(i, _)| i).collect()
+    }
+
+    /// The seats that an inhibitor on a screen holds awake.
+    fn held_by_inhibitors(&self) -> Vec<usize> {
+        let mut held = Vec::new();
+        if self.is_locked() {
+            return held;
+        }
+        for surface in &self.inhibitors.surfaces {
+            let mut root = surface.clone();
+            while let Some(parent) = get_parent(&root) {
+                root = parent;
+            }
+            let Some(window) = self.window_for_surface(&root).filter(|_| is_mapped(&root)) else { continue };
+            let on_screen = self.connected.iter().any(|id| {
+                let screen = Rectangle::from_size(self.screen_size(*id));
+                self.screens[id].space.element_geometry(&window).is_some_and(|g| g.overlaps(screen))
+            });
+            if let Some(ws) = self.workspace_of(&window).filter(|_| on_screen) {
+                held.extend(self.seats_seeing(ws));
+            }
+        }
+        held.sort_unstable();
+        held.dedup();
+        held
+    }
+
+    /// Activity for the seats inhibitors hold now and the ones they held
+    /// before; whether any inhibitor is left.
+    fn check_inhibitors(&mut self) -> bool {
+        self.inhibitors.surfaces.retain(|s| s.is_alive());
+        let held = self.held_by_inhibitors();
+        let seats: Vec<usize> = self.inhibitors.held.iter().chain(&held).copied().collect();
+        for seat in seats {
+            self.seat_active(seat);
+        }
+        self.inhibitors.held = held;
+        !self.inhibitors.surfaces.is_empty()
+    }
 }
 
 impl IdleNotifierHandler for State {
     fn idle_notifier_state(&mut self) -> &mut IdleNotifierState<Self> {
         &mut self.idle
+    }
+}
+
+impl IdleInhibitHandler for State {
+    fn inhibit(&mut self, surface: WlSurface) {
+        self.inhibitors.surfaces.push(surface);
+        self.check_inhibitors();
+        if self.inhibitors.ticking {
+            return;
+        }
+        let timer = Timer::from_duration(INHIBIT_TICK);
+        let inserted = self.loop_handle.insert_source(timer, |_, _, state| {
+            if state.check_inhibitors() {
+                return TimeoutAction::ToDuration(INHIBIT_TICK);
+            }
+            state.inhibitors.ticking = false;
+            TimeoutAction::Drop
+        });
+        self.inhibitors.ticking = inserted.is_ok();
+    }
+
+    fn uninhibit(&mut self, surface: WlSurface) {
+        if let Some(i) = self.inhibitors.surfaces.iter().position(|s| *s == surface) {
+            self.inhibitors.surfaces.remove(i);
+        }
+        self.check_inhibitors();
     }
 }

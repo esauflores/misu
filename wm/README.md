@@ -121,7 +121,9 @@ control (wlr and ext): `wl-paste --watch cliphist store` keeps the first
 seat's history; `--seat seat1` picks another.
 
 Idle daemons (swayidle) get each seat's idle time (`ext-idle-notify`):
-input on an agent's seat doesn't keep yours awake. swayidle's
+input on an agent's seat doesn't keep yours awake. An app that asks to
+stay awake (`idle-inhibit`: mpv playing, a video call) keeps the seats on
+its workspace awake while a screen shows its window. swayidle's
 `before-sleep` comes from logind, and the session lock does the locking.
 
 An app can bring a window forward (`xdg-activation`: a link clicked in a

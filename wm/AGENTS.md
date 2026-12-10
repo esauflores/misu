@@ -170,7 +170,7 @@ mise install                                   # Rust, pinned in mise.toml
 | `src/backend/udev.rs` | DRM/libinput backend, libseat lifecycle, GPU/output hotplug |
 | `src/backend/dmabuf.rs` | linux-dmabuf: formats, deferred imports |
 | `src/backend/shot.rs` | the scene both backends draw; a seat's view drawn off screen, as a PNG |
-| `src/protocols/handlers.rs` | Wayland protocol handlers; clipboards (primary selection, wlr/ext data control); ext-idle-notify, per seat |
+| `src/protocols/handlers.rs` | Wayland protocol handlers; clipboards (primary selection, wlr/ext data control); ext-idle-notify and idle inhibit, per seat |
 | `src/protocols/layers.rs` | layer shell: bars, launchers, their room and focus |
 | `src/protocols/capture.rs` | ext-image-copy-capture, foreign toplevel list |
 | `src/protocols/screencopy.rs` | wlr-screencopy, for recorders without ext capture (wf-recorder) |
@@ -183,7 +183,7 @@ mise install                                   # Rust, pinned in mise.toml
 
 ## Status
 
-Tests: 74 unit plus the e2e run; clippy and `cargo fmt` clean.
+Tests: 75 unit plus the e2e run; clippy and `cargo fmt` clean.
 
 wm replaced scroll in six steps. Each step was tested in Misu's KVM VM
 (`/opt/misu/test/vm.sh`, see Misu's `AGENTS.md`) before the next:
@@ -218,6 +218,7 @@ How each feature works is in its module's header. What is tested, and where:
 | Session lock | `protocols/lock.rs` | e2e: its own locker (`tests/locker.rs`): lock, refusal, crash, takeover, unlock |
 | Clipboard: primary selection, wlr and ext data control (history stays in cliphist) | `protocols/handlers.rs` | e2e: copy and paste per seat with wl-clipboard |
 | Idle notify, per seat | `protocols/handlers.rs` | e2e: swayidle on each seat; seat 0 idles while seat 1 moves |
+| Idle inhibit: an inhibitor on a screen holds the seats on its workspace | `protocols/handlers.rs` | unit: the seats that see a workspace; e2e: `examples/one_seat.rs inhibit` keeps seat 0 awake while seat 1 idles, and seat 0 idles with it hidden or gone |
 | xdg-activation: per-seat tokens; a launch's late self-activation doesn't pull the seat back | `protocols/activation.rs` | e2e: a single-instance GTK app relaunched from another workspace |
 | Focus previous (`focus previous`; unbound by default) | `state.rs` | unit |
 | Remote input for any seat: keys, typing, clicks, scroll, drag | `ipc/remote.rs` | e2e: a GTK app driven as seat 1 |
@@ -227,7 +228,7 @@ How each feature works is in its module's header. What is tested, and where:
 Not done:
 
 - Shadows, gamma (`wlr-gamma-control`), dma-buf capture targets, a
-  sway-compatible IPC, config includes, idle inhibit, a subscription event
+  sway-compatible IPC, config includes, a subscription event
   for the lock (`tree` has `locked`), a bar per seat.
 - No float toggle and no width presets: columns stay the screen's width
   (decided).

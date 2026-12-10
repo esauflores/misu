@@ -2,7 +2,8 @@
 //! e2e run: one window, and a line in the file it is given for each pointer
 //! press, release, scroll and key from that seat (`button`, `release`,
 //! `axis`, `key CODE mods MASK`, with the modifiers it was told are held). With `fixed` after the
-//! file, one size only (400x300), so it floats like a dialog.
+//! file, one size only (400x300), so it floats like a dialog. With `inhibit`, its window keeps idle
+//! off (`zwp_idle_inhibitor_v1`), as a video player does.
 
 use std::{fs::File, io::Write, os::fd::AsFd};
 
@@ -20,6 +21,9 @@ use wayland_client::{
         wl_shm_pool::WlShmPool,
         wl_surface::WlSurface,
     },
+};
+use wayland_protocols::wp::idle_inhibit::zv1::client::{
+    zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1, zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1,
 };
 use wayland_protocols::xdg::shell::client::{
     xdg_surface::{self, XdgSurface},
@@ -59,7 +63,11 @@ fn main() {
     let xdg = wm_base.get_xdg_surface(&surface, &qh, ());
     let toplevel = xdg.get_toplevel(&qh, ());
     toplevel.set_app_id("one-seat".into());
-    let fixed = std::env::args().nth(2).as_deref() == Some("fixed");
+    let fixed = std::env::args().skip(2).any(|a| a == "fixed");
+    if std::env::args().skip(2).any(|a| a == "inhibit") {
+        let manager: ZwpIdleInhibitManagerV1 = globals.bind(&qh, 1..=1, ()).unwrap();
+        manager.create_inhibitor(&surface, &qh, ());
+    }
     if fixed {
         toplevel.set_min_size(400, 300);
         toplevel.set_max_size(400, 300);
@@ -177,3 +185,5 @@ delegate_noop!(App: ignore WlShmPool);
 delegate_noop!(App: ignore WlBuffer);
 delegate_noop!(App: ignore WlSurface);
 delegate_noop!(App: ignore WlSeat);
+delegate_noop!(App: ignore ZwpIdleInhibitManagerV1);
+delegate_noop!(App: ignore ZwpIdleInhibitorV1);

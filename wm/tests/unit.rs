@@ -1189,6 +1189,32 @@ mod input {
         assert_eq!(state.connected, vec![panel, tv, other]);
     }
 
+    /// Idle inhibit holds the seats on a workspace a screen shows, and no
+    /// other seat.
+    #[test]
+    fn an_inhibitor_holds_the_seats_that_see_it() {
+        use smithay::reexports::{calloop::EventLoop, wayland_server::Display};
+        use wm::{
+            Config,
+            state::{State, new_output},
+        };
+        if !isolated("input::an_inhibitor_holds_the_seats_that_see_it") {
+            return;
+        }
+        let mut event_loop = EventLoop::try_new().unwrap();
+        let config = Config { seats: 3, ..Default::default() };
+        let mut state = State::new(&mut event_loop, Display::new().unwrap(), config);
+        let (first, second) = (state.seats[0].workspace, state.seats[1].workspace);
+        assert!(state.seats_seeing(first).is_empty(), "no screen yet");
+        let screen = state.add_screen(new_output("first", "virtual", "1", (800, 600).into()));
+        assert_eq!(state.seats_seeing(first), [0]);
+        assert!(state.seats_seeing(second).is_empty(), "seat 1's workspace isn't shown");
+        state.seats.list[2].workspace = first;
+        assert_eq!(state.seats_seeing(first), [0, 2], "a seat on the shown workspace sees it too");
+        state.disconnect(screen);
+        assert!(state.seats_seeing(first).is_empty(), "the screen is gone");
+    }
+
     #[test]
     fn dedicated_ai_workspace_is_shared_without_moving_the_agent() {
         use smithay::reexports::{calloop::EventLoop, wayland_server::Display};

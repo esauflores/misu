@@ -602,6 +602,7 @@ fn nested_in_headless_cage() {
     chromium_scale(&wm, &dir);
     clipboards(&wm);
     idle_per_seat(&wm, &dir);
+    idle_inhibit(&wm, &dir);
     activation(&wm, &dir);
     focus_previous(&wm);
     remote_input(&wm, &dir);
@@ -1380,6 +1381,73 @@ fn idle_per_seat(wm: &Wm, dir: &Path) {
     assert!(!file("idle1").exists(), "seat 1 stayed active");
     wm.msg("seat 0 pointer 30 30");
     wait_for("seat 0 back from idle", || file("back0").exists().then_some(()));
+}
+
+/// Idle inhibit: an app on seat 0's workspace that keeps idle off holds
+/// seat 0 awake while a screen shows it, and seat 1, elsewhere, still idles.
+/// Hidden (seat 0 on another workspace), it holds nothing; shown again, seat
+/// 0 is back from idle; once the app is gone, seat 0 idles again.
+fn idle_inhibit(wm: &Wm, dir: &Path) {
+    let exe = std::env::current_exe().unwrap();
+    let app = exe.ancestors().map(|d| d.join("examples/one_seat")).find(|p| p.exists());
+    let (Some(app), true) = (app, on_path("swayidle")) else {
+        eprintln!("idle inhibit: skipped, needs swayidle and the one_seat example");
+        return;
+    };
+    let tree = wm.tree();
+    let home = number(&tree, 0);
+    assert_ne!(seat(&tree, 1)["workspace"], seat(&tree, 0)["workspace"], "seat 1 works elsewhere");
+    let pid = spawn_tracked(wm, 0, dir, "inhibit", &format!("{} /dev/null inhibit", app.display()));
+    let id = wait_for("the inhibiting window", || {
+        let tree = wm.tree();
+        focused_window(&tree, 0)
+            .filter(|w| w["app_id"] == "one-seat" && w["configured"] == true)
+            .map(|w| w["id"].clone())
+    });
+    // Whether a screen draws the app.
+    let shown = || {
+        let tree = wm.tree();
+        (0..tree["screens"].as_array().unwrap().len()).any(|i| on_screen(&tree, i).contains(&id.as_u64().unwrap()))
+    };
+    let file = |name: &str| dir.join(name);
+    for name in ["inhibit-idle0", "inhibit-back0", "inhibit-idle1"] {
+        let _ = fs::remove_file(file(name));
+    }
+    let swayidle = |s: usize| {
+        let name = seat(&tree, s)["name"].as_str().unwrap().to_string();
+        let child = wm
+            .client("swayidle")
+            .env("WM_LAUNCH_SEAT", s.to_string())
+            .args(["-S", &name, "timeout", "1"])
+            .arg(format!("touch {}", file(&format!("inhibit-idle{s}")).display()))
+            .arg("resume")
+            .arg(format!("touch {}", file(&format!("inhibit-back{s}")).display()))
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        Group(child)
+    };
+    let (_idle0, _idle1) = (swayidle(0), swayidle(1));
+    sleep(Duration::from_millis(2500));
+    assert!(shown(), "the app is on seat 0's screen");
+    assert!(!file("inhibit-idle0").exists(), "seat 0 stays awake while it sees the app");
+    assert!(file("inhibit-idle1").exists(), "seat 1 idles: it doesn't see the app");
+
+    // Hidden: seat 0 idles.
+    wm.msg(&format!("seat 0 workspace {}", if home == 9 { 8 } else { 9 }));
+    wait_for("no screen to show the app", || (!shown()).then_some(()));
+    wait_for("seat 0 idle with the app hidden", || file("inhibit-idle0").exists().then_some(()));
+    // Shown again: back from idle, with no input.
+    wm.msg(&format!("seat 0 workspace {home}"));
+    wait_for("seat 0 back with the app shown", || file("inhibit-back0").exists().then_some(()));
+    let _ = fs::remove_file(file("inhibit-idle0"));
+    sleep(Duration::from_millis(2000));
+    assert!(!file("inhibit-idle0").exists(), "seat 0 stays awake again");
+
+    // Gone: seat 0 idles again.
+    kill(&pid);
+    wait_for("the app gone", || (!shown()).then_some(()));
+    wait_for("seat 0 idle with the app gone", || file("inhibit-idle0").exists().then_some(()));
 }
 
 /// xdg-activation: launching a single-instance GTK app again, from another

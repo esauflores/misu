@@ -163,6 +163,8 @@ pub struct State {
     pub foreign: smithay::wayland::xdg_foreign::XdgForeignState,
     /// Idle notify, per seat (see `handlers.rs`).
     pub idle: smithay::wayland::idle_notify::IdleNotifierState<Self>,
+    /// Idle inhibit, for the seats that see an inhibitor (see `handlers.rs`).
+    pub inhibitors: crate::protocols::handlers::Inhibitors,
     /// Primary selection and data control (see `handlers.rs`).
     pub clipboard: crate::protocols::handlers::Clipboard,
     pub popups: PopupManager,
@@ -219,6 +221,7 @@ impl State {
             activation: smithay::wayland::xdg_activation::XdgActivationState::new::<Self>(&dh),
             foreign: smithay::wayland::xdg_foreign::XdgForeignState::new::<Self>(&dh),
             idle: smithay::wayland::idle_notify::IdleNotifierState::new(&dh, event_loop.handle()),
+            inhibitors: crate::protocols::handlers::Inhibitors::new(&dh),
             popups: PopupManager::default(),
             display_handle: dh.clone(),
             config,
