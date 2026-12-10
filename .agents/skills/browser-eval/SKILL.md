@@ -29,11 +29,11 @@ caller's Bash call would in real use: one prompt for every model, the
 task's page opened first; its tokens, turns and cost come from the model's
 own report. `gpt-*` models (`luna` is `gpt-6-luna`) run in Codex (`codex
 exec`, the ChatGPT sign-in), which reports no cost: it is their tokens at the
-API list prices in `CODEX_PRICES`, and `model s` is empty. Measure and
+API list prices in `CODEX_PRICES` (`test/eval.mjs`), and `model s` is empty. Measure and
 compare as `test/browser-eval/OPTIMIZATIONS.md` (Measuring a change) sets
 out. Run one batch per model and browser configuration or variant.
 Options: `--model` takes `fable`, `opus`, `sonnet`, `haiku`, `luna` (pinned to full
-model names in `run.mjs`; update `MODELS` there when new versions come, and
+model names in `test/eval.mjs`, shared by the three evals; update `MODELS` there when new versions come, and
 expect a break in the history) or full names; `-j` agents at a time
 (default 9); `--timeout` minutes per agent (8).
 

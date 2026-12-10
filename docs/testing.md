@@ -41,7 +41,9 @@ with the procedure.
 | `test/editor-eval/run.mjs` | `misu-ai-editor` | `editor-eval` | `~/.cache/misu-zed-eval/` |
 | `test/seat-eval/run.mjs` | `misu-ai-seat` (GTK 4 fixture `fixtures/app.py`) | `seat-eval` | `~/.cache/misu-seat-eval/` |
 
-Shared options: `--model M` (`fable`, `opus`, `sonnet`, `haiku`, `luna`),
+The three runners share `test/eval.mjs`: the models, the transcripts, the
+score table, `--compare` and the history. Shared options: `--model M`
+(`fable`, `opus`, `sonnet`, `haiku`, `luna`),
 `--repeat N`, `--score DIR`, `--compare NAME=RUN… NAME=RUN…`. Each run
 appends a line to `history.jsonl`. The state of each eval is in its
 `HANDOFF.md` and `OPTIMIZATIONS.md`.
