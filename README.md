@@ -48,20 +48,21 @@ its Misu integration. Add `--packages` to remove its packages.
   stays in `~/.hermes/`
 - `wm/`: the compositor (see `wm/README.md`)
 - `test/vm.sh`: Arch test VM under KVM
+- `docs/`: the reference, one topic per file (start at `docs/README.md`)
 
 Testing in the KVM VM is optional; changes can be tried on the laptop directly
-(see `AGENTS.md`). User setup after installation includes signing into Brave Origin (and
+(see `docs/testing.md`). User setup after installation includes signing into Brave Origin (and
 switching on uBlock Origin at `brave://settings/extensions/v2`),
 Zed, Claude and Codex and setting the git identity.
 
 Every package install or update takes a btrfs snapshot before and after (the
-newest 10 are kept), and each shows up in the boot menu: press a key at boot,
+newest 30 are kept, plus 10 important ones), and each shows up in the boot menu: press a key at boot,
 pick the one from before a bad update, then `sudo limine-snapper-restore` to
 make it the system again.
 
 Misu starts `wm --backend drm`, with foot as the terminal. Keyboard and
 startup settings are in `modules/wm/config.json`; Super+Ctrl+Shift+R regenerates
 the runtime config and reloads it, and Super+Ctrl+Shift+Q restarts wm (a new
-build) without logging out; open apps close, the bar comes back. Matugen supplies wm and foot colors.
+build) without logging out; the apps with windows open again in their places, and the bar comes back. Matugen supplies wm and foot colors.
 Agents use an independent wm seat; see `modules/wm/skills/misu-ai-seat`
 (and `misu-ai-browser`, `misu-ai-editor` beside it).
