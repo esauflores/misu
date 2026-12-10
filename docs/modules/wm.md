@@ -71,6 +71,10 @@ state files `wm-config.json`, `wm-session.json`, `bar-mode`,
   again, a new build included, without the greeter. Apps close with wm;
   wm keeps the apps with windows in `wm-session.json` and opens them again
   in their places (`--restore`).
+- **Windows.** Each column window is told it is tiled, so it fills its
+  column exactly: Ctrl+= or Ctrl+- in foot changes the text size, not the
+  window. A window that is still smaller is centered. The border is 2 px with
+  squircle corners (12 px).
 - **Portal.** xdg-foreign puts a portal's dialog over the window that asked
   for it. The share chooser is `misu-share-pick` (`xdpw.conf`).
 - **Build.** cargo builds as the user, outside the checkout (the VM shares

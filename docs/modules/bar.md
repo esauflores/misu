@@ -53,6 +53,9 @@ removes the packages.
   `checkupdates` and `yay -Qua`, every 3 hours; hidden at zero. A click
   opens foot, which runs `yay` and waits for Enter.
   `qs -c misu ipc call updates refresh` counts again.
+- **Power modes** (the battery card): Quickshell's `PowerProfiles`
+  (power-profiles-daemon over D-Bus); Performance shows only where the
+  hardware has it.
 - **AI usage** (`plugins/aiusage`): polls `ai-usagebar usage --json` every
   five minutes and when it opens.
 - **Share** (`plugins/share`): the portal's chooser card for

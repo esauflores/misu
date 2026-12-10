@@ -16,7 +16,8 @@ The system under the desktop:
 See `modules/base/packages.txt`; it has a comment for each group. Notable:
 `iwd` (NetworkManager's Wi-Fi backend), `wireless-regdb` (without it,
 cfg80211 falls back to the world domain's narrow channels and low power),
-`python-gobject` (`powerprofilesctl` needs it), `earlyoom`.
+`python-gobject` (the `powerprofilesctl` command needs it; the bar talks to
+the daemon over D-Bus), `earlyoom`.
 
 ## Installs
 
@@ -62,3 +63,9 @@ Remove the rest by hand if you mean it.
   kernel's modules, so iptables cannot load. Then the script only sets
   `ENABLED=yes`, and `ufw.service` starts the firewall at the next boot.
 - zram and the iwd backend apply from the next boot.
+- **Wi-Fi country.** Misu sets none, on purpose: the Intel AX210 is
+  self-managed (`iw reg get` shows `phy#0 (self-managed)`) and takes the
+  country that nearby access points announce, so it follows the user between
+  countries. The `country 00` line above it is only the fallback.
+- **6 GHz** (Wi-Fi 6E) needs a WPA3 or OWE network; open and WPA2 networks
+  stay on 2.4 and 5 GHz.

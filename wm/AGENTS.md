@@ -179,7 +179,7 @@ mise install                                   # Rust, pinned in mise.toml
 | `src/protocols/layers.rs` | layer shell: bars, launchers, their room and focus |
 | `src/protocols/capture.rs` | ext-image-copy-capture, foreign toplevel list |
 | `src/protocols/screencopy.rs` | wlr-screencopy, for recorders without ext capture (wf-recorder) |
-| `src/protocols/decorations.rs` | xdg-decoration (always server side), borders, rounded corners, `colors` |
+| `src/protocols/decorations.rs` | xdg-decoration (always server side), borders, squircle corners, `colors` |
 | `src/protocols/activation.rs` | xdg-activation: per-seat tokens, `State::activate` |
 | `src/protocols/lock.rs` | ext-session-lock: lock surfaces, input and drawing while locked |
 | `src/protocols/xwayland.rs` | xwayland-satellite: display, `DISPLAY`, restarts |
@@ -207,13 +207,14 @@ How each feature works is in its module's header. What is tested, and where:
 | DRM backend: libseat pause and resume, VT switching, devices by name, GPU and connector hotplug, damage tracking, mode changes, stable screen ids | `backend/udev.rs` | VM (virtio-gpu): input and connector hotplug, two outputs, all outputs off, VT recovery, zero frames when idle, clean shutdown; a unit test for card renumbering |
 | linux-dmabuf client buffers | `backend/dmabuf.rs` | e2e: Chromium's Mesa dmabufs on this laptop's Intel GPU |
 | Layer shell: exclusive zones, per-seat keyboard focus (`Exclusive` to the launching seat, `OnDemand` to the clicking one) | `protocols/layers.rs` | e2e: a Quickshell bar's room, fuzzel's focus |
-| Config file and bindings (one grammar with `wm msg`; `reload` keeps seats and the backend) | `lib.rs`, `input/bindings.rs` | unit |
+| Config file (typed structs read by serde; `colors` and `input` merged over wm's own) and bindings (one grammar with `wm msg`; `reload` keeps seats and the backend) | `lib.rs`, `input/bindings.rs` | unit |
 | A seat's screenshot | `backend/shot.rs` | e2e: seat 1 shot while no screen shows it |
+| Tiled windows fill their column; a smaller one is centered | `layout.rs` | unit: centering; e2e: a default foot keeps its column's size when its font grows |
 | Floating dialogs | `layout.rs` | e2e: a GTK 4 window and its dialog |
 | Capture (ext-image-copy-capture, foreign toplevel list) and wlr-screencopy | `protocols/capture.rs`, `screencopy.rs` | e2e: `grim -o` against seat 0's screenshot, `grim -T` on seat 1's hidden window; VM: screen sharing through the portal (`test/portal-check.py`; needs portal 0.9) |
 | Full screen | `layout.rs`, `state.rs` | e2e: the test bar, and clicks where it was |
 | Menus per seat | `state.rs`, `protocols/handlers.rs` | e2e: a GTK popover holds seat 0 only, and a click outside ends it; one in seat 1's app holds seat 1, not seat 0; closing on a focus change is untested |
-| Decorations: server side always, borders, rounded corners | `protocols/decorations.rs` | e2e: a corner is cut |
+| Decorations: server side always, borders, squircle corners | `protocols/decorations.rs` | e2e: a corner is cut, border and all |
 | Fractional scale (every surface's preferred scale is 1) | `protocols/handlers.rs` | e2e: Chromium's page reaches its window's corner at Brave's 0.9 scale |
 | Opening animation | `backend/shot.rs` | — |
 | Cursors: app surfaces, theme images, tints per seat; another seat's pointer shows only after it moved | `input/cursor.rs` | e2e: seat 1's red arrow; an unused seat 1 pointer is absent |

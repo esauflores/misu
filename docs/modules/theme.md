@@ -52,7 +52,7 @@ writes the result to `~/.local/state/rice/`:
 
 | Template | Output | Read by |
 |---|---|---|
-| `wm-colors.json` | `wm-colors.json` | `misu-wm-config` → wm's `colors` (borders, seat colors) |
+| `wm-colors.json` | `wm-colors.json` | `misu-wm-config` → wm's `colors`: seat 0's border is `secondary_container` (solid and quiet), the agent seats' are `error`, `tertiary`, `secondary` |
 | `misu-colors.json` | `misu-colors.json` | the bar's `Theme` (watched; it recolors live) |
 | `foot-colors.ini` | `foot-colors.ini` | foot's include (`shell/foot.ini`) |
 | `fuzzel-colors.ini` | `fuzzel-colors.ini` | fuzzel (`modules/wm/fuzzel.ini`) |

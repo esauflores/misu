@@ -8,13 +8,16 @@ built around several seats on one screen:
   screen; the others keep working on their own workspaces whether anyone sees
   them or not. Two seats on the same workspace each scroll their own view.
 - **One app per screen**: each window gets a column as wide as the screen,
-  and a workspace is a row of them to scroll along. A window an app opens
+  and a workspace is a row of them to scroll along. Windows are told they
+  are tiled, so they fill their column exactly (a terminal doesn't round
+  itself to whole character cells, nor resize when its font changes); one
+  that still comes out smaller is centered in it. A window an app opens
   for another of its windows (a dialog, a file picker) floats centered over
   that one at its own size instead. Full screen (`Mod+f`, or the app
   asking) a window covers the whole screen, bar and all. Apps leave
   their title bars to wm (GTK 4 ones keep theirs), and wm draws a 2px
-  border round each window: the color of the seat focusing it, from
-  the config file's `colors`. X11 apps run through xwayland-satellite
+  border round each window, with squircle corners (12px): the color of
+  the seat focusing it, from the config file's `colors`. X11 apps run through xwayland-satellite
   (when it is installed) as ordinary windows. A menu holds
   the pointer and keyboard of the seat that opened it, and only that
   seat's.
