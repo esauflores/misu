@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell.Bluetooth
+import Quickshell.Services.UPower
 import "../../popouts"
 import "../.."
 import qs.services
@@ -12,7 +13,7 @@ import qs.plugins.battery
 // it's doing (charging, time to full or left) and a bar under them, the power
 // mode as a segmented setting, then the few details, always shown: the rate,
 // health, capacity and any connected Bluetooth device's own battery. All live
-// off the Battery + PowerProfiles services. Never grabs the keyboard;
+// off the Battery service and Quickshell's PowerProfiles (power-profiles-daemon). Never grabs the keyboard;
 // dismisses on an outside click.
 PopoutBody {
     id: root
@@ -21,12 +22,14 @@ PopoutBody {
 
     readonly property real indent: 7 * root.s
 
-    function profileLabel(name) {
-        return name === "power-saver" ? "Eco"
-            : name === "balanced" ? "Balanced"
-            : name === "performance" ? "Performance"
-            : name;
-    }
+    // The power modes, saver to performance (performance only where the
+    // hardware has it).
+    readonly property var profiles: [
+        { id: PowerProfile.PowerSaver, label: "Eco" },
+        { id: PowerProfile.Balanced, label: "Balanced" },
+        { id: PowerProfile.Performance, label: "Performance" }
+    ].filter(p => p.id !== PowerProfile.Performance || PowerProfiles.hasPerformanceProfile)
+        .map(p => ({ id: String(p.id), label: p.label }))
     // connected Bluetooth devices that report a battery, for the detail block.
     readonly property var btBatteries: {
         if (typeof Bluetooth === "undefined" || !Bluetooth || !Bluetooth.devices)
@@ -137,13 +140,12 @@ PopoutBody {
         }
 
         PopoutSetting {
-            visible: PowerProfiles.available
             width: parent.width
             s: root.s
             name: "Mode"
-            options: PowerProfiles.profiles.map(p => ({ id: p, label: root.profileLabel(p) }))
-            value: PowerProfiles.profile
-            onPicked: id => PowerProfiles.setProfile(id)
+            options: root.profiles
+            value: String(PowerProfiles.profile)
+            onPicked: id => PowerProfiles.profile = Number(id)
         }
 
         Rectangle {

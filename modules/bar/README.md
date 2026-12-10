@@ -59,7 +59,7 @@ folder, e.g. `import "../network"`:
 | plugin | service |
 |---|---|
 | audio | `Audio` (PipeWire) |
-| battery | `Battery` (UPower), `PowerProfiles` (powerprofilesctl) |
+| battery | `Battery` (UPower), Quickshell's `PowerProfiles` |
 | bluetooth | `BtLink` (BlueZ, bluetoothctl) |
 | calendar | `TimeFormat` |
 | network | `Network` (nmcli) |
@@ -112,7 +112,7 @@ Rewriting the file recolors Misu live.
 
 ## Runtime dependencies
 
-Binaries: `wm` (`services/Wm.qml` follows `wm msg subscribe`), `nmcli`, `pactl`, `bluetoothctl`, `powerprofilesctl`,
+Binaries: `wm` (`services/Wm.qml` follows `wm msg subscribe`), `nmcli`, `pactl`, `bluetoothctl`,
 `brightnessctl`, `sh`, `jq`, `xdg-open`, `checkupdates` (pacman-contrib), `yay`, `foot`, and `ai-usagebar` (AUR `ai-usagebar-bin`; the AI usage
 card runs `ai-usagebar usage --json` every five minutes and when opened. Claude
 and Codex work from their CLIs' logins; other providers go in
