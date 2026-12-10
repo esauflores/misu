@@ -14,7 +14,7 @@
 
 use std::sync::Mutex;
 
-use serde_json::Value;
+use serde::{Deserialize, Deserializer, de::Error};
 use smithay::{
     backend::renderer::{
         buffer_y_inverted,
@@ -39,13 +39,17 @@ use crate::state::State;
 /// The border's width, in the gap around the window.
 pub const BORDER: i32 = 2;
 
-/// The colors seats and borders are drawn in.
-#[derive(Debug, Clone, PartialEq)]
+/// The colors seats and borders are drawn in: the config's
+/// `{"seats": ["#rrggbb", …], "inactive": "#rrggbb"}`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Colors {
     /// Seat N's pointer and focus border: the Nth, round again past the end.
+    #[serde(deserialize_with = "seat_colors")]
     pub seats: Vec<[f32; 4]>,
     /// The border of a window no seat focuses (an agent seat's windows are
     /// in that seat's color: dimmed toward this one when unfocused).
+    #[serde(deserialize_with = "one_color")]
     pub inactive: [f32; 4],
 }
 
@@ -53,28 +57,22 @@ impl Colors {
     pub fn seat(&self, index: usize) -> [f32; 4] {
         self.seats.get(index % self.seats.len().max(1)).copied().unwrap_or([1.0; 4])
     }
+}
 
-    /// `{"seats": ["#rrggbb", …], "inactive": "#rrggbb"}`, either key over
-    /// `self`.
-    pub fn merged(&self, value: &Value) -> Result<Self, String> {
-        let Value::Object(map) = value else { return Err("colors must be an object".into()) };
-        let mut colors = self.clone();
-        for (key, value) in map {
-            match (key.as_str(), value) {
-                ("seats", Value::Array(list)) if !list.is_empty() => {
-                    colors.seats = list.iter().map(color).collect::<Result<_, _>>()?;
-                }
-                ("inactive", value) => colors.inactive = color(value)?,
-                _ => return Err(format!("colors: unknown or malformed key {key:?}")),
-            }
-        }
-        Ok(colors)
+fn one_color<'de, D: Deserializer<'de>>(d: D) -> Result<[f32; 4], D::Error> {
+    color(&String::deserialize(d)?).map_err(D::Error::custom)
+}
+
+fn seat_colors<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<[f32; 4]>, D::Error> {
+    let list = Vec::<String>::deserialize(d)?;
+    if list.is_empty() {
+        return Err(D::Error::custom("colors: seats needs a color"));
     }
+    list.iter().map(|text| color(text)).collect::<Result<_, _>>().map_err(D::Error::custom)
 }
 
 /// `"#rrggbb"` or `"#rrggbbaa"`.
-fn color(value: &Value) -> Result<[f32; 4], String> {
-    let text = value.as_str().ok_or("a color is a \"#rrggbb\" string")?;
+fn color(text: &str) -> Result<[f32; 4], String> {
     let hex = text
         .strip_prefix('#')
         .filter(|h| matches!(h.len(), 6 | 8) && h.is_ascii())

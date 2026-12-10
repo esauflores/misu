@@ -17,44 +17,39 @@
 //!
 //! A laptop's panel (`eDP`, `LVDS`, `DSI`) is off while its lid is closed.
 
+use serde::{Deserialize, Deserializer, de::Error};
 use serde_json::Value;
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ScreenConfig {
+    #[serde(rename = "match")]
     pub matches: String,
     /// Width, height, and refresh in mHz if given.
-    pub mode: Option<(i32, i32, Option<i32>)>,
+    #[serde(default, deserialize_with = "mode")]
+    pub mode: Option<Mode>,
+    #[serde(default)]
     pub off: bool,
 }
 
 /// The config's `screens`, in order.
 pub fn parse(value: &Value) -> Result<Vec<ScreenConfig>, String> {
-    let list = value.as_array().ok_or("screens must be a list")?;
-    list.iter()
-        .map(|entry| {
-            let map = entry.as_object().ok_or("a screen is an object")?;
-            let mut screen = ScreenConfig::default();
-            for (key, value) in map {
-                match key.as_str() {
-                    "match" => {
-                        screen.matches =
-                            value.as_str().filter(|s| !s.is_empty()).ok_or("screen match must be a string")?.into()
-                    }
-                    "mode" => screen.mode = Some(mode(value.as_str().ok_or("screen mode must be a string")?)?),
-                    "off" => screen.off = value.as_bool().ok_or("screen off must be true or false")?,
-                    _ => return Err(format!("screen: unknown key {key:?}")),
-                }
-            }
-            if screen.matches.is_empty() {
-                return Err("a screen needs a match".into());
-            }
-            Ok(screen)
-        })
-        .collect()
+    let list = Vec::<ScreenConfig>::deserialize(value).map_err(|err| format!("screens: {err}"))?;
+    match list.iter().any(|s| s.matches.is_empty()) {
+        true => Err("a screen needs a match".into()),
+        false => Ok(list),
+    }
+}
+
+/// Width, height, and refresh in mHz if given.
+pub type Mode = (i32, i32, Option<i32>);
+
+fn mode<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Mode>, D::Error> {
+    parse_mode(&String::deserialize(d)?).map(Some).map_err(D::Error::custom)
 }
 
 /// `"WxH"` or `"WxH@Hz"` (Hz may have decimals).
-fn mode(text: &str) -> Result<(i32, i32, Option<i32>), String> {
+fn parse_mode(text: &str) -> Result<Mode, String> {
     let bad = || format!("bad mode {text:?}: it is WxH or WxH@Hz");
     let (size, refresh) = match text.split_once('@') {
         Some((size, hz)) => (size, Some(hz.trim_end_matches("Hz").parse::<f64>().map_err(|_| bad())?)),

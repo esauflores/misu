@@ -14,13 +14,14 @@
 //!
 //! A pointer option left out keeps libinput's default.
 
-use serde_json::{Map, Value};
+use serde::{Deserialize, Deserializer, de::Error};
 use smithay::{
     input::keyboard::XkbConfig,
     reexports::input::{self as libinput, DeviceCapability},
 };
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct InputConfig {
     pub keyboard: Keyboard,
     pub touchpad: Pointer,
@@ -29,7 +30,8 @@ pub struct InputConfig {
     pub focus_follows_mouse: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Keyboard {
     pub layout: String,
     pub variant: String,
@@ -41,51 +43,52 @@ pub struct Keyboard {
     pub repeat_delay: i32,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Pointer {
     pub tap: Option<bool>,
     pub drag: Option<bool>,
     pub natural_scroll: Option<bool>,
     /// Disable while typing.
     pub dwt: Option<bool>,
+    #[serde(deserialize_with = "click_method")]
     pub click_method: Option<libinput::ClickMethod>,
     /// -1 to 1.
     pub accel_speed: Option<f64>,
 }
 
-impl Default for InputConfig {
+impl Default for Keyboard {
     fn default() -> Self {
         Self {
-            keyboard: Keyboard {
-                layout: "us".into(),
-                variant: String::new(),
-                options: String::new(),
-                model: String::new(),
-                repeat_rate: 25,
-                repeat_delay: 600,
-            },
-            touchpad: Pointer::default(),
-            mouse: Pointer::default(),
-            focus_follows_mouse: false,
+            layout: "us".into(),
+            variant: String::new(),
+            options: String::new(),
+            model: String::new(),
+            repeat_rate: 25,
+            repeat_delay: 600,
         }
     }
 }
 
+fn click_method<'de, D: Deserializer<'de>>(d: D) -> Result<Option<libinput::ClickMethod>, D::Error> {
+    match String::deserialize(d)?.as_str() {
+        "clickfinger" => Ok(Some(libinput::ClickMethod::Clickfinger)),
+        "button_areas" => Ok(Some(libinput::ClickMethod::ButtonAreas)),
+        _ => Err(D::Error::custom("click_method must be \"clickfinger\" or \"button_areas\"")),
+    }
+}
+
 impl InputConfig {
-    /// `value`'s keys over `self`'s.
-    pub fn merged(&self, value: &Value) -> Result<Self, String> {
-        let map = object(value, "input")?;
-        let mut new = self.clone();
-        for (key, value) in map {
-            match key.as_str() {
-                "keyboard" => new.keyboard = new.keyboard.merged(value)?,
-                "touchpad" => new.touchpad = new.touchpad.merged(value, "touchpad")?,
-                "mouse" => new.mouse = new.mouse.merged(value, "mouse")?,
-                "focus_follows_mouse" => new.focus_follows_mouse = boolean(value, key)?,
-                _ => return Err(format!("input: unknown key {key:?}")),
-            }
+    /// What the types can't say: the ranges.
+    pub fn check(self) -> Result<Self, String> {
+        let k = &self.keyboard;
+        if ![k.repeat_rate, k.repeat_delay].iter().all(|n| (1..=10_000).contains(n)) {
+            return Err("keyboard repeat_rate and repeat_delay must be from 1 to 10000".into());
         }
-        Ok(new)
+        if [&self.touchpad, &self.mouse].iter().any(|p| p.accel_speed.is_some_and(|s| !(-1.0..=1.0).contains(&s))) {
+            return Err("accel_speed must be from -1 to 1".into());
+        }
+        Ok(self)
     }
 
     /// Set a libinput device's options: a touchpad's or a mouse's.
@@ -134,30 +137,6 @@ impl InputConfig {
 }
 
 impl Keyboard {
-    fn merged(&self, value: &Value) -> Result<Self, String> {
-        let mut new = self.clone();
-        for (key, value) in object(value, "keyboard")? {
-            let text = || value.as_str().map(String::from).ok_or(format!("keyboard {key} must be a string"));
-            let number = || {
-                value
-                    .as_i64()
-                    .filter(|&n| (1..=10_000).contains(&n))
-                    .map(|n| n as i32)
-                    .ok_or(format!("keyboard {key} must be a positive number"))
-            };
-            match key.as_str() {
-                "layout" => new.layout = text()?,
-                "variant" => new.variant = text()?,
-                "options" => new.options = text()?,
-                "model" => new.model = text()?,
-                "repeat_rate" => new.repeat_rate = number()?,
-                "repeat_delay" => new.repeat_delay = number()?,
-                _ => return Err(format!("keyboard: unknown key {key:?}")),
-            }
-        }
-        Ok(new)
-    }
-
     pub fn xkb(&self) -> XkbConfig<'_> {
         XkbConfig {
             layout: &self.layout,
@@ -167,43 +146,4 @@ impl Keyboard {
             ..Default::default()
         }
     }
-}
-
-impl Pointer {
-    fn merged(&self, value: &Value, name: &str) -> Result<Self, String> {
-        let mut new = self.clone();
-        for (key, value) in object(value, name)? {
-            match key.as_str() {
-                "tap" => new.tap = Some(boolean(value, key)?),
-                "drag" => new.drag = Some(boolean(value, key)?),
-                "natural_scroll" => new.natural_scroll = Some(boolean(value, key)?),
-                "dwt" => new.dwt = Some(boolean(value, key)?),
-                "click_method" => {
-                    new.click_method = Some(match value.as_str() {
-                        Some("clickfinger") => libinput::ClickMethod::Clickfinger,
-                        Some("button_areas") => libinput::ClickMethod::ButtonAreas,
-                        _ => return Err(format!("{name} click_method must be \"clickfinger\" or \"button_areas\"")),
-                    })
-                }
-                "accel_speed" => {
-                    new.accel_speed = Some(
-                        value
-                            .as_f64()
-                            .filter(|s| (-1.0..=1.0).contains(s))
-                            .ok_or(format!("{name} accel_speed must be from -1 to 1"))?,
-                    )
-                }
-                _ => return Err(format!("{name}: unknown key {key:?}")),
-            }
-        }
-        Ok(new)
-    }
-}
-
-fn object<'a>(value: &'a Value, name: &str) -> Result<&'a Map<String, Value>, String> {
-    value.as_object().ok_or(format!("{name} must be an object"))
-}
-
-fn boolean(value: &Value, key: &str) -> Result<bool, String> {
-    value.as_bool().ok_or(format!("{key} must be true or false"))
 }

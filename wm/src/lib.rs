@@ -14,7 +14,8 @@ pub mod state;
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use serde_json::{Map, Value};
+use serde::Deserialize;
+use serde_json::Value;
 
 use crate::{
     input::{
@@ -38,7 +39,8 @@ pub enum Backend {
     Drm,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Modifier {
     Alt,
     Super,
@@ -142,10 +144,45 @@ fn default_path() -> Option<PathBuf> {
     Some(dir.join("wm").join("config.json")).filter(|path| path.is_file())
 }
 
-fn object(source: &str, name: &str) -> Result<Map<String, Value>, String> {
+/// The config file's keys, each type checked by serde; `colors` and
+/// `input` are merged over wm's own before they are read.
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct File {
+    modifier: Option<Modifier>,
+    seats: Option<usize>,
+    ai_workspace: bool,
+    startup: Vec<String>,
+    devices: BTreeMap<String, usize>,
+    bindings: BTreeMap<String, Option<String>>,
+    colors: Value,
+    xwayland: Option<bool>,
+    input: Value,
+    screens: Option<Value>,
+    locked_bindings: Vec<String>,
+    uncaptured_layers: Vec<String>,
+}
+
+/// A config file: a JSON object (serde would also take a list as a struct).
+fn read(source: &str, name: &str) -> Result<File, String> {
     match serde_json::from_str(source).map_err(|err| format!("{name}: {err}"))? {
-        Value::Object(map) => Ok(map),
+        value @ Value::Object(_) => File::deserialize(value).map_err(|err| format!("{name}: {err}")),
         _ => Err(format!("{name}: the config must be a JSON object")),
+    }
+}
+
+/// `over`'s keys over `base`'s, objects key by key.
+fn merge(base: &Value, over: &Value) -> Value {
+    match (base, over) {
+        (Value::Object(a), Value::Object(b)) => {
+            let mut map = a.clone();
+            for (key, value) in b {
+                map.insert(key.clone(), merge(a.get(key).unwrap_or(&Value::Null), value));
+            }
+            Value::Object(map)
+        }
+        (_, Value::Null) => base.clone(),
+        _ => over.clone(),
     }
 }
 
@@ -162,157 +199,69 @@ impl Config {
             Some(path) => Some(path.clone()),
             None => default_path(),
         };
-        let file = match &path {
-            Some(path) => {
-                let name = path.display().to_string();
-                let source = std::fs::read_to_string(path).map_err(|err| format!("{name}: {err}"))?;
-                object(&source, &name)?
-            }
-            None => Map::new(),
+        let name = path.as_ref().map_or("config".into(), |p| p.display().to_string());
+        let source = match &path {
+            Some(path) => std::fs::read_to_string(path).map_err(|err| format!("{name}: {err}"))?,
+            None => "{}".into(),
         };
-        if let Some(key) = file.keys().find(|k| {
-            ![
-                "modifier",
-                "seats",
-                "ai_workspace",
-                "startup",
-                "devices",
-                "bindings",
-                "colors",
-                "xwayland",
-                "input",
-                "screens",
-                "locked_bindings",
-                "uncaptured_layers",
-            ]
-            .contains(&k.as_str())
-        }) {
-            return Err(format!("unknown config key {key:?}"));
-        }
+        let file = read(&source, &name)?;
+        let defaults = read(DEFAULT_CONFIG, "config.json")?;
 
         let backend = flags.backend.unwrap_or_default();
-        let modifier = match (flags.modifier, file.get("modifier")) {
-            (Some(m), _) => m,
-            (None, Some(Value::String(name))) => self::modifier(name)?,
-            (None, Some(_)) => return Err("modifier must be \"alt\" or \"super\"".into()),
-            (None, None) if backend == Backend::Drm => Modifier::Super,
-            (None, None) => Modifier::Alt,
-        };
-        let seats = match (flags.seats, file.get("seats")) {
-            (Some(n), _) => n,
-            (None, Some(n)) => n.as_u64().filter(|&n| n >= 1).ok_or("seats must be a number from 1")? as usize,
-            (None, None) => 2,
-        };
-        let ai_workspace = match file.get("ai_workspace") {
-            None => false,
-            Some(Value::Bool(enabled)) => *enabled,
-            Some(_) => return Err("ai_workspace must be a boolean".into()),
-        };
-        if ai_workspace && seats < 2 {
+        let fallback = if backend == Backend::Drm { Modifier::Super } else { Modifier::Alt };
+        let modifier = flags.modifier.or(file.modifier).unwrap_or(fallback);
+        let seats = flags.seats.or(file.seats).unwrap_or(2);
+        if seats < 1 {
+            return Err("seats must be a number from 1".into());
+        }
+        if file.ai_workspace && seats < 2 {
             return Err("ai_workspace needs at least two seats".into());
         }
-        let startup = match file.get("startup") {
-            None => Vec::new(),
-            Some(Value::Array(list)) => list
-                .iter()
-                .map(|c| c.as_str().map(String::from).ok_or("startup must be a list of commands"))
-                .collect::<Result<_, _>>()?,
-            Some(_) => return Err("startup must be a list of commands".into()),
-        };
-        let uncaptured_layers = match file.get("uncaptured_layers") {
-            None => Vec::new(),
-            Some(Value::Array(list)) => list
-                .iter()
-                .map(|n| n.as_str().map(String::from).ok_or("uncaptured_layers must be a list of layer namespaces"))
-                .collect::<Result<_, _>>()?,
-            Some(_) => return Err("uncaptured_layers must be a list of layer namespaces".into()),
-        };
-
-        let mut devices = BTreeMap::new();
-        match file.get("devices") {
-            None => {}
-            Some(Value::Object(map)) => {
-                for (name, seat) in map {
-                    let seat = seat
-                        .as_u64()
-                        .and_then(|seat| usize::try_from(seat).ok())
-                        .filter(|&seat| seat < seats)
-                        .ok_or_else(|| format!("device {name:?} needs a seat index below {seats}"))?;
-                    if name.trim().is_empty() {
-                        return Err("device names must not be empty".into());
-                    }
-                    devices.insert(name.clone(), seat);
-                }
-            }
-            Some(_) => return Err("devices must be an object".into()),
+        if let Some((name, _)) = file.devices.iter().find(|(name, seat)| **seat >= seats || name.trim().is_empty()) {
+            return Err(format!("device {name:?} needs a name and a seat index below {seats}"));
         }
 
-        // wm's own bindings, then the file's over them.
+        // wm's own bindings, then the file's over them; two spellings of one
+        // key: the later replaces the earlier, and null unbinds.
         let mut specs: BTreeMap<String, String> = BTreeMap::new();
-        let defaults = object(DEFAULT_CONFIG, "config.json")?;
-        for source in [defaults.get("bindings"), file.get("bindings")].into_iter().flatten() {
-            let Value::Object(map) = source else { return Err("bindings must be an object".into()) };
-            for (combo, commands) in map {
-                // Two spellings of one key: the later replaces the earlier.
-                let key = bindings::combo_key(combo, modifier)?;
-                specs.retain(|c, _| bindings::combo_key(c, modifier).ok() != Some(key));
-                match commands {
-                    Value::Null => {}
-                    Value::String(commands) => {
-                        specs.insert(combo.clone(), commands.clone());
-                    }
-                    _ => return Err(format!("binding {combo}: commands must be a string, or null")),
-                }
+        for (combo, commands) in defaults.bindings.iter().chain(&file.bindings) {
+            let key = bindings::combo_key(combo, modifier)?;
+            specs.retain(|c, _| bindings::combo_key(c, modifier).ok() != Some(key));
+            if let Some(commands) = commands {
+                specs.insert(combo.clone(), commands.clone());
             }
         }
         let bindings = Bindings::new(specs.iter().map(|(c, a)| (c.as_str(), a.as_str())), modifier)?;
-        let mut locked_bindings = std::collections::HashSet::new();
-        for source in [defaults.get("locked_bindings"), file.get("locked_bindings")].into_iter().flatten() {
-            let list = source.as_array().ok_or("locked_bindings must be a list of combos")?;
-            for combo in list {
-                let combo = combo.as_str().ok_or("locked_bindings must be a list of combos")?;
-                locked_bindings.insert(bindings::combo_key(combo, modifier)?);
-            }
-        }
+        let locked_bindings = defaults
+            .locked_bindings
+            .iter()
+            .chain(&file.locked_bindings)
+            .map(|combo| bindings::combo_key(combo, modifier))
+            .collect::<Result<_, _>>()?;
 
-        // wm's own colors, then the file's over them.
-        let mut colors = Colors { seats: vec![[1.0; 4]], inactive: [0.0, 0.0, 0.0, 1.0] };
-        for source in [defaults.get("colors"), file.get("colors")].into_iter().flatten() {
-            colors = colors.merged(source)?;
-        }
-
-        // wm's own input settings, then the file's over them.
-        let mut input = settings::InputConfig::default();
-        for source in [defaults.get("input"), file.get("input")].into_iter().flatten() {
-            input = input.merged(source)?;
-        }
-
-        let xwayland = match file.get("xwayland") {
-            None => true,
-            Some(Value::Bool(on)) => *on,
-            Some(_) => return Err("xwayland must be true or false".into()),
-        };
-
-        let screens = match file.get("screens") {
-            None => Vec::new(),
-            Some(value) => screens::parse(value)?,
-        };
+        // wm's own colors and input settings, then the file's over them.
+        let colors =
+            Colors::deserialize(merge(&defaults.colors, &file.colors)).map_err(|err| format!("colors: {err}"))?;
+        let input = settings::InputConfig::deserialize(merge(&defaults.input, &file.input))
+            .map_err(|err| format!("input: {err}"))?
+            .check()?;
+        let screens = file.screens.as_ref().map(screens::parse).transpose()?.unwrap_or_default();
 
         Ok(Config {
             backend,
             modifier,
             seats,
-            ai_workspace,
+            ai_workspace: file.ai_workspace,
             command: flags.command.clone(),
-            startup,
-            devices,
+            startup: file.startup,
+            devices: file.devices,
             bindings,
             colors,
-            xwayland,
+            xwayland: file.xwayland.unwrap_or(true),
             input,
             locked_bindings,
             screens,
-            uncaptured_layers,
+            uncaptured_layers: file.uncaptured_layers,
             path,
             flags,
         })
