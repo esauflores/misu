@@ -72,6 +72,9 @@ For work that changes files:
 3. Wait for the user's approval. One approval covers the plan and its
    retries. New scope, new files or `misu/deep` need a new approval.
 4. Start the subagents, check their results, and report to the user.
+5. After each finished task, propose the commits: the files of each, and
+   its message. Commit only after the user verified the change and
+   approved the commits.
 
 Scale the work:
 
