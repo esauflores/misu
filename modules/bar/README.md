@@ -48,7 +48,7 @@ Plugins: `audio`, `battery`, `bluetooth`, `calendar` (the clock), `notifications
 `clipboard` (cliphist history with image thumbnails; no rail button, Super+Shift+V opens it),
 `wallpaper` (a grid of `~/Pictures/Wallpapers` over `wm`'s `misu-wall`; no rail button, Super+Shift+Q opens it),
 `keys` (the wm key bindings, searchable, Enter runs one; no rail button, Super+K opens it),
-`session` (lock, suspend (`suspend-then-hibernate`, else plain suspend), log out, restart, power off; no rail button, Super+Esc opens it),
+`session` (lock, suspend (`suspend-then-hibernate`, else plain suspend), log out, restart, power off, reset keyboard (`misu-keyboard-reset`); no rail button, Super+Esc opens it),
 `share` (what to share on a screen share, over `wm`'s `misu-share-pick`; no rail button, the portal opens it). Built-in rail widgets:
 `quick-settings` (the Misu mark), `workspaces` (5 fixed dots plus any
 extra workspaces) and `tray`.

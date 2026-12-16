@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- misu-keyboard-reset through pkexec without a password, for the user at
+     the machine: when the keyboard is stuck, nobody can type one. -->
+<policyconfig>
+  <action id="org.misu.keyboard-reset">
+    <description>Reset the built-in keyboard</description>
+    <message>Authentication is required to reset the keyboard</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/misu-keyboard-reset</annotate>
+  </action>
+</policyconfig>

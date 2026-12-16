@@ -16,6 +16,7 @@ it.
 | `misu-lock` | locks with the bar's lock screen and waits until it is up; else swaylock | Super+L, the session card, swayidle `before-sleep` |
 | `misu-shot region\|output` | screenshot to `~/Pictures/Screenshots` and the clipboard; `output` is seat 0's screen | Super+Shift+S, Print |
 | `misu-record start\|stop\|toggle\|status\|area\|audio` | records with wf-recorder to `~/Videos/Recordings` | the bar's record card, Super+Shift+R |
+| `misu-keyboard-reset` (`modules/wm/`, installed to `/usr/local/bin`) | starts the built-in keyboard's driver again (`rescan` on the i8042 KBD port), as root through pkexec with no password (polkit action `org.misu.keyboard-reset`, active session only) | the session card's "Reset keyboard" |
 | `misu-share-pick` | the portal's screen-share chooser: sources on stdin, the choice on stdout | xdg-desktop-portal-wlr (`xdpw.conf`) |
 
 ### Details

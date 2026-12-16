@@ -6,6 +6,8 @@
   snapshot.
 - Snapper snapshots around each package transaction.
 - A quiet boot.
+- Key repeat by the kernel (`atkbd.softrepeat=1`): it makes the ThinkPad
+  L14/L15 stuck-key bug rarer (see [troubleshooting.md](../troubleshooting.md)).
 - Hibernation to a swap file on btrfs.
 
 ## Packages
@@ -18,7 +20,7 @@
 | Source | Target | How |
 |---|---|---|
 | running `/proc/cmdline` | `/etc/kernel/cmdline` | written once, if empty |
-| — | `/etc/kernel/cmdline` += `quiet loglevel=3 systemd.show_status=auto rd.udev.log_level=3` | sed |
+| — | `/etc/kernel/cmdline` += `quiet loglevel=3 systemd.show_status=auto rd.udev.log_level=3 atkbd.softrepeat=1` | sed |
 | `boot/limine.conf` | the globals at the top of `$ESP/limine.conf` | replaces the lines above the first entry |
 | `$ESP/limine.conf` (first run) | `$ESP/limine.conf.pre-misu` | backup |
 | `boot/snap-pac.ini` | `/etc/snap-pac.ini` | copy; the old file kept as `.pre-misu` |
@@ -38,7 +40,7 @@ every install and uninstall; it rebuilds the initramfs and the entries.
 
 ## Uninstall
 
-- Removes: the quiet-boot words, hibernation (the drop-ins, the resume
+- Removes: the quiet-boot words, `atkbd.softrepeat=1`, hibernation (the drop-ins, the resume
   words, the swap file, `@swap`, the fstab lines), and the snapshot sync
   service.
 - Puts back `limine.conf.pre-misu` and `snap-pac.ini.pre-misu` if present.

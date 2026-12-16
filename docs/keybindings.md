@@ -37,7 +37,7 @@ seat whose keyboard pressed it.
 | Keys | Action |
 |---|---|
 | Super+K | key bindings card |
-| Super+Escape | session card (lock, suspend, log out, restart, power off) |
+| Super+Escape | session card (lock, suspend, log out, restart, power off, reset keyboard) |
 | Super+Shift+V | clipboard history |
 | Super+Shift+Q | wallpaper grid |
 | Super+Shift+H | invisible mode on or off (`misu-bar-mode toggle`) |

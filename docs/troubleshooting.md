@@ -36,6 +36,7 @@ wm msg tree                              # windows, workspaces, seats, screens, 
 | No hibernation | `/` is not btrfs, or the disk had less than the RAM size plus 20 GiB free. The boot module said so. |
 | A USB network dongle has no firmware | `intel` removed `linux-firmware`. `pacman -S linux-firmware-<vendor>`. |
 | A published Docker port is closed | That is ufw-docker. `ufw-docker allow <container> <port>`. |
+| One key repeats for ever and no other key works; the pointer still does | The ThinkPad L14/L15 EC loses the key's release (Lenovo firmware; bugs.gentoo.org/873163). Click the brand mark, then "Reset keyboard"; else suspend. `atkbd.softrepeat=1` (boot module) makes it rarer. To report it, run `sudo evtest` on `AT Translated Set 2 keyboard` before the reset: endless `MSC_SCAN` lines prove it. |
 | The Play Store refuses the device | Register it: `sudo waydroid-extras certified`. See [modules/android.md](modules/android.md). |
 
 ## The installer

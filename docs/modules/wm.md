@@ -31,6 +31,8 @@ See `modules/wm/packages.txt`. Notable:
 |---|---|---|
 | `modules/wm/misu.desktop` (`@SESSION@` = `modules/wm/bin/misu-session`) | `/usr/share/wayland-sessions/misu.desktop` | filled copy |
 | `wm/` (top level) built with cargo (`~/.cache/misu-wm-build`) | `/usr/local/bin/wm` | copy |
+| `modules/wm/misu-keyboard-reset` | `/usr/local/bin/misu-keyboard-reset` | copy (root's) |
+| `modules/wm/keyboard-reset.policy` | `/usr/share/polkit-1/actions/org.misu.keyboard-reset.policy` | copy |
 | `modules/wm/config.json` | `~/.config/wm/config.json` | link |
 | `modules/wm/fuzzel.ini` | `~/.config/fuzzel/fuzzel.ini` | link |
 | `modules/wm/xdpw.conf` | `~/.config/xdg-desktop-portal-wlr/config` | link |
@@ -49,7 +51,8 @@ None. The session starts from greetd (see [greeter.md](greeter.md)).
 
 ## Uninstall
 
-Removes the session entry, `/usr/local/bin/wm`, every link above, and the
+Removes the session entry, `/usr/local/bin/wm`, the keyboard reset and its
+policy, every link above, and the
 state files `wm-config.json`, `wm-session.json`, `bar-mode`,
 `notifications-mode`. With `--packages`, removes the packages.
 

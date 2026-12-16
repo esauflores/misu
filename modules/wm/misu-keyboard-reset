@@ -1,0 +1,19 @@
+#!/bin/sh
+# misu-keyboard-reset: starts the built-in keyboard's driver again, for when
+# its controller holds a key down for ever and every other key is dead (the
+# ThinkPad L14/L15 EC bug; suspend fixes it too). The driver lets go of the
+# held key and resets the keyboard. Runs as root through pkexec, without a
+# password (org.misu.keyboard-reset.policy): one can't type it then. The
+# session card's "Reset keyboard" calls it, with the pointer.
+set -eu
+
+[ "$(id -u)" -eq 0 ] || exec pkexec /usr/local/bin/misu-keyboard-reset
+
+found=0
+for port in /sys/bus/serio/devices/serio*; do
+  [ "$(cat "$port/description" 2>/dev/null)" = "i8042 KBD port" ] || continue
+  # No newline: serio compares the whole write with "rescan".
+  printf rescan >"$port/drvctl"
+  found=1
+done
+[ "$found" -eq 1 ] || { echo "misu-keyboard-reset: no i8042 keyboard port" >&2; exit 1; }

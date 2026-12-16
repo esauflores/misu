@@ -5,7 +5,8 @@
 
 : "${home:?}"  # set by install.sh
 
-run rm -f /usr/share/wayland-sessions/misu.desktop /usr/local/bin/wm
+run rm -f /usr/share/wayland-sessions/misu.desktop /usr/local/bin/wm /usr/local/bin/misu-keyboard-reset \
+  /usr/share/polkit-1/actions/org.misu.keyboard-reset.policy
 unlink_ours "$home/.config/wm/config.json"
 as_user rm -f "$home/.local/state/rice/wm-config.json" "$home/.local/state/rice/wm-session.json" "$home/.local/state/rice/bar-mode" "$home/.local/state/rice/notifications-mode"
 unlink_ours "$home/.config/fuzzel/fuzzel.ini"

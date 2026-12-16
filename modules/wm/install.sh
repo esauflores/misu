@@ -21,6 +21,10 @@ echo "+ install $M/wm/misu.desktop -> /usr/share/wayland-sessions/misu.desktop (
 # Crates' build scripts are code from the network, so without_sudo.
 without_sudo as_user env CARGO_TARGET_DIR="$home/.cache/misu-wm-build" cargo build --release --locked --manifest-path "$ROOT/wm/Cargo.toml"
 run install -Dm755 "$home/.cache/misu-wm-build/release/wm" /usr/local/bin/wm
+# The keyboard reset, root's own copy (the checkout is the user's), run from
+# the session card through pkexec without a password (see the script).
+run install -Dm755 "$M/wm/misu-keyboard-reset" /usr/local/bin/misu-keyboard-reset
+run install -Dm644 "$M/wm/keyboard-reset.policy" /usr/share/polkit-1/actions/org.misu.keyboard-reset.policy
 
 link "$M/wm/config.json" "$home/.config/wm/config.json"
 link "$M/wm/fuzzel.ini" "$home/.config/fuzzel/fuzzel.ini"

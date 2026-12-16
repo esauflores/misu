@@ -19,7 +19,11 @@ fi
 # A quiet boot: no kernel or service messages on the console, where they'd
 # show again between the login and the session's first frame.
 quiet_boot=(quiet loglevel=3 systemd.show_status=auto rd.udev.log_level=3)
-for word in "${quiet_boot[@]}"; do
+# Key repeat made by the kernel, not by the keyboard controller: ThinkPad L14
+# and L15 ECs sometimes lose a key's release and repeat it for ever, every
+# other key dead until a suspend (bugs.gentoo.org/873163); this makes it
+# rarer. atkbd is built in, so a command line word, not a modprobe.d option.
+for word in "${quiet_boot[@]}" atkbd.softrepeat=1; do
   if [[ -s /etc/kernel/cmdline ]] && ! grep -qw -- "$word" /etc/kernel/cmdline; then
     if (( DRY_RUN )); then echo "+ add $word to /etc/kernel/cmdline"
     else sed -i "1s/\$/ $word/" /etc/kernel/cmdline; fi

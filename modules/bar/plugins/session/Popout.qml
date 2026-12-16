@@ -8,7 +8,7 @@ import "../.."
 import qs.services
 
 // Session card (Super+Esc): the SESSION title with the uptime, then Lock,
-// Suspend, Log out, Restart and Power off. Up/Down (Tab, J/K) to move, Enter
+// Suspend, Log out, Restart, Power off and Reset keyboard. Up/Down (Tab, J/K) to move, Enter
 // or a click to run, or the action's letter. Log out, Restart and Power off
 // arm on the first press and run on the second, so a stray key ends nothing.
 // Takes the keyboard while open (keyboard: "exclusive" in index.js).
@@ -29,7 +29,10 @@ PopoutBody {
           cmd: ["sh", "-c", "systemctl suspend-then-hibernate || systemctl suspend"] },
         { key: "E", label: "Log out", icon: "logout", confirm: true, cmd: ["wm", "msg", "quit"] },
         { key: "R", label: "Restart", icon: "restart_alt", confirm: true, cmd: ["systemctl", "reboot"] },
-        { key: "P", label: "Power off", icon: "power_settings_new", confirm: true, cmd: ["systemctl", "poweroff"] }
+        { key: "P", label: "Power off", icon: "power_settings_new", confirm: true, cmd: ["systemctl", "poweroff"] },
+        // For a keyboard stuck on one key, every other key dead: clicked with
+        // the pointer, no password (see misu-keyboard-reset).
+        { key: "B", label: "Reset keyboard", icon: "keyboard", confirm: false, cmd: ["misu-keyboard-reset"] }
     ]
 
     property int current: 0

@@ -87,6 +87,7 @@ Other files in this folder (for example `scroll-colors.conf`,
 | `/etc/greetd/config.toml`, `/etc/greetd/misu/` | greeter | `.pre-misu` put back |
 | `/etc/pam.d/greetd` (marked block) | greeter | block removed |
 | `/etc/NetworkManager/conf.d/misu-iwd.conf` | base | kept |
+| `/usr/local/bin/misu-keyboard-reset`, `/usr/share/polkit-1/actions/org.misu.keyboard-reset.policy` | wm | removed |
 | `/etc/bluetooth/main.conf` (`AlwaysPairable`) | base | kept |
 | `/etc/systemd/zram-generator.conf` | base | kept |
 | `/etc/default/earlyoom` | base | removed |
