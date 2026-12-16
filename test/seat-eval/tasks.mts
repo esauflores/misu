@@ -2,7 +2,17 @@
 // seat 1 before the agent starts, what the agent is asked (OUT is the run's
 // folder), and how it is judged: check(result, report, run) gets the
 // fixture's result.json (what the app saw done) and the agent's report.
-export const tasks = [
+// A task: its id, its prompt, and its check.
+export type SeatTask = {
+  id: string;
+  covers: string;
+  prompt: string;
+  // The windows the fixture opens, if more than one.
+  windows?: number;
+  check: (result: Record<string, any>, report: string, run: { out: string }) => boolean;
+};
+
+export const tasks: SeatTask[] = [
   {
     id: 'form',
     covers: 'text fields, a drop-down, a check box, a button',

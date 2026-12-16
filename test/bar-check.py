@@ -10,14 +10,15 @@ to a busy 7 with no gaps); every card builds and fits the screen's share
 notification popups expire on their own. Leaves a screenshot of
 each card in the out dir (default: a new temp dir; printed at the end).
 
-With --review, Haiku, as in the browser eval (`claude -p`, pinned to a model), looks at
-each screenshot for what the numbers can't show: text cut off or overlapping,
-a glyph shown as its name, rows out of line. Its flags fail the run too, with
-its reason; the cost is printed (about $0.01). Optional, off by default.
+With --review, the `work` tier, through Hermes (`hermes chat -t vision`, the
+same path as the browser eval), looks at each screenshot for
+what the numbers can't show: text cut off or overlapping, a glyph shown as its
+name, rows out of line. Its flags fail the run too, with its reason; the cost
+is printed (about $0.01). Optional, off by default.
 
 Needs cage, wlr-randr, foot, quickshell, grim, notify-send, dbus-daemon and
 node, wm (the release build in wm/target if there is one, else wm on PATH),
-and claude, logged in, for --review.
+and hermes, on the `work` tier, for --review.
 usage: test/bar-check.py [--review] [out dir] [bar dir, default modules/bar]"""
 
 import json
@@ -30,14 +31,14 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-REVIEW_MODEL = "claude-haiku-5-5"  # pinned, like MODELS in test/browser-eval/run.mjs
+REVIEW_MODEL = "work"  # the cheapest tier (DeepSeek, direct at the provider), as the browser eval
 TIMEOUT = 15
 # Logged by Qt or Quickshell with no desktop session around it, not the bar.
 HARMLESS = ("qt.qpa.services", "Failed to register with host portal")
 
 review = "--review" in sys.argv
 args = [a for a in sys.argv[1:] if a != "--review"]
-for tool in ("cage", "wlr-randr", "foot", "quickshell", "grim", "notify-send", "dbus-daemon", "node") + ("claude",) * review:
+for tool in ("cage", "wlr-randr", "foot", "quickshell", "grim", "notify-send", "dbus-daemon", "node") + ("hermes",) * review:
     if not shutil.which(tool):
         sys.exit(f"bar-check: needs {tool}")
 release = ROOT / "wm/target/release/wm"
@@ -248,45 +249,56 @@ finally:
             shutil.copy(log, out / log.name)
     shutil.rmtree(tmp, ignore_errors=True)
 
-SCHEMA = {"type": "object", "required": ["images"], "properties": {"images": {"type": "array", "items": {
-    "type": "object", "required": ["file", "ok", "issue"],
-    "properties": {"file": {"type": "string"}, "ok": {"type": "boolean"}, "issue": {"type": "string"}}}}}}
-PROMPT = """You review screenshots of Misu's bar, taken by an automated test. Each
-is a 1366x768 screen: a terminal window, the bar's rail (a dark strip down the
-right edge with icons and workspace dots), and in card-<name>.png the card that
-rail button opens, beside the rail; popups.png has two notifications at the
-top. The test machine has no media playing, may have no battery, devices or
+PROMPT = """You review one screenshot of Misu's bar, taken by an automated test.
+It is a 1366x768 screen: a terminal window, the bar's rail (a dark strip down
+the right edge with icons and workspace dots), and in card-<name>.png the card
+that rail button opens, beside the rail; popups.png has two notifications at
+the top. The test machine has no media playing, may have no battery, devices or
 history, and its clock and data are arbitrary: empty lists and placeholder
 states are expected, not defects.
 
-Read every image: {files}
+The image is {files}.
 
 Flag only clear visual defects: text cut off or clipped by an edge, text or
 icons overlapping, content spilling outside its card, rows or columns out of
 line, an icon shown as a word (a Material Symbols name like "volume_up" in
 place of its glyph) or as an empty box, a card that is blank where it should
-have a title and content, text unreadable against its background. For each
-image give ok (true when it has none) and the defect in a few words ("" when
-ok)."""
+have a title and content, text unreadable against its background.
+
+Answer with only a JSON object, no other text: {{"ok": true or false, "issue": "<the defect in a few words, or \\"\\">"}}."""
 
 
 def review_shots():
     files = sorted(p.name for p in out.glob("*.png"))
-    r = subprocess.run(
-        ["claude", "-p", PROMPT.format(files=", ".join(files)), "--model", REVIEW_MODEL, "--output-format", "json",
-         "--json-schema", json.dumps(SCHEMA), "--tools", "Read", "--allowedTools", "Read",
-         "--no-session-persistence"],
-        cwd=out, capture_output=True, text=True, check=False, timeout=600)
-    try:
-        result = json.loads(r.stdout)
-        verdicts = {v["file"]: v for v in result["structured_output"]["images"]}
-    except (json.JSONDecodeError, KeyError, TypeError):
-        check("Haiku reviews the screenshots", False, (r.stdout or r.stderr)[-300:])
-        return
+    # The work tier looks at the screenshots one by one through Hermes, as the
+    # browser eval does, each named by its path for the vision tool; the
+    # answer is JSON, so no schema flag is needed.
+    verdicts, cost = {}, 0.0
+    for name in files:
+        r = subprocess.run(
+            ["hermes", "chat", "-q", PROMPT.format(files=str(out / name)),
+             "-m", REVIEW_MODEL, "-t", "vision", "-Q", "--format", "stream-json"],
+            cwd=out, capture_output=True, text=True, check=False, timeout=600)
+        answer = r.stdout
+        # stream-json: the last result event carries the answer and its cost.
+        try:
+            events = [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
+            result = next((e for e in reversed(events) if e.get("type") == "result"), {})
+            answer = result.get("text") or answer
+            cost += result.get("tokens", {}).get("cost") or 0
+        except (json.JSONDecodeError, AttributeError):
+            pass
+        # The answer is JSON as asked; find its object first to last brace.
+        try:
+            verdict = json.loads(answer[answer.index("{"):answer.rindex("}") + 1])
+            verdicts[name] = {"ok": bool(verdict.get("ok")), "issue": verdict.get("issue") or ""}
+        except (ValueError, json.JSONDecodeError, KeyError):
+            check(f"Haiku reviews the screenshots: {name}", False, (answer or r.stderr)[-300:])
+            return
     for name in files:
         v = verdicts.get(name)
         check(f"looks right (Haiku): {name}", bool(v and v["ok"]), v["issue"] if v else "not reviewed")
-    print(f"      review: {REVIEW_MODEL}, ${result.get('total_cost_usd') or 0:.3f}")
+    print(f"      review: {REVIEW_MODEL} (Hermes), ${cost:.3f}")
 
 
 if review and not any(n.startswith(("loads", "the bar")) for n in failures):

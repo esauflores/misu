@@ -48,42 +48,45 @@ count.
 ## Agent tools
 
 The tools are in `modules/wm/ai/`, linked into `~/.local/bin`. Their skills
-are in `modules/wm/skills/`, linked into `~/.agents/skills` (Codex, Hermes)
-and `~/.claude/skills` (Claude Code). The skill is the usage reference; this
-table is only the map.
+are in `modules/wm/skills/`, linked into `~/.agents/skills`, which Hermes
+reads. The skill is the usage reference; this table is only the map.
 
 | Tool | Drives | Notes |
 |---|---|---|
 | `misu-ai-seat` | seat `MISU_AI_SEAT` (default 1, never 0) | `open`, `list`, `focus`, pointer and keys, `view` (the focused window as text from the accessibility tree, with points to click), `shot`, `workspace`; anything else goes to `wm msg seat N` |
 | `misu-ai-browser` | the seat's own Brave profile, over DevTools | trusted input events; screenshots off screen too |
 | `misu-ai-editor` | a separate Zed for each agent seat (`~/.cache/misu-agent-zed-N`) | the user's settings, themes, extensions linked; trusted projects copied |
-| `misu-ai-browser-headless` | Obscura, headless (no window, no seat) | code mode (after Cloudflare's): one script for each step against a typed page API, through the MCP tool `run_script` or `do 'SCRIPT'`; it runs in `node --permission`, and the agent reads back only its logs and what changed; a daemon holds a page for each agent and shims dialogs, drag and drop, pointermove, named form fields, Files over postMessage |
 | `misu-ai-metrics [section…]` | nothing (read only) | JSON: frame pacing (`wm msg stats peek`), CPU, memory, temperature, battery, GPU, top processes, session errors |
 
-`misu-ai-seat-view.py` makes the `view` text. `task-agent.mjs` is the code
-that the four `task` commands share (options, system prompt, cache, Claude
-or Codex, report); `misu-ai-seat-task.mjs` and `misu-ai-editor-task.mjs` add
-what is their own.
+`misu-ai-seat-view.py` makes the `view` text. `task-agent.mts` is the code
+that the three `task` commands share (options, system prompt, toolsets,
+the Hermes call, report); `misu-ai-seat-task.mts` and
+`misu-ai-editor-task.mts` add what is their own.
 
 ## Task agents
 
-`misu-ai-seat`, `misu-ai-browser`, `misu-ai-browser-headless` and
-`misu-ai-editor` each have a `task "TASK"` command. It gives a whole task to
-a clean agent of its own: `claude -p` on Haiku, or
-`codex exec --model luna`. Both get the same prompt.
+`misu-ai-seat`, `misu-ai-browser` and `misu-ai-editor` each have a
+`task "TASK"` command. It gives a whole task to a clean Hermes agent of its
+own: `hermes chat`, on the `work` tier (DeepSeek, direct at the provider)
+unless `--model` names another tier, and with `--effort` for its reasoning.
+Hermes is the only agent tool: Claude Code and Codex are not the task agents.
 
-- Its system prompt is the skill's `task.md` plus the skill from its first
+- Its query opens with the skill's `task.md` and the skill from its first
   heading on.
-- It has Bash only for its own command (the editor's also has the file
-  tools in the caller's folder). No MCP, hooks or git status.
+- It starts from an empty folder (the editor's task: the caller's folder),
+  with `--ignore-rules`: no rules, SOUL.md, memory or skills of the user's.
+  Its toolsets are only what its command needs: `terminal`, plus `file` for
+  the editor and `vision` for the seat's screenshots.
+- It runs without `--yolo`. A one-shot session gets `single_query_mode:
+  deny`, so smart approval passes a safe command and blocks a dangerous one.
 - The browser's task opens the task's page first and closes its tabs after.
   The editor's task gets what Zed shows before it starts. The seat's task
   gets the windows on its workspace and the focused window's view.
 - `misu-ai-seat task` and `misu-ai-editor task` claim a free agent seat with
   a lock in `$XDG_RUNTIME_DIR/misu-ai-seat/`, so several tasks run at once.
 - Each skill's description tells callers to use the task agent first.
-- Codex is optional on this machine. Without a ChatGPT plan, a
-  `--model luna` failure is normal.
+- The report ends with the tier, the tool calls and the tokens, not a price:
+  the provider plans and the Claude plan bill differently.
 
 ## Measuring the tools
 

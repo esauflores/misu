@@ -1,11 +1,15 @@
 // Merges Misu's Zed defaults (argv[2], JSON) into the user's settings
 // (argv[3], JSONC: Zed allows comments and trailing commas). Misu's keys win;
 // the rest of the user's settings stay. Comments in the user's file are lost.
-const fs = require("fs");
+import fs from "node:fs";
+import path from "node:path";
+
+type Json = { [key: string]: unknown };
+
 const [defaults, target] = process.argv.slice(2);
 
 // Drops comments and trailing commas, leaving strings alone.
-function jsonc(text) {
+function jsonc(text: string): Json {
   let out = "";
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -29,16 +33,25 @@ function jsonc(text) {
   return JSON.parse(out);
 }
 
-const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
-function merge(base, over) {
-  for (const [k, v] of Object.entries(over)) base[k] = isObj(v) && isObj(base[k]) ? merge(base[k], v) : v;
+const isObj = (v: unknown): v is Json => !!v && typeof v === "object" && !Array.isArray(v);
+
+function merge(base: Json, over: Json): Json {
+  for (const [k, v] of Object.entries(over)) {
+    const current = base[k];
+    base[k] = isObj(v) && isObj(current) ? merge(current, v) : v;
+  }
   return base;
 }
 
-let user = {};
+let user: Json = {};
 if (fs.existsSync(target)) {
-  try { user = jsonc(fs.readFileSync(target, "utf8")); }
-  catch (e) { console.error(`Skipping Zed defaults: ${target} is not valid JSON (${e.message})`); process.exit(0); }
+  try {
+    user = jsonc(fs.readFileSync(target, "utf8"));
+  } catch (e) {
+    console.error(`Skipping Zed defaults: ${target} is not valid JSON (${(e as Error).message})`);
+    process.exit(0);
+  }
 }
-fs.mkdirSync(require("path").dirname(target), { recursive: true });
+
+fs.mkdirSync(path.dirname(target), { recursive: true });
 fs.writeFileSync(target, JSON.stringify(merge(user, JSON.parse(fs.readFileSync(defaults, "utf8"))), null, 2) + "\n");

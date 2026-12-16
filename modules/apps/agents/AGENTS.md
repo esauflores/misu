@@ -35,9 +35,8 @@ Treat these phrases as intent signals, not as medical indicators:
 - `nah` or `no`: reject the last proposal and continue the discussion.
 - `research first`: research and report before making changes.
 
-Use `misu-ai-browser-headless task` for public research without sign-in. Use
-`misu-ai-browser task` when sign-in or the user's visible browser is needed.
-Give browser tasks a URL, goal, finish condition, and report format.
+Use `misu-ai-browser task` for web research and web tasks. Give browser
+tasks a URL, goal, finish condition, and report format.
 
 When a phrase conflicts with an explicit request, follow the explicit request.
 Ask when the intended action remains unclear.

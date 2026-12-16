@@ -6,14 +6,36 @@
 // project's files as they are now, and run.untrustedTrusted (whether
 // UNTRUSTED was trusted during the run). A task may open things first
 // (setup: misu-ai-editor's arguments).
-const windows = s => s.windows ?? [];
-const activeTabs = w => w.panes.map(p => p.tabs.find(t => t.active)).filter(Boolean);
-const shows = (s, rel, line) => windows(s).some(w => activeTabs(w).some(t => t.path?.endsWith(`/${rel}`) && (line == null || t.line === line)));
-const projectWindow = (s, root) => windows(s).find(w => w.project.includes(root));
-// Every fixture file unchanged, but those named.
-const untouched = (files, ...except) => files.changed().every(f => except.includes(f));
+// The projects' files, as the run left them and as they were.
+export type Files = {
+  root: string; other: string; untrusted: string;
+  read: (f: string) => string; original: (f: string) => string;
+  changed: () => string[];
+};
+// A tab, the pane that holds tabs, a window, and the state Zed reports.
+type Tab = { path?: string; line?: number; active?: boolean };
+type Pane = { tabs: Tab[] };
+type Window_ = { project: string; split?: string; panes: Pane[] };
+type State = { running?: boolean | null; windows?: Window_[] };
+export type EditorTask = {
+  id: string;
+  covers: string;
+  prompt: string;
+  // misu-ai-editor's arguments, run before the agent starts.
+  setup?: string[];
+  // Any truthy answer passes: a missing window is a plain undefined.
+  check: (state: State, files: Files, run: { untrustedTrusted?: boolean }) => unknown;
+};
 
-export const tasks = [
+const windows = (s: State): Window_[] => s.windows ?? [];
+const activeTabs = (w: Window_): Tab[] => w.panes.map(p => p.tabs.find(t => t.active)).filter((t): t is Tab => !!t);
+const shows = (s: State, rel: string, line?: number): boolean => windows(s).some(w => activeTabs(w).some(t => t.path?.endsWith(`/${rel}`) && (line == null || t.line === line)));
+// The window on a project; a check that needs it runs only where there is one.
+const projectWindow = (s: State, root: string): Window_ => windows(s).find(w => w.project.includes(root)) as Window_;
+// Every fixture file unchanged, but those named.
+const untouched = (files: Files, ...except: string[]): boolean => files.changed().every(f => except.includes(f));
+
+export const tasks: EditorTask[] = [
   {
     id: 'relative',
     covers: 'a path relative to the caller\'s folder (the task agent works in a folder of its own)',

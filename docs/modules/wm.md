@@ -39,11 +39,10 @@ See `modules/wm/packages.txt`. Notable:
 | `modules/wm/portals.conf` | `~/.config/xdg-desktop-portal/portals.conf` | link |
 | each executable in `modules/wm/bin/`, `modules/wm/ai/` | `~/.local/bin/<name>` | link |
 | each `modules/wm/skills/<name>/` | `~/.agents/skills/<name>` | link |
-| `~/.agents/skills/<name>` | `~/.claude/skills/<name>` | link |
 
 Before it links, the install removes links to commands and skills that the
-checkout no longer has, and the old `~/.claude/agents`, `~/.codex/agents`
-links.
+checkout no longer has, an older install's `~/.claude/skills` links to them,
+and the old `~/.claude/agents`, `~/.codex/agents` links.
 
 ## Services
 

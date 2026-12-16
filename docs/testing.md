@@ -36,17 +36,35 @@ with the procedure.
 
 | Eval | Tool | Skill | Runs in |
 |---|---|---|---|
-| `test/browser-eval/run.mjs` | `misu-ai-browser` (`--tool headless`: `misu-ai-browser-headless`) | `browser-eval` | `~/.cache/misu-browser-eval/` |
-| `test/browser-eval/headless-check.mjs` | `misu-ai-browser-headless`, without a model | `browser-eval` | — |
-| `test/editor-eval/run.mjs` | `misu-ai-editor` | `editor-eval` | `~/.cache/misu-zed-eval/` |
-| `test/seat-eval/run.mjs` | `misu-ai-seat` (GTK 4 fixture `fixtures/app.py`) | `seat-eval` | `~/.cache/misu-seat-eval/` |
+| `test/browser-eval/run.mts` | `misu-ai-browser` | `browser-eval` | `~/.cache/misu-browser-eval/` |
+| `test/editor-eval/run.mts` | `misu-ai-editor` | `editor-eval` | `~/.cache/misu-zed-eval/` |
+| `test/seat-eval/run.mts` | `misu-ai-seat` (GTK 4 fixture `fixtures/app.py`) | `seat-eval` | `~/.cache/misu-seat-eval/` |
 
-The three runners share `test/eval.mjs`: the models, the transcripts, the
+The three runners share `test/eval.mts`: the models, the transcripts, the
 score table, `--compare` and the history. Shared options: `--model M`
 (`fable`, `opus`, `sonnet`, `haiku`, `luna`),
 `--repeat N`, `--score DIR`, `--compare NAME=RUN… NAME=RUN…`. Each run
 appends a line to `history.jsonl`. The state of each eval is in its
 `HANDOFF.md` and `OPTIMIZATIONS.md`.
+
+## TypeScript, without a build step
+
+The Node scripts (`test/*.mts`, `modules/wm/ai/*.mts`,
+`modules/apps/zed/*.mts`) are TypeScript that Node runs directly, by
+stripping the types. There is no build step. The root `package.json` only
+marks the tree as ESM and names `typescript` and `@types/node` for `tsc`;
+nothing imports it at run time. Use the `.mts` extension, not `.ts`: an
+`.mts` file is ESM whatever the nearest `package.json` says, so top-level
+`await` and `import.meta` always work. Keep the types erasable: no `enum`, no
+parameter properties, no `namespace`. An import names the extension
+(`import { x } from './eval.mts'`). An extensionless command (like
+`misu-ai-browser`) stays plain JavaScript, because Node does not strip an
+extensionless file.
+
+`node --check FILE` checks the syntax. To check the types, run `tsc` from a
+folder outside the repo, with `@types/node`, `strict` and
+`erasableSyntaxOnly`: the last one fails the check if a type stops being
+erasable.
 
 ## The KVM VM
 

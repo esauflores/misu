@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Not an npm project: this file only marks the tree as ESM and lets tsc find @types/node for the .mts scripts. Nothing here is imported at run time.",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}

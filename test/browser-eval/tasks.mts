@@ -2,11 +2,20 @@
 // site's address) and how its submissions are judged. A task passes when
 // check(submissions) returns true, submissions being that task's
 // recorded POSTs in order ({ data } each).
-const last = subs => subs.at(-1)?.data ?? {};
-const list = v => [].concat(v ?? []).sort();
-const fixture = name => new URL(`fixtures/${name}`, import.meta.url).pathname;
+export type Submission = { data: Record<string, any> };
+export type Task = {
+  id: string;
+  smoke?: boolean;
+  covers: string;
+  prompt: string;
+  check: (subs: Submission[]) => boolean;
+};
 
-export const tasks = [
+const last = (subs: Submission[]): Record<string, any> => subs.at(-1)?.data ?? {};
+const list = (v: string | string[] | undefined): string[] => ([] as string[]).concat(v ?? []).sort();
+const fixture = (name: string): string => new URL(`fixtures/${name}`, import.meta.url).pathname;
+
+export const tasks: Task[] = [
   {
     id: 'order',
     smoke: true,

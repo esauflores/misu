@@ -209,7 +209,7 @@ case ${1-} in
   -h|--help|help) sed -n '2,/^# misu-ai-editor quit/{s/^# \{0,1\}//p}' "$0"; exit ;;
   task) shift
     [[ -z ${MISU_AI_EDITOR_TASK-} ]] || { echo "misu-ai-editor: you are the task agent: do the task yourself with the other commands" >&2; exit 2; }
-    exec node "$(dirname "$(realpath "$0")")/misu-ai-editor-task.mjs" "$@" ;;
+    exec node "$(dirname "$(realpath "$0")")/misu-ai-editor-task.mts" "$@" ;;
   state) shift; state "$@"; exit ;;
   split) shift; split "$@"; exit ;;
   close) shift; close "$@"; exit ;;
@@ -249,11 +249,19 @@ if [[ -f $theirs ]] && command -v sqlite3 >/dev/null; then
   fi
   # As a URI, read-only: its own %, ? and # escaped.
   uri=${theirs//%/%25} uri=${uri//\?/%3F} uri=${uri//#/%23}
+  # Only the columns the agent's older table has too (Zed renamed them).
+  theirs_cols=$(sqlite3 -readonly "$theirs" "SELECT group_concat(name) FROM pragma_table_info('trusted_worktrees');")
+  ours_cols=$(sqlite3 -readonly "$ours" "SELECT group_concat(name) FROM pragma_table_info('trusted_worktrees');")
+  cols=$(
+    tr ',' '\n' <<<"$theirs_cols" | while read -r c; do
+      [[ -n $c && ",$ours_cols," == *",$c,"* && $c != trust_id ]] && echo "$c"
+    done | paste -sd, -
+  )
+  [[ -n $cols ]] || { echo "misu-ai-editor: trusted_worktrees columns do not match the user's; delete $ours" >&2; exit 1; }
   sqlite3 -cmd '.timeout 2000' "$ours" "ATTACH $(quote "file:$uri?mode=ro") AS theirs;
-    INSERT INTO trusted_worktrees (absolute_path, user_name, host_name)
-    SELECT absolute_path, user_name, host_name FROM theirs.trusted_worktrees t
-    WHERE NOT EXISTS (SELECT 1 FROM trusted_worktrees o WHERE o.absolute_path IS t.absolute_path
-      AND o.user_name IS t.user_name AND o.host_name IS t.host_name);"
+    INSERT INTO trusted_worktrees ($cols)
+    SELECT $cols FROM theirs.trusted_worktrees t
+    WHERE NOT EXISTS (SELECT 1 FROM trusted_worktrees o WHERE o.absolute_path IS t.absolute_path);"
 fi
 
 # The project a file belongs to: the nearest folder above it with a .git, or

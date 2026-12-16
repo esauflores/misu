@@ -5,7 +5,7 @@ description: Measure how well agents work in GUI apps on their own seat with mis
 
 # Seat eval
 
-`test/seat-eval/run.mjs` opens each task's fixture window
+`test/seat-eval/run.mts` opens each task's fixture window
 (`fixtures/app.py TASK OUT`, GTK 4, which takes every seat's input) on
 seat 1, then sends the task as a plain request to `misu-ai-seat task` (one
 prompt for every model: Haiku in Claude, `--model luna` in Codex). A task
@@ -14,11 +14,11 @@ value to read, the agent's report; its `RESULT:` line is compared with
 that, not trusted.
 
 ```sh
-test/seat-eval/run.mjs                        # 8 tasks, 2 runs each (about 2 minutes, $0.015)
-test/seat-eval/run.mjs --repeat 1 save-dialog
-test/seat-eval/run.mjs --score DIR            # score a finished run again (after changing a check)
-MISU_SEAT_EVAL_VARIANT=NAME test/seat-eval/run.mjs              # label a change being measured
-test/seat-eval/run.mjs --compare before=RUN,RUN after=RUN,RUN --tasks   # cost index, per task
+test/seat-eval/run.mts                        # 8 tasks, 2 runs each (about 2 minutes, $0.015)
+test/seat-eval/run.mts --repeat 1 save-dialog
+test/seat-eval/run.mts --score DIR            # score a finished run again (after changing a check)
+MISU_SEAT_EVAL_VARIANT=NAME test/seat-eval/run.mts              # label a change being measured
+test/seat-eval/run.mts --compare before=RUN,RUN after=RUN,RUN --tasks   # cost index, per task
 ```
 
 Runs go one at a time (agents share seat 1's focus); fixture windows open
@@ -45,6 +45,6 @@ you're sure of with `&&`, ending in `view`" took it to −66% (392k → 135k,
 ## Adding a task
 
 Add a window to `fixtures/app.py` (a builder in `BUILD`, recording with
-`record(...)`) and an entry to `tasks.mjs`: `prompt` (OUT becomes the
+`record(...)`) and an entry to `tasks.mts`: `prompt` (OUT becomes the
 run's folder), `windows` when it opens more than one, and
 `check(result, report, run)`.

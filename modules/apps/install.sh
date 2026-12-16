@@ -124,7 +124,7 @@ if (( DRY_RUN )); then
   echo "+ merge $M/apps/zed/settings.json into $home/.config/zed/settings.json"
 else
   as_user env -C "$home" HOME="$home" mise exec -- node \
-    "$M/apps/zed/merge-settings.js" "$M/apps/zed/settings.json" "$home/.config/zed/settings.json"
+    "$M/apps/zed/merge-settings.mts" "$M/apps/zed/settings.json" "$home/.config/zed/settings.json"
 fi
 link "$home/.local/state/rice/zed-theme.json" "$home/.config/zed/themes/misu.json"
 # Brave Origin's policies win over every profile's settings: no built-in

@@ -5,7 +5,7 @@ description: Measure how well agents work in their own Zed with misu-ai-editor t
 
 # Zed eval
 
-`test/editor-eval/run.mjs` sends each task in `tasks.mjs` as a plain request
+`test/editor-eval/run.mts` sends each task in `tasks.mts` as a plain request
 to `misu-ai-editor task` (one prompt for every model: Haiku in Claude,
 `--model luna` in Codex), run from a fresh copy of `fixtures/` with a Zed
 instance of its own (`MISU_AI_EDITOR_DIR`), as a caller's Bash call would.
@@ -14,11 +14,11 @@ A task passes only on what that Zed shows afterwards
 line is compared with that, not trusted.
 
 ```sh
-test/editor-eval/run.mjs                        # every task, 2 runs each through misu-ai-editor task (about 3 minutes, $0.01)
-test/editor-eval/run.mjs --model luna           # the same in Codex (cost at API prices)
-test/editor-eval/run.mjs --repeat 1 side-by-side
-test/editor-eval/run.mjs --score DIR            # print a finished run again (after changing a check)
-test/editor-eval/run.mjs --compare before=RUN after=RUN --tasks   # cost index, cache split, per task
+test/editor-eval/run.mts                        # every task, 2 runs each through misu-ai-editor task (about 3 minutes, $0.01)
+test/editor-eval/run.mts --model luna           # the same in Codex (cost at API prices)
+test/editor-eval/run.mts --repeat 1 side-by-side
+test/editor-eval/run.mts --score DIR            # print a finished run again (after changing a check)
+test/editor-eval/run.mts --compare before=RUN after=RUN --tasks   # cost index, cache split, per task
 ```
 
 Runs go one at a time: agents share seat 1's keyboard focus, so two at once
@@ -36,7 +36,7 @@ is reported as not run, not as the agent's failure.
 
 ## Adding a task
 
-Add an entry to `tasks.mjs`: `prompt` (a plain request; PROJ, OTHER and
+Add an entry to `tasks.mts`: `prompt` (a plain request; PROJ, OTHER and
 UNTRUSTED become the projects' paths), optional `setup` (misu-ai-editor
 arguments run first) and `check(state, files, run)`. Projects under the home
 folder are trusted (the user trusts it); UNTRUSTED is in the temp folder.

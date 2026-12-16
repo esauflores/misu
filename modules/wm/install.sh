@@ -35,15 +35,16 @@ for link_ in "$home"/.local/bin/*; do
   target=$(readlink "$link_" || true)
   if [[ -L $link_ && ($target == "$M/wm/bin/"* || $target == "$M/wm/ai/"*) && ! -e $link_ ]]; then as_user rm "$link_"; fi
 done
-# bin holds the desktop's commands, ai the agents' (misu-ai-*; misu-ai-editor-task.mjs, not executable, is misu-ai-editor task's code).
+# bin holds the desktop's commands, ai the agents' (misu-ai-*; misu-ai-editor-task.mts, not executable, is misu-ai-editor task's code).
 for f in "$M"/wm/bin/* "$M"/wm/ai/*; do
   [[ -f $f && -x $f ]] || continue
   link "$f" "$home/.local/bin/${f##*/}"
 done
 # Agent skills (skills/<name>/SKILL.md): how AI agents use the misu-* commands,
-# e.g. misu-ai-seat for independent input and screenshots. ~/.agents/skills holds them (Codex and Hermes
-# read it); ~/.claude/skills gets a link per skill to it, so the rest of that
-# folder stays the user's. Links to skills the checkout no longer has go first.
+# e.g. misu-ai-seat for independent input and screenshots. ~/.agents/skills
+# holds them, and Hermes reads it (skills.external_dirs). Links to skills the
+# checkout no longer has go first; an old ~/.claude/skills link of ours goes
+# with them.
 for link_ in "$home"/.agents/skills/*; do
   [[ -L $link_ && $(readlink "$link_") == "$M/wm/skills/"* && ! -e $link_ ]] || continue
   name=${link_##*/}
@@ -54,10 +55,9 @@ for skill in "$M"/wm/skills/*/; do
   skill=${skill%/}
   name=${skill##*/}
   link "$skill" "$home/.agents/skills/$name"
-  link "$home/.agents/skills/$name" "$home/.claude/skills/$name"
 done
-# Subagents are gone (misu-ai-browser task and misu-ai-editor task are commands, for Claude Code and
-# Codex alike): links to the agents/ folder the checkout had go.
+# Subagents are gone (misu-ai-browser task and misu-ai-editor task are
+# commands, for Hermes): links to the agents/ folder the checkout had go.
 for link_ in "$home"/.claude/agents/*.md "$home"/.codex/agents/*.toml; do
   [[ -L $link_ && $(readlink "$link_") == "$M/wm/agents/"* ]] || continue
   as_user rm "$link_"

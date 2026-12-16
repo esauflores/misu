@@ -2,7 +2,7 @@
 
 `misu-ai-editor task "TASK"` hands a Zed task to a small clean agent: one prompt
 for every model, `modules/wm/skills/misu-ai-editor/task.md` with the skill from
-its first heading on, run by `modules/wm/ai/misu-ai-editor-task.mjs` in Claude
+its first heading on, run by `modules/wm/ai/misu-ai-editor-task.mts` in Claude
 (Haiku, the default) or Codex (`--model luna`). This file says what makes it
 cheap and reliable, why the tool works as it does, and how to measure a
 change. Git history keeps the rounds that led here.
@@ -95,15 +95,15 @@ into the tool as `task`, with one skill, it costs the same (cost index
 ## Measuring a change
 
 As `test/browser-eval/OPTIMIZATIONS.md` (Measuring a change) sets out, with
-these differences: the suite is all 9 tasks × 2, `run.mjs`'s default; runs
+these differences: the suite is all 9 tasks × 2, `run.mts`'s default; runs
 go one at a time (agents share seat 1's keyboard focus), about 3 minutes
 each; and the cost index is judged without the first request's cache
 writes ("without first writes"), which `claude -p` pays for its own
 context, not the tool's.
 
 ```sh
-test/editor-eval/run.mjs                          # haiku; --model luna for Codex
-test/editor-eval/run.mjs --compare control=RUN,RUN variant=RUN,RUN --tasks
+test/editor-eval/run.mts                          # haiku; --model luna for Codex
+test/editor-eval/run.mts --compare control=RUN,RUN variant=RUN,RUN --tasks
 ```
 
 A task passes on what that Zed shows (`state --json`) and on the files,

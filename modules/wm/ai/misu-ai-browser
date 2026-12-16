@@ -6,7 +6,7 @@
 // events, so it needs neither the seat's pointer nor focus, and screenshots
 // work off screen too. Run without arguments for usage.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { namedDirs, options, run as runAgent, systemPrompt } from './task-agent.mjs';
+import { namedDirs, options, run as runAgent, systemPrompt } from './task-agent.mts';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve as resolvePath } from 'node:path';
 
@@ -2401,17 +2401,14 @@ function logged(code, error) {
 }
 
 // misu-ai-browser task [--model M] [--effort E] [--no-open] [--timeout MIN] TASK…
-// (or the task on stdin): one web task done by its own clean agent, its
-// report printed. Claude (Haiku by default) or, with --model luna (any
-// gpt-*), Codex, with the same prompt: skills/misu-ai-browser/task.md and
-// this skill from its first heading on, as its whole system prompt, from an
-// empty folder outside git (no git status, CLAUDE.md, connectors, hooks of
-// yours), Bash allowed only for misu-ai-browser, and a tab set of its own,
-// closed when it ends but the tabs it kept (a sign-in for the user). The
-// task's first URL is opened before it starts, so its first turn acts.
-// Cache: the first call in an hour writes the shared prefix (prompt, skill,
-// tools) to the 1-hour cache (2x); the others use the 5-minute one (1.25x)
-// and read it. MISU_BROWSER_TASK_TRANSCRIPT=FILE keeps the session's stream;
+// (or the task on stdin): one web task done by its own clean Hermes agent
+// (the `work` tier by default; `--model` takes another tier), its report
+// printed: skills/misu-ai-browser/task.md and this skill from its first
+// heading on as the query's opening, from an empty folder (no rules,
+// SOUL.md, memory or skills of yours), the terminal toolset, and a tab set
+// of its own, closed when it ends but the tabs it kept (a sign-in for the
+// user). The task's first URL is opened before it starts, so its first turn
+// acts. MISU_BROWSER_TASK_TRANSCRIPT=FILE keeps the session's stream;
 // MISU_BROWSER_STATE set by the caller is the tab set (the eval's).
 async function task(argv) {
   if (process.env.MISU_BROWSER_TASK) fail('you are the task agent: do the task yourself with the other commands', 2);
@@ -2438,9 +2435,10 @@ async function task(argv) {
   const tt = { open: Date.now() - T0 };
   await runAgent('misu-ai-browser', o, {
     system: systemPrompt('misu-ai-browser'),
-    tools: ['--tools', 'Bash', '--allowedTools', 'Bash(misu-ai-browser *)', 'Bash(misu-ai-browser:*)'],
+    // Terminal, for the misu-ai-browser commands. The skill says what to run.
+    toolsets: 'terminal',
     dirs,
-    codexHint: 'Run misu-ai-browser commands with your shell tool.',
+    hint: 'Run misu-ai-browser commands with your shell tool.',
     env,
     transcript: process.env.MISU_BROWSER_TASK_TRANSCRIPT,
     onData: d => { tt.first ??= Date.now() - T0; if (/"type":"result"/.test(d)) tt.result ??= Date.now() - T0; },

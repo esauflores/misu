@@ -16,9 +16,7 @@ provider routing and delegation.
 
 ## Packages
 
-See `modules/apps/packages.txt`. Notable: `obscura-browser-bin` (the
-headless browser of `misu-ai-browser-headless`), `ripgrep` (Codex's
-search), `qemu-desktop` and `socat` (`test/vm.sh`), `localsend-bin`.
+See `modules/apps/packages.txt`. Notable: `ripgrep` (search), `qemu-desktop` and `socat` (`test/vm.sh`), `localsend-bin`.
 
 The AI CLIs (`claude`, `codex`), Node, bun, uv, `bw` and `shellcheck` come
 from mise: `modules/apps/mise/config.toml`. `mise up` updates them.
@@ -39,7 +37,7 @@ from mise: `modules/apps/mise/config.toml`. `mise up` updates them.
 | Archify (`npx skills add https://archify.si`) | `~/.agents/skills/archify`, `~/.claude/skills/archify` | copy, then `apps/archify/skin` |
 | obra/superpowers, mattpocock/skills | `~/.agents/skills/…`, `~/.claude/skills/…` | copy (`npx skills add`) |
 | `apps/hidden.desktop` | `~/.local/share/applications/<app>.desktop` | link, for each hidden app |
-| `apps/zed/settings.json` | `~/.config/zed/settings.json` | merged (`merge-settings.js`); Misu's keys win |
+| `apps/zed/settings.json` | `~/.config/zed/settings.json` | merged (`merge-settings.mts`); Misu's keys win |
 | `~/.local/state/rice/zed-theme.json` | `~/.config/zed/themes/misu.json` | link |
 | `apps/brave/policies.json` | `/etc/brave/policies/managed/misu.json` | copy |
 | `apps/brave/brave-origin-flags.conf` | `~/.config/brave-origin-flags.conf` | link |

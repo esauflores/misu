@@ -17,7 +17,6 @@ belongs to the user; the installer does not replace it.
 | `~/.config/xdg-desktop-portal/portals.conf` | `modules/wm/portals.conf` | wm |
 | `~/.local/bin/misu-*` | `modules/wm/bin/*`, `modules/wm/ai/*` | wm |
 | `~/.agents/skills/<misu skill>` | `modules/wm/skills/<name>` | wm |
-| `~/.claude/skills/<misu skill>` | `~/.agents/skills/<name>` | wm |
 | `~/.config/quickshell/misu` | `modules/bar` | bar |
 | `~/.config/matugen` | `modules/theme/matugen` | theme |
 | `~/.config/gtk-3.0/settings.ini`, `gtk.css` | `modules/theme/gtk-3.0/` | theme |
@@ -58,7 +57,6 @@ Other files in this folder (for example `scroll-colors.conf`,
 | `misu-share.XXXXXX/` | one share request: `options`, `thumb-N.jpg`, `answer` FIFO |
 | `misu-ai-seat/` | the agent seats' task locks |
 | `misu-ai-seat.png` | `misu-ai-seat shot`'s default file |
-| `misu-ai-browser-headless/` | the headless browser daemon's state |
 
 ## Caches
 

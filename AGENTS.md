@@ -18,9 +18,8 @@ Treat these phrases as intent signals, not as medical indicators:
 - `ok`, `yep`, `agree`, or `add it`: approve the last clear proposal.
 - `nah` or `no`: reject the last proposal and continue the discussion.
 - `research first`: research and report before making changes. Use
-  `misu-ai-browser-headless task` for public pages without sign-in. Use
-  `misu-ai-browser task` when sign-in or the user's visible browser is needed.
-  Give the task a URL, goal, finish condition, and report format.
+  `misu-ai-browser task` for web pages. Give the task a URL, goal, finish
+  condition, and report format.
 
 When a phrase conflicts with an explicit request, follow the explicit request.
 Ask when the intended action remains unclear.

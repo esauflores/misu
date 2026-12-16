@@ -17,15 +17,23 @@
 #   shot [FILE]             a screenshot of your seat's view; prints where
 #   workspace               go back to your own workspace
 #   anything else           passed on to wm msg seat N (animations off, …)
-#   task "TASK"             a whole GUI task done by its own clean agent (Haiku,
-#                           or --model luna in Codex) on a free agent seat (or
-#                           MISU_AI_SEAT's), so several run at once; prints its
-#                           report and cost
+#   task "TASK"             a whole GUI task done by its own clean Hermes agent
+#                           (the `work` tier, or --model another tier; --effort,
+#                           --timeout) on a free agent seat (or MISU_AI_SEAT's),
+#                           so several run at once; prints its report and tokens
 set -euo pipefail
 given=${MISU_AI_SEAT-}
 export MISU_AI_SEAT=${MISU_AI_SEAT:-1}
 [[ $MISU_AI_SEAT =~ ^[1-9][0-9]*$ ]] || { echo "misu-ai-seat: MISU_AI_SEAT must be an agent seat (1 or more), not $MISU_AI_SEAT" >&2; exit 2; }
 seat() { exec wm msg seat "$MISU_AI_SEAT" "$@"; }
+
+# The view is GTK's (PyGObject), which the PATH's python3 may not have: an
+# agent's shell can get Hermes's own Python, without gi. The system Python has
+# it, so take the first python3 that imports gi.
+py=python3
+for p in /usr/bin/python3 "$(command -v python3)"; do
+  if "$p" -c 'import gi' 2>/dev/null; then py=$p; break; fi
+done
 
 # Claim the first agent seat no other task holds (a lock held until the task
 # ends; a crash lets it go). Waits while every seat is busy.
@@ -49,17 +57,17 @@ case ${1-} in
   # (QGIS) and Chromium only do when told to, or when the whole session is.
   open) shift; (( $# )) || { echo 'usage: misu-ai-seat open COMMAND…' >&2; exit 2; }
     seat spawn env QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 ACCESSIBILITY_ENABLED=1 "$@" ;;
-  list) exec python3 "$(dirname "$(realpath "$0")")/misu-ai-seat-view.py" --list ;;
+  list) exec "$py" "$(dirname "$(realpath "$0")")/misu-ai-seat-view.py" --list ;;
   focus) seat focus-window "${2:?usage: misu-ai-seat focus WINDOW_ID}" ;;
   move) shift; seat pointer "$@" ;;
-  click|double-click|fill|type|key|scroll) exec python3 "$(dirname "$(realpath "$0")")/misu-ai-seat-view.py" --act "$@" ;;
-  view) shift; exec python3 "$(dirname "$(realpath "$0")")/misu-ai-seat-view.py" "$@" ;;
+  click|double-click|fill|type|key|scroll) exec "$py" "$(dirname "$(realpath "$0")")/misu-ai-seat-view.py" --act "$@" ;;
+  view) shift; exec "$py" "$(dirname "$(realpath "$0")")/misu-ai-seat-view.py" "$@" ;;
   shot) seat screenshot "${2:-${XDG_RUNTIME_DIR:?}/misu-ai-seat.png}" ;;
   workspace) (( $# == 1 )) || { echo 'usage: misu-ai-seat workspace' >&2; exit 2; }; seat workspace 0 ;;
   task) shift
     [[ -z ${MISU_AI_SEAT_TASK-} ]] || { echo "misu-ai-seat: you are the task agent: do the task yourself with the other commands" >&2; exit 2; }
     [[ -n $given ]] || claim  # a caller that names the seat holds it
-    exec node "$(dirname "$(realpath "$0")")/misu-ai-seat-task.mjs" "$@" ;;
+    exec node "$(dirname "$(realpath "$0")")/misu-ai-seat-task.mts" "$@" ;;
   '') echo 'usage: misu-ai-seat task|open|list|view|focus|click|double-click|fill|move|drag|scroll|type|key|shot|workspace … (--help)' >&2; exit 2 ;;
   *) seat "$@" ;;
 esac

@@ -6,11 +6,13 @@
 // by an offset), and print (a page's own Print saved as a PDF, in a frame
 // and after a load; pdf). Uses the eval's site and the agent seat's Brave,
 // in a tab set of its own; about 30 s.
-//   node browser-check.mjs
+//   node browser-check.mts
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+type Answer = { ok: boolean; out: string };
 
 const here = new URL('.', import.meta.url).pathname;
 const tool = new URL('../../modules/wm/ai/misu-ai-browser', import.meta.url).pathname;
@@ -20,23 +22,23 @@ const out = mkdtempSync(join(tmpdir(), 'browser-check-'));
 const port = 20000 + Math.floor(Math.random() * 20000);
 const site = `http://localhost:${port}`;
 const env = { ...process.env, MISU_BROWSER_STATE: `browser-check-${process.pid}`, MISU_BROWSER_LOG: '' };
-const server = spawn(process.execPath, [join(here, 'server.mjs'), String(port), out], { stdio: 'ignore' });
+const server = spawn(process.execPath, [join(here, 'server.mts'), String(port), out], { stdio: 'ignore' });
 
 // A command's exit status and what it printed.
-const b = (...a) => {
+const b = (...a: string[]): Answer => {
   try { return { ok: true, out: execFileSync(tool, a, { env, encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }) }; }
-  catch (e) { return { ok: false, out: `${e.stdout ?? ''}${e.stderr ?? ''}` }; }
+  catch (e: any) { return { ok: false, out: `${e.stdout ?? ''}${e.stderr ?? ''}` }; }
 };
-const value = js => { try { return JSON.parse(b('eval', js).out); } catch { return null; } };
-const files = () => value('[...document.querySelector("#input").files].map(f => f.name).join(",")');
-const submitted = task => existsSync(join(out, 'submissions.jsonl'))
+const value = (js: string): any => { try { return JSON.parse(b('eval', js).out); } catch { return null; } };
+const files = (): any => value('[...document.querySelector("#input").files].map(f => f.name).join(",")');
+const submitted = (task: string): Record<string, any>[] => existsSync(join(out, 'submissions.jsonl'))
   ? readFileSync(join(out, 'submissions.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(s => s.task === task).map(s => s.data) : [];
 // The PDF a command said it saved, and whether it is one.
-const pdfIn = said => /: (\/\S.*?\.pdf) \(\d+ pages?\)/.exec(said)?.[1];
-const isPdf = path => !!path && existsSync(path) && readFileSync(path).subarray(0, 5).toString() === '%PDF-';
-const made = [];
+const pdfIn = (said: string): string | undefined => /: (\/\S.*?\.pdf) \(\d+ pages?\)/.exec(said)?.[1];
+const isPdf = (path: string | undefined): boolean => !!path && existsSync(path) && readFileSync(path).subarray(0, 5).toString() === '%PDF-';
+const made: (string | undefined)[] = [];
 let failed = 0;
-const check = (name, pass, detail) => {
+const check = (name: string, pass: boolean, detail?: string): void => {
   console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${pass ? '' : `\n     ${String(detail).trim().replaceAll('\n', '\n     ')}`}`);
   if (!pass) failed++;
 };
@@ -111,9 +113,9 @@ try {
   r = b('click', 'text:Print receipt');
   let pdf = pdfIn(r.out); made.push(pdf);
   check("a page's Print is saved as a PDF, the tab still answering", r.ok && isPdf(pdf) && b('text').ok, r.out);
-  const pdfText = (() => { try { return execFileSync('pdftotext', [pdf, '-'], { encoding: 'utf8' }); } catch { return null; } })();
-  check('with the print styles (no nav, no buttons)', pdfText === null || (/Total paid/.test(pdfText) && !/Home|Print receipt/.test(pdfText)), pdfText);
-  r = b('upload', '#proof', pdf);
+  const pdfText = ((): string | null => { try { return execFileSync('pdftotext', [pdf!, '-'], { encoding: 'utf8' }); } catch { return null; } })();
+  check('with the print styles (no nav, no buttons)', pdfText === null || (/Total paid/.test(pdfText) && !/Home|Print receipt/.test(pdfText)), pdfText as string);
+  r = b('upload', '#proof', pdf!);
   b('click', 'text:Submit claim');
   subs = submitted('print');
   check('and it uploads as a PDF', subs.length === 1 && subs[0].magic === '%PDF-', JSON.stringify(subs));

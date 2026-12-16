@@ -1,6 +1,6 @@
 ---
 name: misu-ai-browser
-description: 'Web tasks needing sign-in or the user''s eyes, in Brave. Your own Brave on Misu, kept signed in, which the user can watch. For a web task (forms, orders, sign-ups, reading or comparing pages, downloads) run `misu-ai-browser task "TASK"` with a complete brief (goal, URL, data, what counts as done, what to report): a cheap task agent does it and prints its report; several at once, each in a background call. Read this skill first to drive the browser yourself: for a page you need in your own context, or after its task agent fails.'
+description: 'Web tasks in Brave: reading, comparing, forms, sign-ins, what the user must see. Your own Brave on Misu, kept signed in, which the user can watch. For a web task (forms, orders, sign-ups, reading or comparing pages, downloads) run `misu-ai-browser task "TASK"` with a complete brief (goal, URL, data, what counts as done, what to report): a cheap task agent does it and prints its report; several at once, each in a background call. Read this skill first to drive the browser yourself: for a page you need in your own context, or after its task agent fails.'
 ---
 
 ## A whole task: `misu-ai-browser task "TASK"`

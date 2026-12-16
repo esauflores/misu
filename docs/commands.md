@@ -37,8 +37,7 @@ it.
 
 ## Agent commands (`modules/wm/ai/`)
 
-`misu-ai-seat`, `misu-ai-browser`, `misu-ai-browser-headless`,
-`misu-ai-editor`, `misu-ai-metrics`. See [seats.md](seats.md) and each
+`misu-ai-seat`, `misu-ai-browser`, `misu-ai-editor`, `misu-ai-metrics`. See [seats.md](seats.md) and each
 tool's skill in `modules/wm/skills/`.
 
 ## wm and the bar

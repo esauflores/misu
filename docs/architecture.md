@@ -56,7 +56,7 @@ bar-mode (invisible?) ──┴─► misu-wm-config ┴─► wm-config.json �
 | Bar | `modules/bar/` (Quickshell, QML) | wm through `wm msg subscribe`; D-Bus services; `misu-*` commands |
 | Greeter | `modules/greeter/shell.qml` | greetd's IPC; starts `misu-session` |
 | Commands | `modules/wm/bin/` | wm, the bar (`qs -c misu ipc call …`), matugen |
-| Agent tools | `modules/wm/ai/` | wm's seats, Brave over DevTools, Zed, Obscura |
+| Agent tools | `modules/wm/ai/` | wm's seats, Brave over DevTools, Zed |
 | Palette | `modules/theme/matugen/` | matugen writes; wm, bar, foot, fuzzel, btop, Zed, Hermes read |
 
 ## Two control channels

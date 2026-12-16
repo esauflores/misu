@@ -5,23 +5,21 @@ description: Measure how well agents get web tasks done with misu-ai-browser tas
 
 # Browser eval
 
-`test/browser-eval/` sends each task in `tasks.mjs` as a plain request to
+`test/browser-eval/` sends each task in `tasks.mts` as a plain request to
 `misu-ai-browser task`, several at a time, against a local
-site (`fixtures/`, served by `server.mjs`) that records what they submit.
+site (`fixtures/`, served by `server.mts`) that records what they submit.
 A task passes only if the site got the right result; the agent's own
 `RESULT:` line is compared with that, not trusted.
 
 ```sh
-test/browser-eval/run.mjs                              # haiku, 13 default tasks, 2 runs each
-test/browser-eval/run.mjs --model haiku,sonnet,opus    # one batch per model, in turn
-test/browser-eval/run.mjs --model haiku,luna           # the same task agent, in Claude and in Codex
-test/browser-eval/run.mjs --tool headless              # the same tasks through misu-ai-browser-headless task
-node test/browser-eval/headless-check.mjs              # no model: every task headless by a fixed script, ~40 s
-test/browser-eval/run.mjs --repeat 1 frame editor     # named tasks, once
-test/browser-eval/run.mjs order login frame dialog signup  # optional smoke checks
-test/browser-eval/run.mjs --score DIR                  # print a finished run again
-test/browser-eval/run.mjs --compare control=RUN variant=RUN --tasks  # variants side by side, cost index
-node test/browser-eval/browser-check.mjs               # no model: upload, drag, print and pdf, ~30 s
+test/browser-eval/run.mts                              # haiku, 13 default tasks, 2 runs each
+test/browser-eval/run.mts --model haiku,sonnet,opus    # one batch per model, in turn
+test/browser-eval/run.mts --model haiku,luna           # the same task agent, in Claude and in Codex
+test/browser-eval/run.mts --repeat 1 frame editor     # named tasks, once
+test/browser-eval/run.mts order login frame dialog signup  # optional smoke checks
+test/browser-eval/run.mts --score DIR                  # print a finished run again
+test/browser-eval/run.mts --compare control=RUN variant=RUN --tasks  # variants side by side, cost index
+node test/browser-eval/browser-check.mts               # no model: upload, drag, print and pdf, ~30 s
 ```
 
 Each task goes to `misu-ai-browser task` (`modules/wm/ai/misu-ai-browser`), as a
@@ -29,11 +27,11 @@ caller's Bash call would in real use: one prompt for every model, the
 task's page opened first; its tokens, turns and cost come from the model's
 own report. `gpt-*` models (`luna` is `gpt-6-luna`) run in Codex (`codex
 exec`, the ChatGPT sign-in), which reports no cost: it is their tokens at the
-API list prices in `CODEX_PRICES` (`test/eval.mjs`), and `model s` is empty. Measure and
+API list prices in `CODEX_PRICES` (`test/eval.mts`), and `model s` is empty. Measure and
 compare as `test/browser-eval/OPTIMIZATIONS.md` (Measuring a change) sets
 out. Run one batch per model and browser configuration or variant.
 Options: `--model` takes `fable`, `opus`, `sonnet`, `haiku`, `luna` (pinned to full
-model names in `test/eval.mjs`, shared by the three evals; update `MODELS` there when new versions come, and
+model names in `test/eval.mts`, shared by the three evals; update `MODELS` there when new versions come, and
 expect a break in the history) or full names; `-j` agents at a time
 (default 9); `--timeout` minutes per agent (8).
 
@@ -77,7 +75,7 @@ failed or repeated command.
 ## Adding a task
 
 Add a page under `fixtures/` (submit results with a form or `fetch` to
-`/submit/TASK`) and an entry to `tasks.mjs`: `prompt` (a plain request, with
+`/submit/TASK`) and an entry to `tasks.mts`: `prompt` (a plain request, with
 SITE for the site's address) and `check(submissions)`. Cover something real
 agents hit; make the check strict about extra actions (`subs.length === 1`)
 where doing too much is a failure. Pages are served from `localhost`; a frame
