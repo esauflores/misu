@@ -8,7 +8,7 @@ import qs.plugins.updates
 
 // Updates rail button: an upgrade arrow over the number of pending updates
 // (repos and AUR). Shown only while there are some; a click opens a terminal
-// that runs yay.
+// that runs paru.
 RailItem {
     id: root
 

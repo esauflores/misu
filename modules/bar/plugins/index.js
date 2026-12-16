@@ -26,7 +26,7 @@ const plugins = {
     // card, with the on/off switch (mouse only: wm takes it only from a click).
     "agent": { rail: ["agent"], popout: { minWidth: 260 } },
     // Pending updates (repos and AUR), shown only while there are some; a
-    // click runs yay in a terminal. No card.
+    // click runs paru in a terminal. No card.
     "updates": { rail: ["updates"] },
     // No rail button: Super+Space opens it over IPC.
     "launcher": { rail: [], popout: { minWidth: 360, keyboard: "exclusive" } },

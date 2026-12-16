@@ -7,11 +7,11 @@
 
 # The repo's 0.8.4 portal starts two ext-capture frames at once. Upstream
 # fixes the startup sequence; transition to its AUR package until extra catches up.
-if installed xdg-desktop-portal-wlr; then as_user yay -R --noconfirm xdg-desktop-portal-wlr; fi
+if installed xdg-desktop-portal-wlr; then as_user paru -R --noconfirm xdg-desktop-portal-wlr; fi
 install_packages wm
 # polkit-gnome's upstream is archived; mate-polkit, its maintained fork, is the
 # agent now.
-if installed polkit-gnome; then as_user yay -Rns --noconfirm polkit-gnome; fi
+if installed polkit-gnome; then as_user paru -Rns --noconfirm polkit-gnome; fi
 
 # The session starts from the checkout, so it works for every user.
 echo "+ install $M/wm/misu.desktop -> /usr/share/wayland-sessions/misu.desktop (@SESSION@=$M/wm/bin/misu-session)"

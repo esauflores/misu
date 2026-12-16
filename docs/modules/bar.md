@@ -50,9 +50,11 @@ removes the packages.
   pointer device clicked it, never from a command. See
   [seats.md](../seats.md).
 - **Updates** (`plugins/updates`): the number of pending updates from
-  `checkupdates` and `yay -Qua`, every 3 hours; hidden at zero. A click
-  opens foot, which runs `yay` and waits for Enter.
-  `qs -c misu ipc call updates refresh` counts again.
+  `checkupdates` and `paru -Qua`, every 3 hours; hidden at zero. A click
+  opens foot, which runs `paru` and waits for Enter.
+  `qs -c misu ipc call updates refresh` counts again. The AUR count includes
+  the packages the 7-day cooldown holds back (base module), so a run can stop
+  with them named.
 - **Power modes** (the battery card): Quickshell's `PowerProfiles`
   (power-profiles-daemon over D-Bus); Performance shows only where the
   hardware has it.

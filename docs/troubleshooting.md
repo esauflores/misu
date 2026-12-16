@@ -30,6 +30,7 @@ wm msg tree                              # windows, workspaces, seats, screens, 
 | Symptom | Cause and fix |
 |---|---|
 | A bad update | At boot, press a key, pick the snapshot from before it, then run `sudo limine-snapper-restore`. |
+| `paru` stops with "the following AUR packages are newer than the minimum release age of 7 days" | The AUR cooldown (`base/paru/paru.conf`) held those packages back. The repositories of the same run are already upgraded; only the AUR part was refused, and paru exited 1. Wait until the packages are 7 days old, or run `paru -Syu --nominimumreleaseage` when you want them now. Devel (`-git`) packages are exempt. |
 | The firewall is not active after install | A kernel upgrade in the same run. ufw starts at the next boot. |
 | A Bluetooth device pairs on each connect | `AlwaysPairable = true` is missing in `/etc/bluetooth/main.conf`; run `sudo ./install.sh base`. |
 | No hibernation | `/` is not btrfs, or the disk had less than the RAM size plus 20 GiB free. The boot module said so. |

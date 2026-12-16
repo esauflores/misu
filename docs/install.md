@@ -38,9 +38,14 @@ session, and `theme` runs `misu-wall restore` from `wm`.
 2. Check the prerequisites of a partial install (below).
 3. Allow the user `sudo pacman` with no password, for this run only
    (`/etc/sudoers.d/zz-misu-install`). A trap removes the rule on exit.
-4. Bootstrap yay from the AUR if it is missing.
-5. `yay -Syu` once.
+4. Bootstrap paru from the AUR if it is missing.
+5. `paru -Syu` once.
 6. Source each selected module's `install.sh`.
+
+Steps 5 and 6 pass `--nominimumreleaseage`: the 7-day AUR cooldown
+(`modules/base/paru/paru.conf`) is for the routine upgrade, not for an install
+that names its packages. Without the flag paru exits 1 on the held-back AUR
+packages, which would stop the installer. See [modules/base.md](modules/base.md).
 
 ## Prerequisites of a partial install
 
@@ -66,7 +71,7 @@ The check passes when the tool is present or its module is in the same run.
 | `link SRC DEST` | `ln -sfnT` as the user; refuses when DEST is a real directory |
 | `unlink_ours PATH` | removes PATH only if it is a link into the checkout |
 | `installed PKG` | true if exactly PKG is installed (not a provider) |
-| `install_packages MOD` | `yay -S --needed` the module's `packages.txt`, then marks them explicit |
+| `install_packages MOD` | `paru -S --needed` the module's `packages.txt`, then marks them explicit |
 | `remove_packages MOD` | with `--packages`: removes the module's installed packages |
 | `without_sudo CMD…` | runs CMD with the pacman rule removed and the user's sudo ticket dropped |
 

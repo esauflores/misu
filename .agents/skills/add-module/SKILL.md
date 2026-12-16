@@ -69,7 +69,7 @@ top-level script when run directly.
 | `link src dest` | symlinks `dest` to `src` in the checkout, making the parent |
 | `unlink_ours dest` | removes `dest` only if it links into this checkout |
 | `installed pkg` | true if the package is installed |
-| `install_packages <name>` | `yay -S --needed` the module's `packages.txt` |
+| `install_packages <name>` | `paru -S --needed` the module's `packages.txt` |
 | `remove_packages <name>` | with `--packages`, `pacman -Rnsu` them (skips ones still needed) |
 
 Variables: `$ROOT` (checkout), `$M` (`$ROOT/modules`), `$home`, `$target_user`,
@@ -86,3 +86,11 @@ Variables: `$ROOT` (checkout), `$M` (`$ROOT/modules`), `$home`, `$target_user`,
 - Uninstall never touches user data and only removes links it owns.
 - Packages live in exactly one module. A package several modules need goes in
   `base`.
+- An AUR package pushed in the last 7 days is refused by paru (the cooldown in
+  `base/paru/paru.conf`, `MinimumReleaseAge = 7d`): paru names the packages and
+  exits 1. A `paru -Syu` has already upgraded the repositories when it does, so
+  the AUR packages wait while the rest of the system moves. That is why
+  `install_packages` and the top-level install pass `--nominimumreleaseage` — an
+  install that names its packages is not the cooldown's target. A `paru` call a
+  module adds itself needs the same flag; a plain `paru -Syu` (the user's own
+  upgrade) does not.

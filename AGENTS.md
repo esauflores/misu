@@ -58,7 +58,7 @@ Everything installed belongs to a module in `modules/<name>/`. A module has:
 
 The top-level `install.sh` sources the module scripts. It holds the helpers
 (`run`, `as_user`, `link`, `unlink_ours`, `install_packages`,
-`remove_packages`), bootstraps yay and runs the modules in order. A module
+`remove_packages`), bootstraps paru and runs the modules in order. A module
 script run directly delegates to it.
 
 ```sh
@@ -71,7 +71,7 @@ sudo ./uninstall.sh [--packages] [mod]   # --packages also removes their package
 
 Modules, in install order:
 
-- `base`: build tools, yay, network, Bluetooth, power, PipeWire, Quickshell,
+- `base`: build tools, paru, network, Bluetooth, power, PipeWire, Quickshell,
   fonts, zram, ufw, earlyoom, timers.
 - `intel`: Intel GPU drivers, firmware, microcode; the GPU's 300 MHz floor.
 - `boot`: Limine, Snapper snapshots as boot entries, quiet boot, hibernation.

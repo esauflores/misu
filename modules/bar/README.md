@@ -39,7 +39,7 @@ over IPC, and its own rail id still works in `rail` config.
 
 Plugins: `audio`, `battery`, `bluetooth`, `calendar` (the clock), `notifications` (the bell under it),
 `aiusage` (Claude and Codex usage via the `ai-usagebar` CLI, a tab each),
-`updates` (the number of pending repo and AUR updates, from `checkupdates` and `yay -Qua` every three hours; hidden at zero; a click runs `yay` in foot; no card),
+`updates` (the number of pending repo and AUR updates, from `checkupdates` and `paru -Qua` every three hours; hidden at zero; a click runs `paru` in foot; no card),
 `agent` (seat 1 as a robot in the rail's middle, after record: it pulses while the agent works and opens a card with the On/Off switch, what the agent is doing and a row to its workspace; wm takes the switch only from the bar right after a real click, never as a command; hidden with one seat),
 `mpris`, `network`,
 `record` (screen recording over `wm`'s `misu-record`; a rail button and Super+Shift+R open it, a red dot while recording stops it),
@@ -113,7 +113,7 @@ Rewriting the file recolors Misu live.
 ## Runtime dependencies
 
 Binaries: `wm` (`services/Wm.qml` follows `wm msg subscribe`), `nmcli`, `pactl`, `bluetoothctl`,
-`brightnessctl`, `sh`, `jq`, `xdg-open`, `checkupdates` (pacman-contrib), `yay`, `foot`, and `ai-usagebar` (AUR `ai-usagebar-bin`; the AI usage
+`brightnessctl`, `sh`, `jq`, `xdg-open`, `checkupdates` (pacman-contrib), `paru`, `foot`, and `ai-usagebar` (AUR `ai-usagebar-bin`; the AI usage
 card runs `ai-usagebar usage --json` every five minutes and when opened. Claude
 and Codex work from their CLIs' logins; other providers go in
 `~/.config/ai-usagebar/config.toml`).

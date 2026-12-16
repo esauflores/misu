@@ -42,7 +42,7 @@ words = [
     "noconfirm", "nofork", "noir", "nokey", "nonreparenting", "nopasswd",
     "notif", "notifs", "noto", "oes", "ondemand", "oopifs", "openai",
     "openssh", "opsz", "osd", "ovmf", "oxc", "oxfmt", "oxlint", "pacman",
-    "pacman's", "pactl", "pagedown", "pageup", "pairable", "passwordless",
+    "pacman's", "pactl", "pagedown", "pageup", "pairable", "paru", "passwordless",
     "pathlib", "pci", "pickable", "pipefail", "pipewire", "pkexec", "pkgconf",
     "pkill", "platformtheme", "playerctl", "png's", "polkit", "polkit's",
     "popout", "popout's", "popouts", "popstate", "poweroff",
@@ -67,6 +67,6 @@ words = [
     "virtio", "virtuals", "vm's", "vsync", "waybar", "werror", "wextra",
     "widget's", "wifi", "windowdecoration", "winit", "wireplumber", "wlr",
     "wlroots", "wlsunset", "wmclass", "workspace's", "wpa", "wpctl", "wxh",
-    "xcb", "xcursor", "xdpw", "xkb", "xres", "xwayland", "yay", "yres",
+    "xcb", "xcursor", "xdpw", "xkb", "xres", "xwayland", "yres",
     "zoxide", "zram", "zsh's", "zstyle", "zwlr"
 ]

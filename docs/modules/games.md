@@ -30,5 +30,5 @@ saves) stays.
 - The 32-bit drivers are in the list so that `--noconfirm` picks Intel's
   `lib32-vulkan-driver`, not the first provider.
 - Pick GE-Proton for each game (Properties > Compatibility) or for all
-  (Settings > Compatibility). yay updates it.
+  (Settings > Compatibility). paru updates it.
 - Enable multilib with a full `-Syu`, never `-Sy` alone (a partial upgrade).

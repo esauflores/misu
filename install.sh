@@ -75,10 +75,15 @@ list_file() { grep -Ev '^[[:space:]]*(#|$)' "$1" 2>/dev/null || true; }
 module_packages() { list_file "$M/$1/packages.txt"; }
 
 # Install the calling module's packages.txt.
+# --nominimumreleaseage: the AUR cooldown (base/paru/paru.conf) is for the
+# routine upgrade of what is already installed, not for a package this run asks
+# for by name at a time the user chose. Without it, an AUR package pushed in the
+# last 7 days would fail the install (exit 1), after its repo packages were
+# already in.
 install_packages() {
   local pkgs; mapfile -t pkgs < <(module_packages "$1")
   if (( ${#pkgs[@]} )); then
-    as_user yay -S --needed --noconfirm --removemake "${pkgs[@]}"
+    as_user paru -S --needed --noconfirm --removemake --nominimumreleaseage "${pkgs[@]}"
     # --needed keeps an earlier install reason; a module's own packages are
     # explicit, so removing whatever pulled one in first can't take it along.
     run pacman -D --asexplicit --quiet "${pkgs[@]}"
@@ -130,7 +135,7 @@ for m in containers apps; do
   fi
 done
 
-# yay runs as the user and calls sudo for pacman itself, which would ask for the
+# paru runs as the user and calls sudo for pacman itself, which would ask for the
 # password again on every call. For this run only, the user may run pacman
 # through sudo without one; the rule goes when the script exits, however it does.
 # Any pacman means root (pacman -U of a crafted package), so remote code the
@@ -158,20 +163,25 @@ if (( ! DRY_RUN )); then
 fi
 allow_pacman
 
-# yay installs every module's packages, so bootstrap it and sync once up front.
-if ! command -v yay >/dev/null; then
-  if (( DRY_RUN )); then echo '+ bootstrap yay from the AUR';
+# paru installs every module's packages, so bootstrap it and sync once up front.
+# The AUR is its only source. rust goes first: paru builds with cargo, which both
+# rust and rustup provide, and wm needs rust anyway.
+if ! command -v paru >/dev/null; then
+  if (( DRY_RUN )); then echo '+ bootstrap paru from the AUR';
   else
-    run pacman -S --needed --noconfirm base-devel git
+    run pacman -S --needed --noconfirm base-devel git rust
     # A fresh directory of the user's, so nothing of theirs is in the way or removed.
     build=$(as_user mktemp -d)
-    as_user git clone https://aur.archlinux.org/yay.git "$build/yay"
-    as_user bash -lc "cd '$build/yay' && makepkg -si --noconfirm"
+    as_user git clone https://aur.archlinux.org/paru.git "$build/paru"
+    as_user bash -lc "cd '$build/paru' && makepkg -si --noconfirm"
     run rm -rf "$build"
   fi
 fi
 
-as_user yay -Syu --noconfirm --removemake
+# --nominimumreleaseage for the first sync too. paru upgrades the repositories
+# first and refuses the held-back AUR packages after; it exits 1 then, which
+# would stop this script (set -e) with the repos already moved.
+as_user paru -Syu --noconfirm --removemake --nominimumreleaseage
 
 for m in "${MODULES[@]}"; do
   selected_module "$m" || continue

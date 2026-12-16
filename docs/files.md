@@ -10,6 +10,7 @@ belongs to the user; the installer does not replace it.
 
 | Path | Points to | Module |
 |---|---|---|
+| `~/.config/paru/paru.conf` | `modules/base/paru/paru.conf` | base |
 | `~/.config/wm/config.json` | `modules/wm/config.json` | wm |
 | `~/.config/fuzzel/fuzzel.ini` | `modules/wm/fuzzel.ini` | wm |
 | `~/.config/xdg-desktop-portal-wlr/config` | `modules/wm/xdpw.conf` | wm |

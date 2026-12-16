@@ -2,7 +2,10 @@
 base-devel
 git
 jq
-yay
+# The AUR helper every module installs with, and the 7-day AUR cooldown's owner
+# (base/paru/paru.conf). install.sh bootstraps it from the AUR before the
+# modules run; this line records that base owns it.
+paru
 # Network, Bluetooth, power, audio
 networkmanager
 iwd

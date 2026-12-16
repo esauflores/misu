@@ -9,7 +9,7 @@
 # bw, shellcheck and the AI CLIs moved to mise (below); drop the packages that used to
 # provide them.
 for pkg in bitwarden-cli-bin claude-code openai-codex deepseek-harness-bin shellcheck; do
-  if installed "$pkg"; then as_user yay -Rns --noconfirm "$pkg"; fi
+  if installed "$pkg"; then as_user paru -Rns --noconfirm "$pkg"; fi
 done
 install_packages apps
 run systemctl enable --now tailscaled
