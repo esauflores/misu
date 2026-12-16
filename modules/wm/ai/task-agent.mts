@@ -1,13 +1,14 @@
 // What the misu-ai-* `task` commands share: one task done by its own clean
-// Hermes agent (`hermes chat`, on the `work` tier by default), and its report
-// printed.
+// pi agent (`pi --mode json`, on the `misu/work` tier by default), and its
+// report printed.
 //
-// Clean: from an empty folder (or the caller's, for the editor), without
-// Hermes's rules, SOUL.md, memory or skills (--ignore-rules), out of the
-// user's session list (--source tool), with only the toolsets its caller
-// allows. The skill's task.md and the skill from its first heading on open
-// the query, and the task follows. Hermes asks no approvals here (--yolo):
-// nobody is there to answer them.
+// Clean: a fresh temporary folder (or the caller's, for the editor), with no
+// context files, skills or prompt templates of the user's (-nc -ns -np), no
+// saved session (--no-session) and no project trust (-na), and only the tools
+// its caller allows. The skill's task.md goes after pi's own system prompt
+// (its tool and environment guidance), and the task follows as the query.
+// cc-safety-net, a pi extension, still loads: a dangerous command or a read
+// of a secret is blocked before the tool runs.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,13 +20,17 @@ const k = (n: number | null | undefined): string => n != null && n >= 1000 ? `${
 // What a `task` command's options keep, and the task.
 export type Options = { model: string; effort: string; timeout: number; noOpen: boolean; task: string };
 // What a task's run needs beyond its options.
-export type Run_ = { system: string; toolsets: string; hint?: string; dirs?: string[]; cwd?: string; env?: NodeJS.ProcessEnv; transcript?: string; failOnResult?: boolean; after?: () => Promise<void>; onData?: (d: Buffer) => void };
-// One event of Hermes's stream-json, as far as the report needs it.
-type Event = { type: string; text?: string; exit_code?: number; error?: string; tokens?: { input?: number; cache_read?: number; output?: number } };
+export type Run_ = { system: string; tools: string[]; hint?: string; dirs?: string[]; cwd?: string; env?: NodeJS.ProcessEnv; transcript?: string; failOnResult?: boolean; after?: () => Promise<void>; onData?: (d: Buffer) => void };
+// One pi event, as far as the report needs it.
+type Usage = { input?: number; cacheRead?: number; output?: number };
+type Block = { type?: string; text?: string };
+type Message = { role?: string; content?: Block[]; usage?: Usage; stopReason?: string; errorMessage?: string };
+type Event = { type: string; message?: Message; aborted?: boolean };
 
 // `task [--model M] [--effort E] [--no-open] [--timeout MIN] TASK…` (or the
-// task on stdin). M: a Hermes model or tier alias (work, plan, deep); E:
-// its reasoning effort. `open`: the command takes --no-open.
+// task on stdin). M: a pi tier alias (work, plan, deep), or a full
+// `provider/model` id; E: its thinking level (off, low, medium, …).
+// `open`: the command takes --no-open.
 export function options(name: string, argv: string[], { timeoutMin, open = false }: { timeoutMin: number; open?: boolean }): Options {
   const args = [...argv];
   const opt = (n: string): string | undefined => { const i = args.indexOf(n); return i < 0 ? undefined : args.splice(i, 2)[1]; };
@@ -44,7 +49,7 @@ export function options(name: string, argv: string[], { timeoutMin, open = false
 }
 
 // The skill's task.md, then the skill from its first heading on (what
-// precedes it is for callers), with `extra` lines after the role.
+// precedes it is for callers).
 export function systemPrompt(skillName: string, extra = ''): string {
   const dir = join(here, '../skills', skillName);
   const role = readFileSync(join(dir, 'task.md'), 'utf8').trim();
@@ -65,28 +70,29 @@ export function namedDirs(task: string, first: string): string[] {
 }
 
 // Run the agent and print its report; exits with 1 if it failed (with
-// `failOnResult`, also on a `RESULT: failed` line). `toolsets`: the Hermes
-// toolsets it gets (terminal, file, vision); `hint`: a line after the system
-// prompt; `dirs`: the folders the query names; `cwd`: its working folder
-// (default: an empty one); `after`: cleanup once it ended; `onData`: each
-// chunk of its output, as it comes.
-export async function run(name: string, o: Options, { system, toolsets, hint = '', dirs = [], cwd, env, transcript, failOnResult, after, onData }: Run_): Promise<void> {
+// `failOnResult`, also on a `RESULT: failed` line). `tools`: the pi tools it
+// gets (bash, read, edit, grep); `hint`: a line before the task; `dirs`: the
+// folders the query names; `cwd`: its working folder (default: an empty one);
+// `after`: cleanup once it ended; `onData`: each chunk of its output, as it
+// comes.
+export async function run(name: string, o: Options, { system, tools, hint = '', dirs = [], cwd, env, transcript, failOnResult, after, onData }: Run_): Promise<void> {
   const { model, effort, timeout, task } = o;
   const work = mkdtempSync(join(tmpdir(), `${name}-task-`));
   const query = join(work, '.query.md');
+  const prompt = join(work, '.system.md');
   const places = dirs.length ? `\n\nFolders you may use: ${dirs.join(', ')}.` : '';
-  writeFileSync(query, `${system}\n\n${hint}${places}\n\n<task>\n${task}\n</task>\n`);
+  writeFileSync(query, `${hint}${places}\n\n<task>\n${task}\n</task>\n`);
+  writeFileSync(prompt, system);
 
-  // -Q keeps only the answer and the events. No --yolo: a one-shot session
-  // gets the default single_query_mode: deny, so smart approval passes a safe
-  // command and blocks a dangerous one (the agent must find another way). No
-  // --run-budget either: the tier's provider may refuse it; the timer below
-  // ends a run that hangs.
-  const args = ['chat', '--query-file', query, '-m', model, '--reasoning', effort, '-t', toolsets,
-    '--ignore-rules', '--source', 'tool', '-Q', '--format', 'stream-json'];
+  // The tier alias becomes a `misu/…` name (models.json); a full
+  // `provider/model` id passes through.
+  const tier = model.includes('/') ? model : `misu/${model}`;
+  const args = ['--mode', 'json', '--no-session', '-nc', '-ns', '-np', '-na',
+    '--model', tier, '--thinking', effort, '-t', tools.join(','),
+    '--append-system-prompt', prompt, `@${query}`];
   const lines: string[] = [];
   const code = await new Promise<number | null>(resolve => {
-    const child = spawn('hermes', args, { cwd: cwd ?? work, stdio: ['ignore', 'pipe', 'ignore'], env });
+    const child = spawn('pi', args, { cwd: cwd ?? work, stdio: ['ignore', 'pipe', 'ignore'], env });
     let buf = '';
     child.stdout.on('data', (d: Buffer) => { onData?.(d); buf += d; let at; while ((at = buf.indexOf('\n')) >= 0) { lines.push(buf.slice(0, at)); buf = buf.slice(at + 1); } });
     const timer = setTimeout(() => child.kill('SIGTERM'), timeout + 60000);
@@ -97,12 +103,16 @@ export async function run(name: string, o: Options, { system, toolsets, hint = '
   await after?.();
 
   const events: Event[] = lines.map(l => { try { return JSON.parse(l) as Event; } catch { return null; } }).filter((e): e is Event => e !== null);
-  const result = events.findLast(e => e.type === 'result');
-  if (!result) { console.error(`${name} task: no result (hermes exited ${code})`); process.exit(1); }
-  const text = (result.text ?? '').trim();
-  const t = result.tokens ?? {};
-  const calls = events.filter(e => e.type === 'tool_use').length;
+  const finals = events.filter(e => e.type === 'message_end' && e.message?.role === 'assistant' &&
+    e.message.stopReason !== 'toolUse' && e.message.stopReason !== 'pending');
+  const result = finals.at(-1)?.message;
+  if (!result) { console.error(`${name} task: no result (pi exited ${code})`); process.exit(1); }
+  const text = (result.content ?? []).filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('').trim();
+  const t = result.usage ?? {};
+  const calls = events.filter(e => e.type === 'tool_execution_start').length;
+  const aborted = events.some(e => e.type === 'agent_settled' && e.aborted);
+  const error = result.errorMessage || (aborted ? 'aborted' : undefined);
   console.log(text);
-  console.log(`\n(${name} task: ${model} · ${calls} tool calls · ${k(t.input)} in, ${k(t.cache_read)} cached · ${k(t.output)} out${result.error ? ` · ${result.error}` : ''})`);
-  process.exit(result.exit_code || code || (failOnResult && /RESULT:\s*failed/i.test(text)) ? 1 : 0);
+  console.log(`\n(${name} task: ${model} · ${calls} tool calls · ${k(t.input)} in, ${k(t.cacheRead)} cached · ${k(t.output)} out${error ? ` · ${error}` : ''})`);
+  process.exit(error || code || (failOnResult && /RESULT:\s*failed/i.test(text)) ? 1 : 0);
 }

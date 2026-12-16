@@ -10,15 +10,15 @@ to a busy 7 with no gaps); every card builds and fits the screen's share
 notification popups expire on their own. Leaves a screenshot of
 each card in the out dir (default: a new temp dir; printed at the end).
 
-With --review, the `work` tier, through Hermes (`hermes chat -t vision`, the
-same path as the browser eval), looks at each screenshot for
+With --review, the `misu/work` tier, through pi (`pi --mode json`), looks at
+each screenshot for
 what the numbers can't show: text cut off or overlapping, a glyph shown as its
 name, rows out of line. Its flags fail the run too, with its reason; the cost
 is printed (about $0.01). Optional, off by default.
 
 Needs cage, wlr-randr, foot, quickshell, grim, notify-send, dbus-daemon and
 node, wm (the release build in wm/target if there is one, else wm on PATH),
-and hermes, on the `work` tier, for --review.
+and pi, on the `misu/work` tier, for --review.
 usage: test/bar-check.py [--review] [out dir] [bar dir, default modules/bar]"""
 
 import json
@@ -31,14 +31,14 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-REVIEW_MODEL = "work"  # the cheapest tier (DeepSeek, direct at the provider), as the browser eval
+REVIEW_MODEL = "misu/work"  # the cheapest tier (DeepSeek, direct at the provider), as the browser eval
 TIMEOUT = 15
 # Logged by Qt or Quickshell with no desktop session around it, not the bar.
 HARMLESS = ("qt.qpa.services", "Failed to register with host portal")
 
 review = "--review" in sys.argv
 args = [a for a in sys.argv[1:] if a != "--review"]
-for tool in ("cage", "wlr-randr", "foot", "quickshell", "grim", "notify-send", "dbus-daemon", "node") + ("hermes",) * review:
+for tool in ("cage", "wlr-randr", "foot", "quickshell", "grim", "notify-send", "dbus-daemon", "node") + ("pi",) * review:
     if not shutil.which(tool):
         sys.exit(f"bar-check: needs {tool}")
 release = ROOT / "wm/target/release/wm"
@@ -270,35 +270,40 @@ Answer with only a JSON object, no other text: {{"ok": true or false, "issue": "
 
 def review_shots():
     files = sorted(p.name for p in out.glob("*.png"))
-    # The work tier looks at the screenshots one by one through Hermes, as the
-    # browser eval does, each named by its path for the vision tool; the
-    # answer is JSON, so no schema flag is needed.
+    # The work tier looks at the screenshots one by one through pi, each
+    # attached by its path (@FILE); the answer is JSON, so no schema flag is
+    # needed.
     verdicts, cost = {}, 0.0
     for name in files:
+        image = out / name
         r = subprocess.run(
-            ["hermes", "chat", "-q", PROMPT.format(files=str(out / name)),
-             "-m", REVIEW_MODEL, "-t", "vision", "-Q", "--format", "stream-json"],
+            ["pi", "--mode", "json", "--no-session", "-nc", "-ns", "-np", "-na",
+             "--model", REVIEW_MODEL, "--thinking", "off", "-nt",
+             f"@{image}", PROMPT.format(files=str(image))],
             cwd=out, capture_output=True, text=True, check=False, timeout=600)
         answer = r.stdout
-        # stream-json: the last result event carries the answer and its cost.
+        # json: the last assistant message carries the answer, its usage the cost.
         try:
             events = [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
-            result = next((e for e in reversed(events) if e.get("type") == "result"), {})
-            answer = result.get("text") or answer
-            cost += result.get("tokens", {}).get("cost") or 0
-        except (json.JSONDecodeError, AttributeError):
+            finals = [e["message"] for e in events if e.get("type") == "message_end"
+                      and e.get("message", {}).get("role") == "assistant"
+                      and e["message"].get("stopReason") != "toolUse"]
+            if finals:
+                answer = "".join(b.get("text") or "" for b in finals[-1].get("content", []) if b.get("type") == "text")
+                cost += finals[-1].get("usage", {}).get("cost", {}).get("total") or 0
+        except (json.JSONDecodeError, AttributeError, KeyError):
             pass
         # The answer is JSON as asked; find its object first to last brace.
         try:
             verdict = json.loads(answer[answer.index("{"):answer.rindex("}") + 1])
             verdicts[name] = {"ok": bool(verdict.get("ok")), "issue": verdict.get("issue") or ""}
         except (ValueError, json.JSONDecodeError, KeyError):
-            check(f"Haiku reviews the screenshots: {name}", False, (answer or r.stderr)[-300:])
+            check(f"pi reviews the screenshots: {name}", False, (answer or r.stderr)[-300:])
             return
     for name in files:
         v = verdicts.get(name)
-        check(f"looks right (Haiku): {name}", bool(v and v["ok"]), v["issue"] if v else "not reviewed")
-    print(f"      review: {REVIEW_MODEL} (Hermes), ${cost:.3f}")
+        check(f"looks right (pi): {name}", bool(v and v["ok"]), v["issue"] if v else "not reviewed")
+    print(f"      review: {REVIEW_MODEL} (pi), ${cost:.3f}")
 
 
 if review and not any(n.startswith(("loads", "the bar")) for n in failures):

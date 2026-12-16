@@ -17,10 +17,11 @@
 #   shot [FILE]             a screenshot of your seat's view; prints where
 #   workspace               go back to your own workspace
 #   anything else           passed on to wm msg seat N (animations off, …)
-#   task "TASK"             a whole GUI task done by its own clean Hermes agent
-#                           (the `work` tier, or --model another tier; --effort,
-#                           --timeout) on a free agent seat (or MISU_AI_SEAT's),
-#                           so several run at once; prints its report and tokens
+#   task "TASK"             a whole GUI task done by its own clean pi agent
+#                           (the `misu/work` tier, or --model another tier;
+#                           --effort, --timeout) on a free agent seat (or
+#                           MISU_AI_SEAT's), so several run at once; prints
+#                           its report and tokens
 set -euo pipefail
 given=${MISU_AI_SEAT-}
 export MISU_AI_SEAT=${MISU_AI_SEAT:-1}
@@ -28,8 +29,8 @@ export MISU_AI_SEAT=${MISU_AI_SEAT:-1}
 seat() { exec wm msg seat "$MISU_AI_SEAT" "$@"; }
 
 # The view is GTK's (PyGObject), which the PATH's python3 may not have: an
-# agent's shell can get Hermes's own Python, without gi. The system Python has
-# it, so take the first python3 that imports gi.
+# agent's shell can get a Python without gi, so take the first python3 that
+# imports gi.
 py=python3
 for p in /usr/bin/python3 "$(command -v python3)"; do
   if "$p" -c 'import gi' 2>/dev/null; then py=$p; break; fi

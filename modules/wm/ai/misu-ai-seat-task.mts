@@ -30,8 +30,8 @@ try {
   if (wins.length) shows = '\n' + wins.map(w => `window ${w.id}: ${w.app_id} "${w.title}" at ${Math.round(w.x)},${Math.round(w.y)} ${Math.round(w.width)}x${Math.round(w.height)}${w.activated ? ' (focused)' : ''}`).join('\n');
   // The focused window's view too, so the agent's first turn can act: a
   // view is a turn, and each turn waits on the model. The view is GTK's
-  // (PyGObject), which a python3 on PATH may lack (Hermes's own has no gi),
-  // so misu-ai-seat picks a python3 that has it.
+  // (PyGObject), which a python3 on PATH may lack, so misu-ai-seat picks a
+  // python3 that has it.
   const first = wins.find(w => w.activated) ?? wins[0];
   if (first) {
     const view = execFileSync(join(here, 'misu-ai-seat'), ['view', String(first.id)], { encoding: 'utf8', timeout: 15000 }).trim();
@@ -45,8 +45,8 @@ const shots = !/^`misu-ai-seat view/m.test(shows) || /no accessibility tree/.tes
 
 await run('misu-ai-seat', o, {
   system: systemPrompt('misu-ai-seat'),
-  // Terminal for misu-ai-seat, vision for a window's screenshots.
-  toolsets: shots ? 'terminal,vision' : 'terminal',
+  // Bash for misu-ai-seat, Read for a window's screenshots.
+  tools: shots ? ['bash', 'read'] : ['bash'],
   dirs: shots ? [runtime] : [],
   hint: 'Run misu-ai-seat with your shell tool, and look at its screenshots with your image tool.',
   env: { ...process.env, MISU_AI_SEAT_TASK: '1' },

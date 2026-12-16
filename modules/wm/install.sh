@@ -42,9 +42,8 @@ for f in "$M"/wm/bin/* "$M"/wm/ai/*; do
 done
 # Agent skills (skills/<name>/SKILL.md): how AI agents use the misu-* commands,
 # e.g. misu-ai-seat for independent input and screenshots. ~/.agents/skills
-# holds them, and Hermes reads it (skills.external_dirs). Links to skills the
-# checkout no longer has go first; an old ~/.claude/skills link of ours goes
-# with them.
+# holds them, and pi reads them. Links to skills the checkout no longer has go
+# first; an old ~/.claude/skills link of ours goes with them.
 for link_ in "$home"/.agents/skills/*; do
   [[ -L $link_ && $(readlink "$link_") == "$M/wm/skills/"* && ! -e $link_ ]] || continue
   name=${link_##*/}
@@ -57,7 +56,7 @@ for skill in "$M"/wm/skills/*/; do
   link "$skill" "$home/.agents/skills/$name"
 done
 # Subagents are gone (misu-ai-browser task and misu-ai-editor task are
-# commands, for Hermes): links to the agents/ folder the checkout had go.
+# commands, for pi): links to the agents/ folder the checkout had go.
 for link_ in "$home"/.claude/agents/*.md "$home"/.codex/agents/*.toml; do
   [[ -L $link_ && $(readlink "$link_") == "$M/wm/agents/"* ]] || continue
   as_user rm "$link_"

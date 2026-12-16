@@ -2401,8 +2401,8 @@ function logged(code, error) {
 }
 
 // misu-ai-browser task [--model M] [--effort E] [--no-open] [--timeout MIN] TASK…
-// (or the task on stdin): one web task done by its own clean Hermes agent
-// (the `work` tier by default; `--model` takes another tier), its report
+// (or the task on stdin): one web task done by its own clean pi agent
+// (the `misu/work` tier by default; `--model` takes another tier), its report
 // printed: skills/misu-ai-browser/task.md and this skill from its first
 // heading on as the query's opening, from an empty folder (no rules,
 // SOUL.md, memory or skills of yours), the terminal toolset, and a tab set
@@ -2435,8 +2435,8 @@ async function task(argv) {
   const tt = { open: Date.now() - T0 };
   await runAgent('misu-ai-browser', o, {
     system: systemPrompt('misu-ai-browser'),
-    // Terminal, for the misu-ai-browser commands. The skill says what to run.
-    toolsets: 'terminal',
+    // Bash, for the misu-ai-browser commands. The skill says what to run.
+    tools: ['bash'],
     dirs,
     hint: 'Run misu-ai-browser commands with your shell tool.',
     env,

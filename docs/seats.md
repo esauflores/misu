@@ -48,7 +48,7 @@ count.
 ## Agent tools
 
 The tools are in `modules/wm/ai/`, linked into `~/.local/bin`. Their skills
-are in `modules/wm/skills/`, linked into `~/.agents/skills`, which Hermes
+are in `modules/wm/skills/`, linked into `~/.agents/skills`, which pi
 reads. The skill is the usage reference; this table is only the map.
 
 | Tool | Drives | Notes |
@@ -59,26 +59,29 @@ reads. The skill is the usage reference; this table is only the map.
 | `misu-ai-metrics [section…]` | nothing (read only) | JSON: frame pacing (`wm msg stats peek`), CPU, memory, temperature, battery, GPU, top processes, session errors |
 
 `misu-ai-seat-view.py` makes the `view` text. `task-agent.mts` is the code
-that the three `task` commands share (options, system prompt, toolsets,
-the Hermes call, report); `misu-ai-seat-task.mts` and
+that the three `task` commands share (options, system prompt, tools,
+the pi call, report); `misu-ai-seat-task.mts` and
 `misu-ai-editor-task.mts` add what is their own.
 
 ## Task agents
 
 `misu-ai-seat`, `misu-ai-browser` and `misu-ai-editor` each have a
-`task "TASK"` command. It gives a whole task to a clean Hermes agent of its
-own: `hermes chat`, on the `work` tier (DeepSeek, direct at the provider)
-unless `--model` names another tier, and with `--effort` for its reasoning.
-Hermes is the only agent tool: Claude Code and Codex are not the task agents.
+`task "TASK"` command. It gives a whole task to a clean pi agent of its own:
+`pi --mode json`, on the `misu/work` tier (DeepSeek, direct at the provider)
+unless `--model` names another tier, and with `--effort` for its thinking
+level. pi is the only agent tool: Claude Code and Codex are not the task
+agents.
 
-- Its query opens with the skill's `task.md` and the skill from its first
-  heading on.
+- Its system prompt ends with the skill's `task.md` and the skill from its
+  first heading on (`--append-system-prompt`), and the task follows as the
+  query.
 - It starts from an empty folder (the editor's task: the caller's folder),
-  with `--ignore-rules`: no rules, SOUL.md, memory or skills of the user's.
-  Its toolsets are only what its command needs: `terminal`, plus `file` for
-  the editor and `vision` for the seat's screenshots.
-- It runs without `--yolo`. A one-shot session gets `single_query_mode:
-  deny`, so smart approval passes a safe command and blocks a dangerous one.
+  with `-nc -ns -np -na` and `--no-session`: no AGENTS.md, skills, prompt
+  templates or project config of the user's, and nothing saved. Its tools
+  are only what its command needs: `bash`, plus `read` for the seat's
+  screenshots and `read`, `edit` and `grep` for the editor.
+- `cc-safety-net` loads, so a dangerous command or a read of a secret is
+  blocked before the tool runs.
 - The browser's task opens the task's page first and closes its tabs after.
   The editor's task gets what Zed shows before it starts. The seat's task
   gets the windows on its workspace and the focused window's view.
