@@ -21,8 +21,8 @@ VM testing is optional. Before you test a change, ask the user: the VM
 | `test/portal-check.py` | in the VM, after a portal or capture change | portal source selection and a real PipeWire frame; `MISU_PORTAL_UI=1` uses the picker | short |
 | `cargo test`, `cargo clippy`, `cargo fmt --check` in `wm/` | after each wm change | unit and e2e tests; see `wm/AGENTS.md` | minutes |
 
-- `bar-check.py --review` adds Haiku, which looks at each card's
-  screenshot (about $0.01). Its flags fail the run.
+- `bar-check.py --review` adds `misu/work` through pi, which looks at each
+  card's screenshot. Its flags fail the run.
 - `fps-check.py` scenarios: `slides`, `terminals`, `columns`, `browser`,
   `vkcube`, `card`. It uses two empty workspaces and never the AI's or yours.
 - `portal-check.py` builds `test/portal-capture.c` against libpipewire and

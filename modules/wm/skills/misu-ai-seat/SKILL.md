@@ -5,10 +5,10 @@ description: 'GUI app tasks: forms, settings, dialogs, reading a window. Your ow
 
 ## A whole task: `misu-ai-seat task "TASK"`
 
-The task agent is its own Claude (Haiku, this skill and a short prompt,
-nothing of your session) on your seat. It starts with the windows on your
-AI workspace. It prints its report, then one line of turns, tokens and
-cost. Exit status 1: it failed or said so.
+The task agent is its own pi agent (`misu/work`, this skill and a short
+prompt, nothing of your session) on your seat. It starts with the windows on your
+AI workspace. It prints its report, then one line of tool calls and
+tokens. Exit status 1: it failed or said so.
 
 - **The brief is all it knows**: give the app or window, exact values, and
   how to tell it is done. To start an app, name its command.
@@ -16,8 +16,8 @@ cost. Exit status 1: it failed or said so.
   it the task first. When it fails (exit status 1, or a report that it is
   stuck), read its report and finish the task yourself with the commands
   under `# Your own seat`, from where it stopped.
-- `--timeout MIN` (default 6), `--model M` (default haiku; `luna` runs it in
-  Codex).
+- `--timeout MIN` (default 6), `--model M` (default `work`; `plan` or `deep`
+  for a harder task, `deep` only with the user's approval).
 
 # Your own seat
 

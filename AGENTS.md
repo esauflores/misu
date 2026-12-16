@@ -123,7 +123,7 @@ read `.agents/skills` natively).
   both scripts; clean the host by hand, once.
 - After a bar change, run `test/bar-check.py`: scripted checks, headless,
   about two minutes; the running bar stays as it is. Optional: `--review`
-  adds Haiku, which looks at each card's screenshot (about $0.01).
+  adds `misu/work` through pi, which looks at each card's screenshot.
 - Optional, after a wm or animation change: `test/fps-check.py` runs the
   animations in the live session (about two minutes, hands off). It fails a
   scenario that misses over 1% of its frames. `--workspace N` adds slides

@@ -43,8 +43,8 @@ workspace, clipboard and color. Seat 0 is the user.
 **Session file.** `~/.local/state/rice/wm-session.json`: the apps with
 windows, for `--restore` after a restart.
 
-**Task agent.** A clean `claude -p` (Haiku) or `codex exec` agent that a
-`misu-ai-* task "TASK"` command starts for a whole task.
+**Task agent.** A clean pi agent (`pi --mode json`, on `misu/work` by
+default) that a `misu-ai-* task "TASK"` command starts for a whole task.
 
 **Uncaptured layers.** Layer surfaces (by namespace) that wm leaves out of
 captures; wm's `uncaptured_layers` option.

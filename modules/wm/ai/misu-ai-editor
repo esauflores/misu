@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# misu-ai-editor task "TASK": a whole task done by its own clean agent (Haiku, or
-#   --model luna in Codex), from the caller's folder; prints its report and cost.
+# misu-ai-editor task "TASK": a whole task done by its own clean pi agent
+#   (`misu/work`, or --model another tier), from the caller's folder; prints its
+#   report, tool calls and tokens.
 # misu-ai-editor [-n] PATH[:LINE[:COL]]…: open Zed on the agent's seat as its
 #   own instance (a file inside its project), wait until it shows the last
 #   path, then print its state and a line saying so.

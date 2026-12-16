@@ -5,10 +5,10 @@ description: 'Show code to the user in Zed: open, split, close, edit files. Your
 
 ## A whole task: `misu-ai-editor task "TASK"`
 
-The task agent is its own Claude (Haiku, this skill and a short prompt,
-nothing of your session) in your Zed instance. It starts with your folder
-and what Zed shows. It prints its report, then one line of turns, tokens
-and cost. Exit status 1: it failed or said so.
+The task agent is its own pi agent (`misu/work`, this skill and a short
+prompt, nothing of your session) in your Zed instance. It starts with your folder
+and what Zed shows. It prints its report, then one line of tool calls
+and tokens. Exit status 1: it failed or said so.
 
 - **The brief is all it knows**: give exact files, symbols, lines, the
   edit and the layout.
@@ -21,8 +21,8 @@ and cost. Exit status 1: it failed or said so.
   it the task first. When it fails (exit status 1, or a report that it is
   stuck), read its report and finish the task yourself with the commands
   under `# Code: your own Zed`, from where it stopped.
-- `--timeout MIN` (default 6), `--model M` (default haiku; `luna` runs it in
-  Codex).
+- `--timeout MIN` (default 6), `--model M` (default `work`; `plan` or `deep`
+  for a harder task, `deep` only with the user's approval).
 
 # Code: your own Zed
 

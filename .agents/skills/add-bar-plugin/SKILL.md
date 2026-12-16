@@ -57,9 +57,9 @@ file draws or serves.
 cage, on its own D-Bus session; the running bar is left alone) and checks it
 loads with a clean log, the workspace dots, that every card in `index.js`
 builds and fits, and that notification popups expire. Optional, with
-`--review`, Haiku (`claude -p`, pinned like the browser eval's) reviews each
-card's screenshot for what numbers miss: clipped or overlapping text, icons
-shown as their names, rows out of line (about $0.01 a run). Run it after every
+`--review`, `misu/work` (through pi) reviews each card's screenshot for what
+numbers miss: clipped or overlapping text, icons shown as their names, rows
+out of line. Run it after every
 change; a new card is checked by being in `index.js`. `qs -c misu ipc call
 inspect state` gives the same numbers for the running bar.
 

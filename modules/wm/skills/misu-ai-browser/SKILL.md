@@ -5,10 +5,10 @@ description: 'Web tasks in Brave: reading, comparing, forms, sign-ins, what the 
 
 ## A whole task: `misu-ai-browser task "TASK"`
 
-The task agent is its own Claude (Haiku, this skill and a short prompt,
-nothing of your session) with its own tabs, which the user can watch. Its
+The task agent is its own pi agent (`misu/work`, this skill and a short
+prompt, nothing of your session) with its own tabs, which the user can watch. Its
 page is open before it starts, and its tabs close when it ends. It prints
-its report, then one line of turns, tokens and cost. Exit status 1: it
+its report, then one line of tool calls and tokens. Exit status 1: it
 failed or said so.
 
 - **The brief is all it knows**: give exact names, amounts, choices, and
@@ -23,8 +23,8 @@ failed or said so.
   where it stopped.
 - **Files**: it gives the path of a screenshot or a download in its report.
   To upload a file, give its full path in the brief.
-- `--timeout MIN` (default 10), `--model M` (default haiku; `luna` runs it in
-  Codex), `--no-open` (start on a blank tab).
+- `--timeout MIN` (default 10), `--model M` (default `work`; `plan` or `deep`
+  for a harder task, `deep` only with the user's approval), `--no-open` (start on a blank tab).
 
 # The web: your own Brave
 
