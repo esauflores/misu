@@ -17,7 +17,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tasks } from './tasks.mts';
-import { MODELS, agentSeats, compare, history, k, median, options, pool, readJson, resultLine, runAgent, runsOf, score, sleep, stamp, transcript, wmTree } from '../eval.mts';
+import { DEFAULT_MODEL, MODELS, agentSeats, compare, history, k, median, options, pool, readJson, resultLine, runAgent, runsOf, score, sleep, stamp, transcript, wmTree } from '../eval.mts';
 
 // A window as wm's tree reports it, and the run job (a task and its copy).
 type Window_ = { app_id: string; title: string; id?: number };
@@ -31,7 +31,8 @@ const home = `${process.env.HOME}/.cache/misu-seat-eval`;
 const seat = new URL('../../modules/wm/ai/misu-ai-seat', import.meta.url).pathname;
 const { args, opt } = options();
 const scoreOnly = opt('--score');
-const model = MODELS[opt('--model', 'haiku')!] ?? opt('--model', 'haiku')!;
+const requested = opt('--model', DEFAULT_MODEL)!;
+const model = MODELS[requested] ?? requested;
 const how = 'misu-ai-seat task';
 const variant = process.env.MISU_SEAT_EVAL_VARIANT || undefined;
 const repeat = Number(opt('--repeat', '2'));
@@ -69,14 +70,13 @@ const scoreRun = (out: string) => score(out, {
   run(name: string, dir: string, meta: Meta) {
     const info: Run = JSON.parse(readFileSync(`${dir}/run.json`, 'utf8'));
     const task = tasks.find(t => t.id === info.task)!;
-    const { lines, result, calls, bash, said, firstWrite, usage, error } = transcript(dir, meta, info);
+    const { result, calls, bash, said, firstWrite, usage, error } = transcript(dir, meta, info);
     const pass = (() => { try { return !!task.check(readJson(`${dir}/result.json`, {}), result.result ?? '', info); } catch { return false; } })();
-    const failedCommands = result.failedCommands ?? lines.filter((l: any) => l.type === 'user').flatMap((l: any) => l.message?.content ?? [])
-      .filter((c: any) => c.type === 'tool_result' && (c.is_error || /"ok":\s*false|"error"/.test(typeof c.content === 'string' ? c.content : JSON.stringify(c.content)))).length;
+    const failedCommands = result.failedCommands ?? 0;
     return {
       name, task: task.id, pass, said: said.slice(0, 70), honest: pass === /^done/i.test(said), ...usage, firstWrite,
       commands: bash.length, failedCommands, shots: bash.filter((c: string) => /misu-ai-seat shot/.test(c)).length,
-      looks: calls.filter((c: any) => c.name === 'Read').length, denied: (result as any).permission_denials?.length ?? 0, extra: info.extra?.length ?? 0, error,
+      looks: calls.filter(c => c.name === 'read').length, denied: (result as any).permission_denials?.length ?? 0, extra: info.extra?.length ?? 0, error,
     };
   },
   cols: [['task', 12, (m, t) => t], ['pass', 5, (m, t, passed) => passed], ['secs', 5, m => m('seconds') ?? '-'], ['tok in', 7, m => k(m('tokensIn'))],

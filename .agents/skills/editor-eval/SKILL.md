@@ -6,16 +6,16 @@ description: Measure how well agents work in their own Zed with misu-ai-editor t
 # Zed eval
 
 `test/editor-eval/run.mts` sends each task in `tasks.mts` as a plain request
-to `misu-ai-editor task` (one prompt for every model: Haiku in Claude,
-`--model luna` in Codex), run from a fresh copy of `fixtures/` with a Zed
+to `misu-ai-editor task` (one prompt for every tier: `work` by default,
+`--model plan` or `deep` to compare), run from a fresh copy of `fixtures/` with a Zed
 instance of its own (`MISU_AI_EDITOR_DIR`), as a caller's Bash call would.
 A task passes only on what that Zed shows afterwards
 (`misu-ai-editor state --json`) and the files on disk; the agent's `RESULT:`
 line is compared with that, not trusted.
 
 ```sh
-test/editor-eval/run.mts                        # every task, 2 runs each through misu-ai-editor task (about 3 minutes, $0.01)
-test/editor-eval/run.mts --model luna           # the same in Codex (cost at API prices)
+test/editor-eval/run.mts                        # every task, 2 runs each through misu-ai-editor task, on work
+test/editor-eval/run.mts --model plan           # the same on misu/plan
 test/editor-eval/run.mts --repeat 1 side-by-side
 test/editor-eval/run.mts --score DIR            # print a finished run again (after changing a check)
 test/editor-eval/run.mts --compare before=RUN after=RUN --tasks   # cost index, cache split, per task

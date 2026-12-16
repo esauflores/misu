@@ -12,9 +12,8 @@ A task passes only if the site got the right result; the agent's own
 `RESULT:` line is compared with that, not trusted.
 
 ```sh
-test/browser-eval/run.mts                              # haiku, 13 default tasks, 2 runs each
-test/browser-eval/run.mts --model haiku,sonnet,opus    # one batch per model, in turn
-test/browser-eval/run.mts --model haiku,luna           # the same task agent, in Claude and in Codex
+test/browser-eval/run.mts                              # work, 13 default tasks, 2 runs each
+test/browser-eval/run.mts --model work,plan            # one batch per tier, in turn
 test/browser-eval/run.mts --repeat 1 frame editor     # named tasks, once
 test/browser-eval/run.mts order login frame dialog signup  # optional smoke checks
 test/browser-eval/run.mts --score DIR                  # print a finished run again
@@ -24,15 +23,14 @@ node test/browser-eval/browser-check.mts               # no model: upload, drag,
 
 Each task goes to `misu-ai-browser task` (`modules/wm/ai/misu-ai-browser`), as a
 caller's Bash call would in real use: one prompt for every model, the
-task's page opened first; its tokens, turns and cost come from the model's
-own report. `gpt-*` models (`luna` is `gpt-6-luna`) run in Codex (`codex
-exec`, the ChatGPT sign-in), which reports no cost: it is their tokens at the
-API list prices in `CODEX_PRICES` (`test/eval.mts`), and `model s` is empty. Measure and
+task's page opened first; its tokens, turns and cost come from pi's JSON
+events (the transcript). A provider that reports no price shows no cost
+(the Claude tiers bill to the plan). Measure and
 compare as `test/browser-eval/OPTIMIZATIONS.md` (Measuring a change) sets
 out. Run one batch per model and browser configuration or variant.
-Options: `--model` takes `fable`, `opus`, `sonnet`, `haiku`, `luna` (pinned to full
-model names in `test/eval.mts`, shared by the three evals; update `MODELS` there when new versions come, and
-expect a break in the history) or full names; `-j` agents at a time
+Options: `--model` takes a pi tier, `work`, `plan` or `deep` (`misu/<tier>`,
+in `MODELS` in `test/eval.mts`, shared by the three evals; a model change
+behind a tier breaks the history), or a full `provider/model` id; `-j` agents at a time
 (default 9); `--timeout` minutes per agent (8).
 
 Name all 18 tasks for the full suite (the command is in `OPTIMIZATIONS.md`).
@@ -42,9 +40,9 @@ when requested.
 
 Needs the session running (each agent gets a Brave window of its own; the
 run moves the agent seat to an empty workspace, 9 first, and back after;
-`EVAL_WORKSPACE=N` picks one, e.g. to watch) and `claude` (or `codex`, for gpt models) logged in. Run cost varies with the model and cache use.
-Test on haiku (the default); other models only when comparing models,
-and ask first.
+`EVAL_WORKSPACE=N` picks one, e.g. to watch) and pi with a working `misu/work` provider key. Run cost varies with the
+tier and cache use. Test on `work` (the default); other tiers only when
+comparing them, and ask first (`deep` needs the user's approval).
 
 ## Reading the scores
 

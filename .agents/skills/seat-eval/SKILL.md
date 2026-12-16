@@ -8,13 +8,14 @@ description: Measure how well agents work in GUI apps on their own seat with mis
 `test/seat-eval/run.mts` opens each task's fixture window
 (`fixtures/app.py TASK OUT`, GTK 4, which takes every seat's input) on
 seat 1, then sends the task as a plain request to `misu-ai-seat task` (one
-prompt for every model: Haiku in Claude, `--model luna` in Codex). A task
+prompt for every tier: `work` by default, `--model plan` or `deep` to
+compare). A task
 passes only on what the fixture recorded (`OUT/result.json`) or, for a
 value to read, the agent's report; its `RESULT:` line is compared with
 that, not trusted.
 
 ```sh
-test/seat-eval/run.mts                        # 8 tasks, 2 runs each (about 2 minutes, $0.015)
+test/seat-eval/run.mts                        # 8 tasks, 2 runs each, on work
 test/seat-eval/run.mts --repeat 1 save-dialog
 test/seat-eval/run.mts --score DIR            # score a finished run again (after changing a check)
 MISU_SEAT_EVAL_VARIANT=NAME test/seat-eval/run.mts              # label a change being measured

@@ -10,11 +10,11 @@
 //   test/browser-eval/run.mts --score DIR      score a finished run again
 //   test/browser-eval/run.mts --compare NAME=RUN[,RUN...] NAME=RUN[,RUN...] [--tasks]
 //
-// Every model gets the task agent's one prompt and skill, the task's page opened
-// first, its tabs closed after. M is a full model name or fable, opus,
-// sonnet, haiku, luna (pinned in ../eval.mts, so history compares like with like);
-// gpt-* models run in Codex, which reports no cost, so it comes from its
-// tokens at API prices. Defaults: haiku, 2 repeats, 9 agents at a time.
+// Every tier gets the task agent's one prompt and skill, the task's page opened
+// first, its tabs closed after. M is a pi tier, work, plan or deep (misu/<tier>,
+// see ../eval.mts), or a full provider/model id. The cost is the provider's
+// report; a provider without prices shows none. Defaults: work, 2 repeats, 9
+// agents at a time.
 // Runs go to ~/.cache/misu-browser-eval/<time>-<model>/, with each agent's
 // transcript; history.jsonl there keeps a line per run. EVAL_HOST_OPEN=0
 // starts each agent on a blank tab (task --no-open).
@@ -23,11 +23,10 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tasks } from './tasks.mts';
 import type { Submission, Task } from './tasks.mts';
-import { MODELS, compare, history, k, median, options, pool, readLines, resultLine, runAgent, runsOf, score, stamp, transcript, wmTree } from '../eval.mts';
+import { DEFAULT_MODEL, MODELS, compare, history, k, median, options, pool, readLines, resultLine, runAgent, runsOf, score, stamp, transcript, wmTree } from '../eval.mts';
 import type { Line, Result as BaseResult, Row, Run_ } from '../eval.mts';
 
-// Claude's result line, with the API duration its transcript also reports.
-type Result = BaseResult & { duration_api_ms?: number };
+type Result = BaseResult;
 
 const here = new URL('.', import.meta.url).pathname;
 const home = `${process.env.HOME}/.cache/misu-browser-eval`;
@@ -35,7 +34,7 @@ const seat = '1';
 const { args, opt } = options();
 const tool = new URL('../../modules/wm/ai/misu-ai-browser', import.meta.url).pathname;
 const hostOpen = process.env.EVAL_HOST_OPEN !== '0';
-const models = opt('--model', 'haiku')!.split(',').map(m => MODELS[m] ?? m);
+const models = opt('--model', DEFAULT_MODEL)!.split(',').map(m => MODELS[m] ?? m);
 const repeat = Number(opt('--repeat') ?? 2);
 const jobs = Number(opt('-j') ?? 9);
 const timeoutMin = Number(opt('--timeout') ?? 8);

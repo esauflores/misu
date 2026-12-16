@@ -6,12 +6,14 @@ import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } 
 
 // One line of a JSON lines file (a transcript, the history).
 export type Line = Record<string, any>;
-// What a task agent reported: Claude's result line, or Codex's, rebuilt.
+// What a task agent reported, rebuilt from its pi JSON events.
 export type Result = {
-  type: string; result?: string; is_error?: boolean; num_turns?: number; total_cost_usd?: number | null;
+  type: string; result?: string; is_error?: boolean; num_turns?: number; total_cost_usd?: number | null; duration_api_ms?: number;
   usage?: { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number };
-  commands?: string[]; failedCommands?: number; modelUsage?: Record<string, unknown>; error?: { message?: string }; message?: string;
+  commands?: string[]; failedCommands?: number; modelUsage?: Record<string, unknown>;
 };
+// A tool call: pi's tool name (bash, read, edit, grep) and its arguments.
+export type Call = { name: string; input: Record<string, any> };
 // A task: an id and a prompt, plus whatever its own runner adds.
 export type Task = { id: string; prompt: string; [key: string]: any };
 // A task done once; `name` is the task and its copy.
@@ -19,13 +21,11 @@ export type Run_ = { task: Task; copy: number; name: string };
 // A finished run's row, made by its runner's `run`.
 export type Row = { name: string; task: string; pass: boolean; honest: boolean; said: string; error?: string | null; [key: string]: any };
 
-// Pinned, so the history compares like with like.
-export const MODELS: Record<string, string> = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5', luna: 'gpt-6-luna' };
-// OpenAI API list prices, $ per million tokens (Standard tier, under 272k):
-// Codex reports no cost, so it comes from its tokens.
-const CODEX_PRICES: Record<string, { input: number; cached: number; cacheWrite: number; output: number }> = { 'gpt-6-luna': { input: 0.10, cached: 0.01, cacheWrite: 0.125, output: 0.50 } };
-
-export const isCodex = (model: string): boolean => model.startsWith('gpt-');
+// The tiers a task command takes (`--model`), as pi's `misu/<tier>` names
+// (apps/pi/models.json): work (DeepSeek), plan (Sonnet), deep (Opus). A
+// full `provider/model` id passes through. The history keys on this name.
+export const MODELS: Record<string, string> = { work: 'work', plan: 'plan', deep: 'deep' };
+export const DEFAULT_MODEL = 'work';
 export const readLines = (f: string): Line[] => existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).flatMap(l => { try { return [JSON.parse(l) as Line]; } catch { return []; } }) : [];
 export const readJson = <T,>(f: string, fallback: T): T => { try { return JSON.parse(readFileSync(f, 'utf8')) as T; } catch { return fallback; } };
 export const median = (xs: (number | null | undefined)[]): number | null => { const v = xs.filter(x => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
@@ -45,24 +45,30 @@ export function options(): { args: string[]; opt: (name: string, fallback?: stri
   return { args, opt };
 }
 
-// A codex exec --json transcript in the shape of Claude's result line. Its
-// input_tokens include the cached ones; output_tokens include reasoning.
-function codexResult(lines: Line[], model: string): Result {
-  const turns = lines.filter(l => l.type === 'turn.completed');
-  const failed = lines.findLast(l => l.type === 'turn.failed' || l.type === 'error');
-  if (!turns.length) return failed ? { type: 'result', is_error: true, result: failed.error?.message ?? failed.message ?? 'error' } : {} as Result;
-  const add = (key: string): number => turns.reduce((a, t) => a + (t.usage?.[key] ?? 0), 0);
-  const [input, cached, cacheWrite, output] = ['input_tokens', 'cached_input_tokens', 'cache_write_input_tokens', 'output_tokens'].map(add);
-  const p = CODEX_PRICES[model];
-  const items = lines.filter(l => l.type === 'item.completed').map(l => l.item);
-  const commands = items.filter((i: any) => i.type === 'command_execution');
+// A pi --mode json transcript in the shape the scorers read: the last
+// assistant message's text, every assistant message's usage and cost summed,
+// the model's own time, and the bash commands with their failures.
+function piResult(lines: Line[]): Result {
+  const msgs = lines.filter(l => l.type === 'message_end' && l.message?.role === 'assistant').map(l => l.message);
+  if (!msgs.length) return {} as Result;
+  const last = msgs.at(-1);
+  const add = (key: string): number => msgs.reduce((a, m) => a + (m.usage?.[key] ?? 0), 0);
+  const starts = lines.filter(l => l.type === 'tool_execution_start' && l.toolName === 'bash');
+  const ends = new Map(lines.filter(l => l.type === 'tool_execution_end').map(l => [l.toolCallId, l]));
+  const cost = msgs.reduce((a, m) => a + (m.usage?.cost?.total ?? 0), 0);
+  const error = last.stopReason === 'error' || last.stopReason === 'aborted' ? (last.errorMessage ?? last.stopReason) : null;
   return {
-    type: 'result', result: items.findLast((i: any) => i.type === 'agent_message')?.text ?? '',
-    usage: { input_tokens: input - cached - cacheWrite, cache_creation_input_tokens: cacheWrite, cache_read_input_tokens: cached, output_tokens: output },
-    num_turns: items.filter((i: any) => i.type === 'agent_message' || i.type === 'command_execution').length,
-    total_cost_usd: p ? ((input - cached - cacheWrite) * p.input + cached * p.cached + cacheWrite * p.cacheWrite + output * p.output) / 1e6 : null,
-    commands: commands.map((c: any) => c.command ?? ''), failedCommands: commands.filter((c: any) => c.exit_code).length,
-    modelUsage: { [model]: {} },
+    type: 'result',
+    result: error ?? (last.content ?? []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join(''),
+    is_error: !!error,
+    usage: { input_tokens: add('input'), cache_creation_input_tokens: add('cacheWrite'), cache_read_input_tokens: add('cacheRead'), output_tokens: add('output') },
+    num_turns: msgs.length,
+    // Providers without prices report 0: count that as unknown.
+    total_cost_usd: cost || null,
+    duration_api_ms: msgs.reduce((a, m) => a + (m.durationMs ?? 0), 0),
+    commands: starts.map(l => l.args?.command ?? ''),
+    failedCommands: starts.filter(l => ends.get(l.toolCallId)?.isError || ends.get(l.toolCallId)?.result?.structuredContent?.exit_code).length,
+    modelUsage: { [last.model ?? 'unknown']: {} },
   };
 }
 
@@ -88,20 +94,20 @@ export const pool = <T, W,>(runs: T[], workers: W[], run: (r: T, w: W) => Promis
 export const runsOf = (tasks: Task[], repeat: number): Run_[] => tasks.flatMap(task => Array.from({ length: repeat }, (_, i) => ({ task, copy: i + 1, name: `${task.id}-${i + 1}` })));
 export const tasksOf = (meta: { runs: string[] }): string[] => [...new Set(meta.runs.map(n => n.replace(/-\d+$/, '')))];
 
-// What a run's transcript says: Claude's result line (or Codex's, rebuilt),
-// its tool calls, what it said it did, its tokens and cost, and whether
-// Claude itself failed (a usage limit, an API error: not the task's fault).
-export function transcript(dir: string, meta: { model: string }, info: { wall: number; setupFailed?: string | null }) {
+// What a run's transcript says (pi's JSON events, rebuilt): its tool calls,
+// what it said it did, its tokens and cost, and whether the model itself
+// failed (a 429, an API error: not the task's fault).
+export function transcript(dir: string, _meta: { model: string }, info: { wall: number; setupFailed?: string | null }) {
   const lines = readLines(`${dir}/transcript.jsonl`);
-  const result: Result = isCodex(meta.model) ? codexResult(lines, meta.model) : (lines.findLast(l => l.type === 'result') ?? {} as Result) as Result;
-  const calls = lines.filter(l => l.type === 'assistant').flatMap(l => l.message?.content ?? []).filter((c: any) => c.type === 'tool_use');
+  const result = piResult(lines);
+  const calls: Call[] = lines.filter(l => l.type === 'tool_execution_start').map(l => ({ name: l.toolName, input: l.args ?? {} }));
   const u = result.usage;
   return {
     lines, result, calls,
-    bash: result.commands ?? calls.filter((c: any) => c.name === 'Bash').map((c: any) => c.input?.command ?? ''),
+    bash: result.commands ?? [],
     said: /RESULT:\s*(done|failed.*)/i.exec(result.result ?? '')?.[1] ?? '(no result line)',
     // The first request's cache writes: the session's own context with the task.
-    firstWrite: lines.find(l => l.type === 'assistant')?.message?.usage?.cache_creation_input_tokens ?? 0,
+    firstWrite: lines.find(l => l.type === 'message_end' && l.message?.role === 'assistant')?.message?.usage?.cacheWrite ?? 0,
     usage: {
       seconds: Math.round(info.wall / 1000),
       tokensIn: u ? (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) : null,

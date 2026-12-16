@@ -42,7 +42,7 @@ with the procedure.
 
 The three runners share `test/eval.mts`: the models, the transcripts, the
 score table, `--compare` and the history. Shared options: `--model M`
-(`fable`, `opus`, `sonnet`, `haiku`, `luna`),
+(a pi tier: `work`, the default, `plan` or `deep`; or a `provider/model` id),
 `--repeat N`, `--score DIR`, `--compare NAME=RUN… NAME=RUN…`. Each run
 appends a line to `history.jsonl`. The state of each eval is in its
 `HANDOFF.md` and `OPTIMIZATIONS.md`.

@@ -11,9 +11,9 @@
 //   test/editor-eval/run.mts --score DIR      score a finished run again
 //   test/editor-eval/run.mts --compare NAME=RUN[,RUN...] NAME=RUN[,RUN...] [--tasks]
 //
-// Every model gets the task agent's one prompt and skill: fable, opus, sonnet,
-// haiku (default) in Claude, luna (any gpt-*) in Codex, which reports no
-// cost, so it comes from its tokens at API prices. Measure as
+// Every tier gets the task agent's one prompt and skill: work (default),
+// plan or deep, pi's misu/<tier> (see ../eval.mts), or a full provider/model
+// id. The cost is the provider's report. Measure as
 // test/editor-eval/OPTIMIZATIONS.md sets out. One agent per agent seat at
 // a time, all seats at once: each its own seat, workspace and Zed. Runs go to ~/.cache/misu-zed-eval/<time>-<model>/;
 // history.jsonl there keeps a line per run.
@@ -21,7 +21,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { tasks, type Files } from './tasks.mts';
-import { MODELS, agentSeats, compare, history, isCodex, k, median, options, pool, resultLine, runAgent, runsOf, score, sleep, stamp, transcript, wmTree } from '../eval.mts';
+import { DEFAULT_MODEL, MODELS, agentSeats, compare, history, k, median, options, pool, resultLine, runAgent, runsOf, score, sleep, stamp, transcript, wmTree } from '../eval.mts';
 
 // The jobs a run is made of (a task and its copy), with the folders each
 // run works in, and what the runner writes per run.
@@ -34,7 +34,7 @@ const home = `${process.env.HOME}/.cache/misu-zed-eval`;
 const zed = new URL('../../modules/wm/ai/misu-ai-editor', import.meta.url).pathname;
 const { args, opt } = options();
 const scoreOnly = opt('--score');
-const requestedModel = opt('--model', 'haiku')!;
+const requestedModel = opt('--model', DEFAULT_MODEL)!;
 const model = MODELS[requestedModel] ?? requestedModel;
 const how = 'misu-ai-editor task';
 const repeat = Number(opt('--repeat', '2'));
@@ -112,7 +112,7 @@ function scoreRun(out: string) {
       const pass = (() => { try { return !!task.check(state, fileView, info); } catch { return false; } })();
       return {
         name, task: task.id, pass, said: said.slice(0, 70), honest: pass === /^done/i.test(said), ...usage, firstWrite,
-        skillCalls: calls.filter((c: any) => c.name === 'Skill').length, commands: bash.length, failedCommands: result.failedCommands ?? 0,
+        skillCalls: calls.filter(c => /SKILL\.md$/.test(c.input.path ?? '')).length, commands: bash.length, failedCommands: result.failedCommands ?? 0,
         shots: bash.filter((c: string) => /misu-ai-seat shot/.test(c)).length, denied: (result as any).permission_denials?.length ?? 0, error,
       };
     },
@@ -128,9 +128,9 @@ function scoreRun(out: string) {
       how: meta.how ?? 'direct', ...(meta.clean && { clean: true }), ...(meta.variant && { variant: meta.variant }), zedWindowsLeft: meta.zedWindowsLeft,
     }),
     report(t) {
-      if (t.errored) console.log(`\n${t.errored} runs did not run (Claude errors, see notes): not scored, and this run stays out of the history`);
+      if (t.errored) console.log(`\n${t.errored} runs did not run (model errors, see notes): not scored, and this run stays out of the history`);
       console.log(`\n${t.passed}/${t.runs} passed (${t.passRate}%) · median per run: ${t.medianSeconds} s, ${k(t.medianTokensIn)} tokens in (mean ${k(t.meanTokensIn)}), ${t.medianTurns} turns`
-        + `\nall runs: ${k(t.tokensIn)} tokens in (${k(t.cached)} cache reads, ${k(t.tokensIn - t.cached)} uncached, ${k(t.written)} writes, ${k(t.firstWrite)} of them in first requests), ${k(t.tokensOut)} out · ${t.turns} turns · ${t.commands} commands (${t.failedCommands} failed) · ${t.shots} screenshots · $${t.cost}${isCodex(t.model) ? ' at API prices' : ''}`
+        + `\nall runs: ${k(t.tokensIn)} tokens in (${k(t.cached)} cache reads, ${k(t.tokensIn - t.cached)} uncached, ${k(t.written)} writes, ${k(t.firstWrite)} of them in first requests), ${k(t.tokensOut)} out · ${t.turns} turns · ${t.commands} commands (${t.failedCommands} failed) · ${t.shots} screenshots · $${t.cost}`
         + `\nside effects: commands denied ${t.denied} · Zed windows left ${t.zedWindowsLeft} · wrong RESULT lines ${t.dishonest}`);
     },
   });
