@@ -70,8 +70,9 @@ mise install                                   # Rust, pinned in mise.toml
     allows (`layout::dialog_size`, `Workspace::floats`). It follows its
     parent in every seat's view and gives focus back to it when it closes;
   - a toplevel with no parent and one fixed size (min == max: polkit's
-    prompt) floats at that size, centered on its seat's screen
-    (`layout::fixed_size`);
+    prompt) at most 3/4 of the screen wide floats at that size, centered on
+    its seat's screen, and cut to the screen's height (Steam's offers
+    window) (`layout::fixed_dialog`);
   - a Chromium extension's window floats (`layout::extension_window`:
     Brave's Bitwarden popup).
 - **Full screen** is a column's. Its window takes the whole screen

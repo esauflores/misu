@@ -35,10 +35,12 @@ pub fn extension_window(app_id: &str) -> bool {
 
 /// Whether a window's size range (`min`, `max`; 0 for no limit) is one fixed
 /// size a dialog has (polkit's prompt), floated even without a parent: within
-/// 3/4 of the screen's `area` each way. A bigger one (a game's window, Steam
-/// running it at 1281x720) gets a column.
+/// 3/4 of the screen's `area` wide. A wider one (a game's window, Steam
+/// running it at 1281x720) gets a column. A taller one (Steam's offers window,
+/// 706x830) still floats, cut to the area by `dialog_size`: in a column it
+/// was told the column's size and drew its page for that, cut to its width.
 pub fn fixed_dialog(area: Size<i32, Logical>, min: Size<i32, Logical>, max: Size<i32, Logical>) -> bool {
-    min.w > 0 && min.h > 0 && min == max && min.w <= area.w * 3 / 4 && min.h <= area.h * 3 / 4
+    min.w > 0 && min.h > 0 && min == max && min.w <= area.w * 3 / 4
 }
 
 /// A dialog's size: 3/4 of the screen's area each way, within the size range

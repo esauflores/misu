@@ -419,6 +419,7 @@ mod layout {
         let size = |w, h| Size::<i32, Logical>::from((w, h));
         let area = size(1316, 768);
         assert!(fixed_dialog(area, size(708, 262), size(708, 262)), "polkit's prompt");
+        assert!(fixed_dialog(area, size(706, 830), size(706, 830)), "Steam's offers window, taller than the area");
         assert!(!fixed_dialog(area, size(0, 0), size(0, 0)), "no limits");
         assert!(!fixed_dialog(area, size(611, 327), size(0, 0)), "a minimum only");
         assert!(!fixed_dialog(area, size(300, 150), size(300, 400)), "a range");
