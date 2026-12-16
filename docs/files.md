@@ -30,9 +30,9 @@ belongs to the user; the installer does not replace it.
 | `~/.config/mpv/mpv.conf` | `modules/apps/mpv/mpv.conf` | apps |
 | `~/.config/mise/config.toml` | `modules/apps/mise/config.toml` | apps |
 | `~/.bunfig.toml` | `modules/apps/bun/bunfig.toml` | apps |
-| `~/.config/misu/keys/<provider>` | the user's own; no Misu file | apps (read by Hermes and pi) |
+| `~/.config/misu/keys/<provider>` | the user's own; no Misu file | apps (read by pi) |
 | `~/.config/brave-origin-flags.conf` | `modules/apps/brave/brave-origin-flags.conf` | apps |
-| `~/.hermes/SOUL.md` | `modules/apps/agents/AGENTS.md` | apps |
+| `~/.pi/agent/AGENTS.md` | `modules/apps/agents/AGENTS.md` | apps |
 
 ## State (`~/.local/state/rice/`)
 
@@ -41,7 +41,7 @@ Generated; never in the checkout. `XDG_STATE_HOME` moves it.
 | File | Written by | Read by |
 |---|---|---|
 | `wallpaper` | `misu-wall` | `misu-wall restore`, `misu-lock` fallback |
-| `wm-colors.json`, `misu-colors.json`, `foot-colors.ini`, `fuzzel-colors.ini`, `btop.theme`, `zed-theme.json`, `hermes-skin.yaml` | matugen (through `misu-wall`) | see [modules/theme.md](modules/theme.md) |
+| `wm-colors.json`, `misu-colors.json`, `foot-colors.ini`, `fuzzel-colors.ini`, `btop.theme`, `zed-theme.json` | matugen (through `misu-wall`) | see [modules/theme.md](modules/theme.md) |
 | `wm-config.json` | `misu-wm-config` | wm (`--config`) |
 | `wm-session.json` | wm (`--session`), at most once a second and on exit | wm (`--restore`) |
 | `bar-mode` | `misu-bar-mode` | `misu-wm-config` |
@@ -75,11 +75,10 @@ Other files in this folder (for example `scroll-colors.conf`,
 |---|---|---|
 | `~/.config/zed/settings.json` | `modules/apps/zed/settings.json` | apps |
 | `~/.config/btop/btop.conf` | `color_theme`, `theme_background` | apps |
-| `~/.hermes/config.yaml` | `hermes config set …` keys | apps |
 | `~/.npmrc` | `min-release-age=7` | apps |
 | `~/.pi/agent/claude-bridge.json` | the bridge's `claude` path, `strictMcpConfig` | apps (`apps/pi/setup`) |
 | `~/.pi/agent/auth.json` | key `claude-bridge`: blank `ANTHROPIC_*`, `CLAUDE_CODE_ENTRYPOINT=pi-claude-bridge` for bridge turns | apps (`apps/pi/setup`) |
-| `~/.pi/agent/settings.json` | key `subagents`: children on `buffet/deepseek-v4.1-flash`, the external-CLI agents off, cc-safety-net in every child | apps (`apps/pi/setup`) |
+| `~/.pi/agent/settings.json` | key `subagents`: children on `buffet/deepseek-v4.1-flash-1214`, the external-CLI agents off, cc-safety-net in every child | apps (`apps/pi/setup`) |
 | `~/.pi/agent/extensions/subagent/config.json` | `disabledFeatures: ["session-sharing"]` | apps (`apps/pi/setup`) |
 
 ## System files

@@ -20,19 +20,19 @@
 #   - blank ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN, so
 #     an exported key or gateway can never move them off the Claude plan
 #     (the bridge's issue #107, in its README);
-#   - CLAUDE_CODE_ENTRYPOINT names the caller, as Hermes's plugin does
-#     (`hermes-agent`). Under the SDK's default `sdk-*` names the plan's
-#     5-hour window drains about 2x faster per token (anthropics/claude-code
-#     #97074, open). The bridge's README offers this and leaves it off because
-#     Anthropic has not said it is allowed. CLAUDE_CODE_DISABLE_ARTIFACT keeps
-#     the request as under `sdk-cli`: other names add the artifact tool.
+#   - CLAUDE_CODE_ENTRYPOINT names the caller (pi's own bridge; the SDK's
+#     default `sdk-*` names drain the plan's 5-hour window about 2x faster per
+#     token, anthropics/claude-code #97074, open). The bridge's README offers
+#     this and leaves it off because Anthropic has not said it is allowed.
+#     CLAUDE_CODE_DISABLE_ARTIFACT keeps the request as under `sdk-cli`: other
+#     names add the artifact tool.
 #   The file is pi's credential store: every other key stays as it is.
 # - ~/.pi/agent/settings.json, key `subagents` only: children run on
-#   `misu/work`, whatever the parent's tier, as Hermes's delegate_task does.
-#   The built-in agents that start the claude, codex or cursor-agent CLIs are
-#   off: Claude goes through the bridge, Codex left Misu, Cursor is not
-#   installed. Every child loads cc-safety-net: foreground children load none
-#   of pi's extensions by themselves. pi owns the rest of the file.
+#   `misu/work`, whatever the parent's tier. The built-in agents that start
+#   the claude, codex or cursor-agent CLIs are off: Claude goes through the
+#   bridge, Codex left Misu, Cursor is not installed. Every child loads
+#   cc-safety-net: foreground children load none of pi's extensions by
+#   themselves. pi owns the rest of the file.
 # - ~/.pi/agent/extensions/subagent/config.json: no `share`, which uploads a
 #   session to a GitHub Gist.
 #
@@ -104,7 +104,7 @@ const external = ["claude-code", "claude-code-writer", "codex-exec", "codex-exec
 edit("settings.json", (settings) => {
   if (remove) return void delete settings.subagents;
   settings.subagents = {
-    defaultModel: "buffet/deepseek-v4.1-flash",
+    defaultModel: "buffet/deepseek-v4.1-flash-1214",
     agentOverrides: Object.fromEntries(external.map((name) => [name, { disabled: true }])),
     // Foreground children load none of pi`s extensions; this one they must.
     defaultSubagentOnlyExtensions: [`${process.env.AGENT}/npm/node_modules/cc-safety-net/dist/pi/index.js`],

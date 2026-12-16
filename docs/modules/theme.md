@@ -58,7 +58,6 @@ writes the result to `~/.local/state/rice/`:
 | `fuzzel-colors.ini` | `fuzzel-colors.ini` | fuzzel (`modules/wm/fuzzel.ini`) |
 | `btop.theme` | `btop.theme` | btop, linked as `~/.config/btop/themes/misu.theme` (`apps`) |
 | `zed-theme.json` | `zed-theme.json` | Zed, linked as `~/.config/zed/themes/misu.json` (`apps`) |
-| `hermes-skin.yaml` | `hermes-skin.yaml` | Hermes, linked as `~/.hermes/skins/misu.yaml` (`apps`) |
 
 The template list is `modules/theme/matugen/config.toml`. To add an app:
 add a template and a `[templates.<name>]` entry, then link the output where

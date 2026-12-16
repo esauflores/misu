@@ -35,8 +35,8 @@ case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$P
 # Archify's browser checks look only for Chrome, Chromium and Edge; Brave
 # Origin's binary (not its launcher script) passes for Chrome.
 [[ -x /opt/brave-origin-bin/brave ]] && export ARCHIFY_CHROME=/opt/brave-origin-bin/brave
-# Zed edits for git, Hermes's Ctrl+G and the rest; --wait holds the caller
-# until the tab closes.
+# Zed edits for git and the rest; --wait holds the caller until the tab
+# closes.
 (( $+commands[zeditor] )) && export EDITOR='zeditor --wait' VISUAL='zeditor --wait'
 
 # New terminals open in ~/Projects (only when they would start in ~).

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # apps: herdr, Zed (defaults merged into its settings), default applications, Brave Origin's flags and policies,
 # printing (CUPS), LocalSend and its LAN-only port,
-# AI CLIs (from mise), the providers, Hermes Agent, Archify and workflow skills;
+# AI CLIs (from mise), the providers, pi, Archify and workflow skills;
 # a 7-day minimum release age for npm and bun.
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" "${d##*/}" "$@"; }
 
@@ -30,8 +30,8 @@ link "$M/apps/herdr/config.toml" "$home/.config/herdr/config.toml"
 link "$M/apps/mimeapps.list" "$home/.config/mimeapps.list"
 link "$M/apps/mpv/mpv.conf" "$home/.config/mpv/mpv.conf"
 # Runtimes (Node LTS, bun, uv), Bitwarden's bw, shellcheck and the `claude`
-# binary (Hermes's subscription plugin drives it for `plan` and `deep`) come
-# from mise, the shell module's tool manager; `mise up` updates them.
+# binary (pi-claude-bridge drives it for `plan` and `deep`) come from mise,
+# the shell module's tool manager; `mise up` updates them.
 link "$M/apps/mise/config.toml" "$home/.config/mise/config.toml"
 # npm (global installs, npx, pi's packages) and bun take only package versions
 # published at least 7 days ago. The npm registry is where self-spreading
@@ -51,66 +51,21 @@ else
 fi
 # mise and npx fetch and run code from the network, so without_sudo.
 without_sudo as_user env HOME="$home" bash -c 'cd && mise install -y'
-# The AI providers, straight: Hermes and pi hold their own keys, one file per
-# provider in ~/.config/misu/keys (the user's; the installer never writes
-# one), and this script tells Hermes about them. `work` is BuffetLLM; `plan`
-# and `deep` are Claude (below).
-without_sudo as_user env HOME="$home" "$M/apps/providers/setup"
-# pi (the AI CLI from mise above) on the same provider as Hermes: the tier
-# name `work`, the BuffetLLM endpoint, and the key read from
-# ~/.config/misu/keys at request time, so the file holds no secret. Pi reads
-# the shared skills in ~/.agents/skills and AGENTS.md itself.
+# The AI providers, straight: pi holds its own keys, one file per provider in
+# ~/.config/misu/keys (the user's; the installer never writes one). `work` is
+# BuffetLLM; `plan` and `deep` are Claude (below). Pi reads the shared skills
+# in ~/.agents/skills and AGENTS.md itself.
 link "$M/apps/pi/models.json" "$home/.pi/agent/models.json"
+# The global rules (apps/agents/AGENTS.md), pi's user instructions file.
+link "$M/apps/agents/AGENTS.md" "$home/.pi/agent/AGENTS.md"
 # pi's extensions: pi-claude-bridge gives the Claude tiers, `misu/plan`
 # (Sonnet) and `misu/deep` (Opus), through the official Agent SDK and Claude
-# Code's own login (`claude auth login`), so turns draw from the Claude plan
-# as Hermes's plugin does. pi-subagents adds the `subagent` tool, children on
-# `misu/work`. apps/pi/setup installs both and writes their settings.
+# Code's own login (`claude auth login`), so turns draw from the Claude plan.
+# pi-subagents adds the `subagent` tool, children on `misu/work`.
+# apps/pi/setup installs both and writes their settings.
 # Network code, so without_sudo.
 without_sudo as_user env HOME="$home" bash -c "cd && mise exec -- $M/apps/pi/setup"
-# Hermes is the persistent coordinator for research, memory, schedules and
-# delegation. Its repository installer manages its own pinned Python runtime.
-# Skip its bundled browser and computer-use driver: Misu already provides them.
-if (( DRY_RUN )); then
-  echo "+ install Hermes Agent from hermes-agent.nousresearch.com"
-else
-  without_sudo as_user env HOME="$home" bash -c \
-    'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --non-interactive --skip-browser --skip-computer-use'
-  as_user touch "$home/.hermes/.misu-installed"
-fi
-# Hermes's settings:
-# - SOUL.md holds the global rules (apps/agents/AGENTS.md), and
-#   skills.external_dirs adds the shared skills in ~/.agents/skills. Hermes
-#   only reads them; the skills that it makes go to ~/.hermes/skills.
-# - The skin "misu" is matugen's palette (theme module). It follows the
-#   wallpaper, and Hermes updates keep it.
-# - nous.guest off: the Nous guest's free trial shows a Terms notice that
-#   cannot be closed. Hermes uses the user's own providers.
-link "$M/apps/agents/AGENTS.md" "$home/.hermes/SOUL.md"
-link "$home/.local/state/rice/hermes-skin.yaml" "$home/.hermes/skins/misu.yaml"
-for kv in skills.external_dirs='["~/.agents/skills"]' \
-  display.skin=misu nous.guest=false; do
-  as_user env HOME="$home" "$home/.local/bin/hermes" config set "${kv%%=*}" "${kv#*=}"
-done
-# The model tiers: Hermes's default and its subagents' model are `work`
-# (DeepSeek direct at BuffetLLM, the cheapest), and the aliases name the other
-# two. `plan` and `deep` are Claude, inside Hermes (the
-# claude-subscription-directsdk plugin bills them against the Claude plan).
-# The providers and their keys come from apps/providers/setup.
-for kv in model.default=work model.aliases.work=buffet/deepseek-v4.1-flash \
-  model.aliases.plan=claude-subscription-directsdk-experimental/sonnet \
-  model.aliases.deep=claude-subscription-directsdk-experimental/opus; do
-  as_user env HOME="$home" "$home/.local/bin/hermes" config set "${kv%%=*}" "${kv#*=}"
-done
-# The plugin that runs `plan` and `deep` turns on the Claude plan, through the
-# official CLI (`claude`, from mise). Installing it twice is safe: --force.
-if (( DRY_RUN )); then
-  echo "+ install the Hermes plugin claude-subscription-directsdk"
-else
-  without_sudo as_user env HOME="$home" bash -c \
-    '"$HOME/.local/bin/hermes" plugins install claude-subscription-directsdk --yes-deps --enable --force >/dev/null && "$HOME/.local/bin/hermes" config set auth.adopt_external_logins false >/dev/null'
-fi
-# Archify (https://archify.si), the diagram/explainer skill, for Hermes: a
+# Archify (https://archify.si), the diagram/explainer skill: a
 # managed copy in ~/.agents/skills, tracked in ~/.agents/.skill-lock.json.
 # Re-running updates it.
 without_sudo as_user env HOME="$home" bash -c 'cd && mise exec -- npx -y skills@latest add https://archify.si --skill archify --agent universal --global --copy --yes'

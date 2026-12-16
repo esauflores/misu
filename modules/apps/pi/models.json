@@ -8,7 +8,7 @@
       "apiKey": "!cat $HOME/.config/misu/keys/buffet",
       "models": [
         {
-          "id": "deepseek-v4.1-flash",
+          "id": "deepseek-v4.1-flash-1214",
           "name": "misu/work",
           "contextWindow": 1000000,
           "maxTokens": 32000

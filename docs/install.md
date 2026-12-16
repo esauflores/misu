@@ -85,8 +85,8 @@ Variables: `ROOT` (the checkout), `M` (`$ROOT/modules`), `home`,
 - Each `uninstall.sh` undoes only what its `install.sh` does now. When a
   feature leaves Misu, remove its steps from both scripts, and clean the
   host by hand once.
-- Run code from the network (cargo builds, `mise install`, `npx`, Hermes's
-  installer) through `without_sudo`. Any pacman call is root.
+- Run code from the network (cargo builds, `mise install`, `npx`, pi's
+  extensions) through `without_sudo`. Any pacman call is root.
 - Keep a system file that Misu replaces as `<file>.pre-misu`, and put it
   back in the uninstall (`limine.conf`, `snap-pac.ini`, greetd's
   `config.toml`).

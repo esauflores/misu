@@ -38,7 +38,7 @@ modules/wm/config.json ─┐                 │ wm-colors.json
 bar-mode (invisible?) ──┴─► misu-wm-config ┴─► wm-config.json ─► wm (reload)
                                           │ misu-colors.json ─► bar (live)
                                           │ foot-colors.ini  ─► foot (include)
-                                          │ fuzzel, btop, zed, hermes ─► links in ~/.config
+                                          │ fuzzel, btop, zed ─► links in ~/.config
 ```
 
 - The checkout holds the templates (`modules/theme/matugen/templates/`).
@@ -57,7 +57,7 @@ bar-mode (invisible?) ──┴─► misu-wm-config ┴─► wm-config.json �
 | Greeter | `modules/greeter/shell.qml` | greetd's IPC; starts `misu-session` |
 | Commands | `modules/wm/bin/` | wm, the bar (`qs -c misu ipc call …`), matugen |
 | Agent tools | `modules/wm/ai/` | wm's seats, Brave over DevTools, Zed |
-| Palette | `modules/theme/matugen/` | matugen writes; wm, bar, foot, fuzzel, btop, Zed, Hermes read |
+| Palette | `modules/theme/matugen/` | matugen writes; wm, bar, foot, fuzzel, btop, Zed read |
 
 ## Two control channels
 

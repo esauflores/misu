@@ -43,31 +43,31 @@ Ask when the intended action remains unclear.
 
 ## Agent roles
 
-Hermes Agent is the only agent tool, and it is the coordinator. Do the work
-in Hermes; do not look for Claude Code or Codex.
+pi is the agent tool. Do the work in pi; do not look for Claude Code or
+Codex.
 
-- The `claude` binary stays installed because Hermes's subscription plugin
-  drives it to reach the Claude plan for the `plan` and `deep` tiers. Never
+- The `claude` binary stays installed because pi-claude-bridge drives it to
+  reach the Claude plan for the `misu/plan` and `misu/deep` tiers. Never
   start it as a tool of your own, and never start it as a subagent.
 - Codex is dropped from Misu. Do not install it or call it.
 
 ## Subagents and model tiers
 
-Start subagents through Hermes, not through another tool's own subagents.
-Hermes has three model tiers:
+Start subagents through the `subagent` tool (`pi-subagents`), not through
+another tool's own subagents. Subagents run on `misu/work`, whatever your
+own tier. pi has three model tiers:
 
-- `work`: the default. Use it for subagents and routine work (DeepSeek
+- `misu/work`: the default. Use it for subagents and routine work (DeepSeek
   V4.1 Flash, direct at BuffetLLM).
-- `plan`: use it for planning: architecture, task breakdown, reviews of a
-  plan (Claude Sonnet).
-- `deep`: use it only when the user allows it, every time (Claude Opus).
+- `misu/plan`: use it for planning: architecture, task breakdown, reviews of
+  a plan (Claude Sonnet).
+- `misu/deep`: use it only when the user allows it, every time (Claude
+  Opus).
 
-Use `work` and `plan` without asking. Ask the user before you use `deep`.
-
-Hermes's `delegate_task` always uses `work` (`delegation.model` in its
-config), also from a `plan` or `deep` session. From a shell, run
-`hermes chat -q "TASK" -m TIER -Q`; for example
-`hermes chat -q "Plan the migration" -m plan -Q`.
+Use `misu/work` and `misu/plan` without asking. Ask the user before you use
+`misu/deep`. From a shell, run
+`pi -p --model misu/plan "TASK"`; for example
+`pi -p --model misu/plan "Plan the migration"`.
 
 ## Skills
 
@@ -80,10 +80,7 @@ Put a lesson in the narrowest skill that fits:
   `misu-coding`). Put long procedures in its `references/`.
 - **A lesson for all projects** goes in the shared skill that fits, in
   `/opt/misu/modules/wm/skills/` (for example `misu-coding` for coding).
-- **Hermes profile skills** (`~/.hermes/skills/`) are only for Hermes's own
-  work outside any repo.
 
-When a repo gets its first project skill, run `hermes skills trust <repo>`
-so Hermes loads it inside the repo (Hermes reads a repo's `.agents/skills`
-only after that). Write skills with the file tools, not `skill_manage`,
-which writes only profile skills.
+pi reads `~/.agents/skills` and `AGENTS.md` with no trust decision. A repo's
+own `.agents/skills` loads only after you trust the project: pass `-a` in
+print mode, or set `defaultProjectTrust`. Write skills with the file tools.

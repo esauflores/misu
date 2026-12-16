@@ -80,8 +80,8 @@ Modules, in install order:
 - `bar`: the Quickshell bar (config name `misu`).
 - `theme`: the matugen palette, GTK, Qt, cursor, wallpaper.
 - `shell`: zsh, foot, starship, mise.
-- `apps`: the applications, the AI CLIs, Hermes Agent, Archify and the
-  workflow skills.
+- `apps`: the applications, the AI CLIs (pi), Archify and the workflow
+  skills.
 - `containers`: Docker and Compose behind ufw.
 - `games`: Steam, GE-Proton, multilib.
 - `android`: Waydroid with libhoudini.
@@ -102,7 +102,7 @@ every agent seat, and only a real click flips it. The `misu-ai-*` tools in
 
 `.agents/skills/` holds the workflows: `add-module`, `add-bar-plugin`,
 `test-in-vm`, `browser-eval`, `editor-eval`, `seat-eval`. `.claude/skills`
-links to it, because Claude Code reads only that folder (Codex and Hermes
+links to it, because Claude Code reads only that folder (Codex and pi
 read `.agents/skills` natively).
 
 ## Rules
