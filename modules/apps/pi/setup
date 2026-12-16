@@ -36,7 +36,9 @@
 #   cc-safety-net: foreground children load none of pi's extensions by
 #   themselves. pi owns the rest of the file.
 # - ~/.pi/agent/extensions/subagent/config.json: no `share`, which uploads a
-#   session to a GitHub Gist.
+#   session to a GitHub Gist; and `timeoutMs` 20 minutes, the backstop
+#   deadline for a subagent run without its own (the package's default is
+#   30). The global AGENTS.md sets smaller limits per task size.
 #
 # `--remove` undoes all of it.
 set -euo pipefail
@@ -67,7 +69,8 @@ else
 EOF
   cat > "$agent/extensions/subagent/config.json" <<'EOF'
 {
-  "disabledFeatures": ["session-sharing"]
+  "disabledFeatures": ["session-sharing"],
+  "timeoutMs": 1200000
 }
 EOF
 fi

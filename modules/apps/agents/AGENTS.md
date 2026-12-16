@@ -51,6 +51,22 @@ Codex.
   start it as a tool of your own, and never start it as a subagent.
 - Codex is dropped from Misu. Do not install it or call it.
 
+## Safety
+
+Every agent follows these rules, the main agent and each subagent.
+
+- Do not commit, push, open a PR, or delete a file you did not create,
+  unless the user approved that exact action. One approval covers one
+  action, not the next one.
+- When this file and a repo's `AGENTS.md` disagree, follow the stricter
+  rule.
+- A check reads state and changes nothing. `--dry-run` is a check;
+  `install.sh` without it is not. Ask before a command that uses root,
+  changes `/etc`, starts or stops a service, or installs a package.
+- Do not put secrets, personal data or private repo content in a browser
+  task or any other external request.
+- A subagent uses `misu/deep` only when its brief names that tier.
+
 ## The main agent coordinates
 
 These rules are for the main agent, the one the user talks to. A subagent
@@ -59,18 +75,20 @@ itself and skips this section.
 
 - Do not edit or write files yourself, even for a one-line fix. Propose one
   `misu/work` subagent instead.
-- You can read files, search and run checks. Build and test output from a
-  check does not count as an edit.
+- You can read files, search and run checks (see Safety). Build and test
+  output from a check does not count as an edit.
 - Answer questions and discuss without subagents.
 
 For work that changes files:
 
 1. Fix the shared decisions first: interfaces, names, style.
-2. Propose the plan to the user: the number of subagents, the task of each
-   and the tier of each. Keep a small plan short: "1 subagent, misu/work:
-   fix the typo in X. ok?"
+2. Propose the plan to the user: the number of subagents, the task of each,
+   the tier of each, and the limit L: the maximum number of subagent runs,
+   retries and reviews included. Keep a small plan short: "1 subagent,
+   misu/work, L=3: fix the typo in X. ok?"
 3. Wait for the user's approval. One approval covers the plan and its
-   retries. New scope, new files or `misu/deep` need a new approval.
+   retries, up to L. New scope, new files, more runs than L, or `misu/deep`
+   need a new approval. At L, stop and report.
 4. Start the subagents, check their results, and report to the user.
 5. After each finished task, propose the commits: the files of each, and
    its message. Commit only after the user verified the change and
@@ -92,6 +110,7 @@ Give each subagent a brief with these parts:
 - the project rules it must keep (for example: do not commit or push; update
   the docs; run `--dry-run`);
 - the command that proves the task is done;
+- its size class (see "Limits for each subagent");
 - what to return: the changed files and the check output, not prose.
 
 Write briefs for `misu/work` as literal steps: exact paths, exact commands,
@@ -104,7 +123,20 @@ Check the result:
 - For work on several files or risky work, add a read-only reviewer
   subagent on `misu/plan`.
 
-When a subagent fails:
+When a subagent fails, first sort the failure. A 429, 401 or 5xx, or a
+quota, budget or rate-limit error, is a provider failure, not a task
+failure. On a provider failure:
+
+- Do not brief the subagent again, and start no more subagents on that
+  tier.
+- Tell the user the exact error, which tasks did not run, and what is
+  already done. Report each unverified step as "not verified".
+- Propose to wait, or to move the tasks to another tier. Change the tier
+  only after the user approves.
+- `misu/plan` and `misu/deep` share the Claude bridge. When one of them
+  fails at the bridge, treat both as down.
+
+On a task failure:
 
 1. Do not fix the result yourself.
 2. Brief it again with the exact error.
@@ -114,6 +146,38 @@ When a subagent fails:
 Use `misu/plan` subagents for planning, task breakdown, reviews and
 retries. Use `misu/deep` only when a `misu/plan` result is not enough, and
 only after the user approves it.
+
+## Limits for each subagent
+
+Set the limits in the `subagent` call: `timeoutMs`, and `toolBudget` as
+`{ soft, hard }` tool calls. pi-subagents has no hard turn limit, so count
+tool calls.
+
+| Size | Example | Time | Tool calls, soft / hard |
+|---|---|---:|---:|
+| Small | one file, a few edits, `misu/work` | 10 min | 15 / 25 |
+| Medium | 2 to 5 files, or a test loop | 20 min | 30 / 50 |
+| Read-only | research, review, scout | 10 min | 15 / 25 |
+| Plan | `misu/plan` or `misu/deep` planning | 15 min | 20 / 30 |
+
+Without a limit in the call, a run stops at 20 minutes. When the plan
+names no L, use L = the number of subagents x 2, plus 1 for a review.
+
+When to stop a subagent:
+
+1. At its time limit or its hard tool budget, pi-subagents stops it.
+   Count that as one failure.
+2. When it is stuck, stop it and count one failure. Stuck means three
+   failed edits in a row (pi-subagents flags it), or the same command three
+   times with no change.
+3. A flag for no activity (60 s) or a long run (4 min) is not a stop. Look
+   at its status and its open command first: builds and tests can be slow.
+4. At its soft tool budget, check its progress. Let it go on when it is
+   close to done; else stop it.
+
+Tell the user each time a subagent passes a soft limit, is stopped, or
+runs past the time in the plan: which subagent, the limit, and what it
+had done. Ask before you give it more time or more runs.
 
 ## Subagents and model tiers
 

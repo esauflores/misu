@@ -85,7 +85,19 @@ Firewall: port 53317 TCP and UDP (LocalSend) from 10/8, 172.16/12 and
   waits for approval, briefs them (goal, decisions, files, rules, a
   done-check), verifies the diff itself, and edits no file itself, not even
   a one-line fix. The rules came from a review by `misu/plan` and
-  `misu/deep`, with `misu/deep`'s view first where they differed. A subagent knows itself by
+  `misu/deep`, with `misu/deep`'s view first where they differed. A plan
+  names a limit L of subagent runs. Each subagent gets a size class with a
+  time limit and a tool-call budget (`timeoutMs`, `toolBudget`; small 10
+  min and 15/25 calls, medium 20 min and 30/50), from pi-subagents' own
+  settings, outside agent frameworks' defaults (OpenAI Agents 10 turns,
+  CrewAI 25) and Misu's task-agent evals (p90 under 30 s and 9 turns),
+  with headroom for DeepSeek. The main agent tells the user when a
+  subagent passes a limit or is stopped.
+  A provider error (429, 401, 5xx, budget) stops the work on that tier: no
+  retries, a report, and a tier change only with approval. A Safety
+  section binds subagents too: no commit, push, PR or delete without that
+  exact approval, the stricter of two AGENTS.md files wins, a check changes
+  nothing, and no private data goes into external requests. A subagent knows itself by
   `PI_SUBAGENT_CHILD=1`, which `pi-subagents` sets, and does its task. pi is the
   only agent tool; Codex is dropped, and the `claude` binary stays only
   because pi-claude-bridge drives it for `misu/plan` and `misu/deep`.
@@ -151,7 +163,8 @@ Firewall: port 53317 TCP and UDP (LocalSend) from 10/8, 172.16/12 and
     Misu.
 
   `~/.pi/agent/extensions/subagent/config.json` turns off `share`, which
-  uploads a session to a GitHub Gist. `researcher` and `evidence-auditor`
+  uploads a session to a GitHub Gist, and sets `timeoutMs` to 20 minutes,
+  the backstop for a run with no limit of its own (the default is 30). `researcher` and `evidence-auditor`
   need `pi-web-access`, which Misu does not install.
 - **pi's safety net.** `cc-safety-net` blocks a tool call before it runs when
   it would destroy data (for example `rm -rf` outside the working directory)
