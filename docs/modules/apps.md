@@ -80,7 +80,13 @@ Firewall: port 53317 TCP and UDP (LocalSend) from 10/8, 172.16/12 and
   `brave://settings/extensions/v2`.
 - **Global rules.** `apps/agents/AGENTS.md` is linked to
   `~/.pi/agent/AGENTS.md`, pi's user instructions file (answers in ASD-STE100
-  at about 80%, the conversation cues, the tiers and the skills). pi is the
+  at about 80%, the conversation cues, the tiers and the skills). The main
+  agent only coordinates: it proposes the subagents, their tasks and tiers,
+  waits for approval, briefs them (goal, decisions, files, rules, a
+  done-check), verifies the diff itself, and edits no file itself, not even
+  a one-line fix. The rules came from a review by `misu/plan` and
+  `misu/deep`, with `misu/deep`'s view first where they differed. A subagent knows itself by
+  `PI_SUBAGENT_CHILD=1`, which `pi-subagents` sets, and does its task. pi is the
   only agent tool; Codex is dropped, and the `claude` binary stays only
   because pi-claude-bridge drives it for `misu/plan` and `misu/deep`.
 - **Archify skin** (`apps/archify/skin`):

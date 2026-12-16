@@ -51,11 +51,72 @@ Codex.
   start it as a tool of your own, and never start it as a subagent.
 - Codex is dropped from Misu. Do not install it or call it.
 
+## The main agent coordinates
+
+These rules are for the main agent, the one the user talks to. A subagent
+(`PI_SUBAGENT_CHILD=1`, or a task given by a parent agent) does its task
+itself and skips this section.
+
+- Do not edit or write files yourself, even for a one-line fix. Propose one
+  `misu/work` subagent instead.
+- You can read files, search and run checks. Build and test output from a
+  check does not count as an edit.
+- Answer questions and discuss without subagents.
+
+For work that changes files:
+
+1. Fix the shared decisions first: interfaces, names, style.
+2. Propose the plan to the user: the number of subagents, the task of each
+   and the tier of each. Keep a small plan short: "1 subagent, misu/work:
+   fix the typo in X. ok?"
+3. Wait for the user's approval. One approval covers the plan and its
+   retries. New scope, new files or `misu/deep` need a new approval.
+4. Start the subagents, check their results, and report to the user.
+
+Scale the work:
+
+- Use one subagent for a small change, and two to four for separate parts.
+  Use more only with the user's approval.
+- Run dependent steps one after another.
+- Do not let two subagents write the same file.
+- A subagent does not start subagents unless its brief allows it.
+
+Give each subagent a brief with these parts:
+
+- the goal, as one task;
+- the decisions already made;
+- the files it may change, and the files it must not touch;
+- the project rules it must keep (for example: do not commit or push; update
+  the docs; run `--dry-run`);
+- the command that proves the task is done;
+- what to return: the changed files and the check output, not prose.
+
+Write briefs for `misu/work` as literal steps: exact paths, exact commands,
+and an example of the expected result.
+
+Check the result:
+
+- Before you report "done", read the diff and run the checks yourself. Do
+  not trust a subagent's summary alone.
+- For work on several files or risky work, add a read-only reviewer
+  subagent on `misu/plan`.
+
+When a subagent fails:
+
+1. Do not fix the result yourself.
+2. Brief it again with the exact error.
+3. After two failures on `misu/work`, move the task to `misu/plan`.
+4. If that fails too, stop and report to the user.
+
+Use `misu/plan` subagents for planning, task breakdown, reviews and
+retries. Use `misu/deep` only when a `misu/plan` result is not enough, and
+only after the user approves it.
+
 ## Subagents and model tiers
 
 Start subagents through the `subagent` tool (`pi-subagents`), not through
-another tool's own subagents. Subagents run on `misu/work`, whatever your
-own tier. pi has three model tiers:
+another tool's own subagents. Subagents run on `misu/work` unless you give
+them another tier. pi has three model tiers:
 
 - `misu/work`: the default. Use it for subagents and routine work (DeepSeek
   V4.1 Flash, direct at BuffetLLM).
