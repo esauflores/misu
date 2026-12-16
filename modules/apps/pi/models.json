@@ -1,0 +1,25 @@
+{
+  "$schema": "https://pi.dev/schemas/models.schema.json",
+  "providers": {
+    "buffet": {
+      "name": "BuffetLLM",
+      "baseUrl": "https://api.buffetllm.com/v1",
+      "api": "openai-completions",
+      "apiKey": "!cat $HOME/.config/misu/keys/buffet",
+      "models": [
+        {
+          "id": "deepseek-v4.1-flash",
+          "name": "misu/work",
+          "contextWindow": 1000000,
+          "maxTokens": 32000
+        }
+      ]
+    },
+    "claude-bridge": {
+      "modelOverrides": {
+        "claude-sonnet-5-5": { "name": "misu/plan" },
+        "claude-opus-5-5": { "name": "misu/deep" }
+      }
+    }
+  }
+}

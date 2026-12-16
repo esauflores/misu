@@ -1,5 +1,12 @@
 # Global mise tools (linked to ~/.config/mise/config.toml), kept current with
 # `mise up`. A project's own mise.toml can pin other versions.
+[settings]
+# Only versions published at least 24 hours ago (mise's default, kept
+# explicit). mise installs mostly vendor binaries with release provenance, so
+# a shorter window than npm and bun's 7 days (apps/install.sh, apps/bun): fixes
+# for claude, node and gh arrive sooner.
+minimum_release_age = "24h"
+
 [tools]
 # Runtimes; Node is the current LTS.
 node = "lts"
@@ -7,9 +14,15 @@ bun = "latest"
 uv = "latest"
 # Bitwarden's `bw` command (its standalone binary)
 bitwarden = "latest"
-# AI CLIs: Claude Code and Codex as their native binaries
+# AI CLIs: Hermes Agent is the only agent tool (installed below). The
+# `claude` binary stays because Hermes's subscription plugin drives it to
+# reach the Claude plan for the `plan` and `deep` tiers; no other tool starts
+# it. Codex is dropped.
 claude = "latest"
-codex = "latest"
+# The AI CLIs `claude` (Hermes's subscription plugin drives it) and `pi`, and
+# the runtimes Node, bun and uv. Hermes and pi reach the providers directly:
+# apps/providers/setup.
+"npm:@earendil-works/pi-coding-agent" = "latest"
 # Shell history search (Ctrl+R)
 atuin = "latest"
 # GitHub CLI

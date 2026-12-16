@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# providers: the keys Hermes and pi use directly, and the Hermes tiers that
+# use them. The keys are the user's, one file per provider in
+# ~/.config/misu/keys (mode 600); the installer never writes a key. Run again
+# after adding a key: every step is idempotent. install.sh calls it as the
+# user; run it directly after a key change.
+set -euo pipefail
+home=${HOME:?}
+keys=$home/.config/misu/keys
+hermes=$home/.local/bin/hermes
+
+[[ -x $hermes ]] || { echo "providers: Hermes is not installed; nothing to configure."; exit 0; }
+set_key() { "$hermes" config set "providers.$1.$2" "$3" >/dev/null; }
+
+# BuffetLLM, the reseller: the `work` tier talks to it directly.
+if [[ -s $keys/buffet ]]; then
+  set_key buffet base_url https://api.buffetllm.com/v1
+  set_key buffet api_key "$(<"$keys/buffet")"
+  set_key buffet discover_models false
+  set_key buffet models '{"deepseek-v4.1-flash":{"context_length":1000000}}'
+  "$hermes" config set model.aliases.work buffet/deepseek-v4.1-flash >/dev/null
+  echo "providers: buffet set; work = buffet/deepseek-v4.1-flash"
+else
+  echo "providers: no key at $keys/buffet; the work tier stays as it is."
+fi
+
+# The key file is the source of truth; Hermes keeps its own copy in
+# ~/.hermes/.env under a hashed name, so this line is the one to re-run.
+chmod 600 "$keys"/* 2>/dev/null || true
+
+# Subagents: a child runs on `work`, also from a `plan` or `deep` session, so
+# a cheap model does the routine work. This pin needs the buffet key; without
+# it a child inherits the session's own model.
+if [[ -s $keys/buffet ]]; then
+  "$hermes" config set delegation.provider buffet >/dev/null
+  "$hermes" config set delegation.model deepseek-v4.1-flash >/dev/null
+  echo "providers: subagents pinned to buffet/deepseek-v4.1-flash"
+else
+  "$hermes" config unset delegation.provider >/dev/null 2>&1 || true
+  "$hermes" config unset delegation.model >/dev/null 2>&1 || true
+  echo "providers: subagents inherit the session's model (no buffet key)."
+fi

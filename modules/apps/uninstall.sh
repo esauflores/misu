@@ -1,29 +1,32 @@
 #!/usr/bin/env bash
 # apps: removes the links, Brave Origin's policies, the Hermes program,
 # CUPS's and Avahi's services and LocalSend's firewall rules.
-# These are the user's and stay: Hermes's data in ~/.hermes, and Codex's config
-# (~/.codex/config.toml, unrestricted at install).
+# These are the user's and stay: Hermes's data in ~/.hermes, the provider keys
+# in ~/.config/misu/keys, pi's data in ~/.pi, and ~/.npmrc (min-release-age
+# stays).
 [[ ${BASH_SOURCE[0]} != "$0" ]] || { d=$(cd -- "$(dirname -- "$0")" && pwd -P); exec "$d/../../install.sh" --uninstall "${d##*/}" "$@"; }
 
 : "${home:?}"  # set by install.sh
 
-# The skills' copies for Claude Code and Codex (Archify and the workflow
-# skills), while mise's npx is still there.
+# The skills' copies for Hermes (Archify and the workflow skills), while
+# mise's npx is still there.
 as_user env HOME="$home" bash -c 'cd && mise exec -- npx -y skills@latest remove archify systematic-debugging verification-before-completion handoff writing-for-agents --global --yes' || true
+# pi's extensions and their settings, while mise's pi is still there.
+as_user env HOME="$home" bash -c "cd && mise exec -- $M/apps/pi/setup --remove" || true
 unlink_ours "$home/.config/herdr/config.toml"
 unlink_ours "$home/.config/mimeapps.list"
 unlink_ours "$home/.config/mpv/mpv.conf"
+unlink_ours "$home/.bunfig.toml"
 unlink_ours "$home/.config/mise/config.toml"
-unlink_ours "$home/.claude/CLAUDE.md"
-unlink_ours "$home/.codex/AGENTS.md"
+# pi's provider file; its sessions, auth and settings in ~/.pi are the user's.
+unlink_ours "$home/.pi/agent/models.json"
 # Hermes: Misu's links, and the program only when Misu installed it. Its data,
 # memory, sessions and credentials stay, so a later install restores the same
 # setup. Without the SOUL.md link, Hermes writes its default SOUL.md again.
 unlink_ours "$home/.hermes/SOUL.md"
 if [[ -L $home/.hermes/skins/misu.yaml ]]; then as_user rm "$home/.hermes/skins/misu.yaml"; fi
 if [[ -f $home/.hermes/.misu-installed ]]; then
-  as_user rm -f "$home/.local/bin/hermes" "$home/.hermes/.misu-installed" \
-    "$home/.local/share/applications/com.nousresearch.hermes.desktop"
+  as_user rm -f "$home/.local/bin/hermes" "$home/.hermes/.misu-installed"
   as_user rm -rf "$home/.hermes/hermes-agent"
 fi
 for app in \

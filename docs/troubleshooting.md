@@ -46,7 +46,6 @@ wm msg tree                              # windows, workspaces, seats, screens, 
 | "Misu belongs at /opt/misu" | Move the checkout there. A symlink to it works. |
 | "… is a directory, not Misu's link" | The user has a real folder at a link's place. Move it away and run again. |
 | "… requires … Include the … module" | A partial install lacks a prerequisite. See [install.md](install.md). |
-| `~/.claude/CLAUDE.md is the user's own` | Misu keeps the user's file and does not link its rules there. |
 
 ## Known problems
 

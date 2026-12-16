@@ -22,8 +22,9 @@ Use Groovy only when an existing Gradle project already uses Groovy build
 files. Do not choose Groovy as the default language for new Kotlin services.
 Use Ktor only when a small service needs fewer framework features.
 
-Wait at least 24 hours before using a newly released dependency. Record an
-exception when a security fix or an urgent compatibility fix needs less time.
+Wait at least 7 days before using a newly released npm or bun package, and at
+least 24 hours for a CLI tool from mise. Record an exception when a security
+fix or an urgent compatibility fix needs less time.
 
 ## Visual web defaults
 

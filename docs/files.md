@@ -29,8 +29,10 @@ belongs to the user; the installer does not replace it.
 | `~/.config/mimeapps.list` | `modules/apps/mimeapps.list` | apps |
 | `~/.config/mpv/mpv.conf` | `modules/apps/mpv/mpv.conf` | apps |
 | `~/.config/mise/config.toml` | `modules/apps/mise/config.toml` | apps |
+| `~/.bunfig.toml` | `modules/apps/bun/bunfig.toml` | apps |
+| `~/.config/misu/keys/<provider>` | the user's own; no Misu file | apps (read by Hermes and pi) |
 | `~/.config/brave-origin-flags.conf` | `modules/apps/brave/brave-origin-flags.conf` | apps |
-| `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.hermes/SOUL.md` | `modules/apps/agents/AGENTS.md` | apps |
+| `~/.hermes/SOUL.md` | `modules/apps/agents/AGENTS.md` | apps |
 
 ## State (`~/.local/state/rice/`)
 
@@ -73,19 +75,23 @@ Other files in this folder (for example `scroll-colors.conf`,
 |---|---|---|
 | `~/.config/zed/settings.json` | `modules/apps/zed/settings.json` | apps |
 | `~/.config/btop/btop.conf` | `color_theme`, `theme_background` | apps |
-| `~/.codex/config.toml` | no sandbox, no approval prompts | apps |
 | `~/.hermes/config.yaml` | `hermes config set …` keys | apps |
+| `~/.npmrc` | `min-release-age=7` | apps |
+| `~/.pi/agent/claude-bridge.json` | the bridge's `claude` path, `strictMcpConfig` | apps (`apps/pi/setup`) |
+| `~/.pi/agent/auth.json` | key `claude-bridge`: blank `ANTHROPIC_*`, `CLAUDE_CODE_ENTRYPOINT=pi-claude-bridge` for bridge turns | apps (`apps/pi/setup`) |
+| `~/.pi/agent/settings.json` | key `subagents`: children on `buffet/deepseek-v4.1-flash`, the external-CLI agents off, cc-safety-net in every child | apps (`apps/pi/setup`) |
+| `~/.pi/agent/extensions/subagent/config.json` | `disabledFeatures: ["session-sharing"]` | apps (`apps/pi/setup`) |
 
 ## System files
 
 | Path | Module | Uninstall |
 |---|---|---|
 | `/usr/local/bin/wm` | wm | removed |
+| `/usr/local/bin/misu-keyboard-reset`, `/usr/share/polkit-1/actions/org.misu.keyboard-reset.policy` | wm | removed |
 | `/usr/share/wayland-sessions/misu.desktop` | wm | removed |
 | `/etc/greetd/config.toml`, `/etc/greetd/misu/` | greeter | `.pre-misu` put back |
 | `/etc/pam.d/greetd` (marked block) | greeter | block removed |
 | `/etc/NetworkManager/conf.d/misu-iwd.conf` | base | kept |
-| `/usr/local/bin/misu-keyboard-reset`, `/usr/share/polkit-1/actions/org.misu.keyboard-reset.policy` | wm | removed |
 | `/etc/bluetooth/main.conf` (`AlwaysPairable`) | base | kept |
 | `/etc/systemd/zram-generator.conf` | base | kept |
 | `/etc/default/earlyoom` | base | removed |

@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# pi's extensions and their settings.
+# Run as the user; install.sh calls it, and it is safe to run again.
+#
+# - The extensions, from npm with no version: npm takes the newest one past
+#   the 7-day release age (~/.npmrc). An installed one is left alone: pi
+#   records `^VERSION`, and npm refuses that range while the version is under
+#   7 days old (ETARGET). `pi update` moves them on.
+#   - pi-claude-bridge: the Claude tiers, `misu/plan` and `misu/deep`.
+#   - pi-subagents: the `subagent` tool; pi has none of its own.
+#   - pi-context-view: `/context`, what fills the context window.
+#   - cc-safety-net: blocks destructive commands and reads of secrets (SSH
+#     keys, `.env`, cloud and agent credentials) before a tool call runs. Only
+#     its pi extension is used; its own CLI (update checks, rulebook
+#     downloads) is not run.
+# - ~/.pi/agent/claude-bridge.json: run mise's `claude` (kept current by
+#   `mise up`) rather than the Agent SDK's bundled copy, and keep the MCP
+#   servers of ~/.claude.json out of bridge turns (strictMcpConfig).
+# - ~/.pi/agent/auth.json, key `claude-bridge` only, the env of bridge turns:
+#   - blank ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN, so
+#     an exported key or gateway can never move them off the Claude plan
+#     (the bridge's issue #107, in its README);
+#   - CLAUDE_CODE_ENTRYPOINT names the caller, as Hermes's plugin does
+#     (`hermes-agent`). Under the SDK's default `sdk-*` names the plan's
+#     5-hour window drains about 2x faster per token (anthropics/claude-code
+#     #97074, open). The bridge's README offers this and leaves it off because
+#     Anthropic has not said it is allowed. CLAUDE_CODE_DISABLE_ARTIFACT keeps
+#     the request as under `sdk-cli`: other names add the artifact tool.
+#   The file is pi's credential store: every other key stays as it is.
+# - ~/.pi/agent/settings.json, key `subagents` only: children run on
+#   `misu/work`, whatever the parent's tier, as Hermes's delegate_task does.
+#   The built-in agents that start the claude, codex or cursor-agent CLIs are
+#   off: Claude goes through the bridge, Codex left Misu, Cursor is not
+#   installed. Every child loads cc-safety-net: foreground children load none
+#   of pi's extensions by themselves. pi owns the rest of the file.
+# - ~/.pi/agent/extensions/subagent/config.json: no `share`, which uploads a
+#   session to a GitHub Gist.
+#
+# `--remove` undoes all of it.
+set -euo pipefail
+agent=$HOME/.pi/agent
+packages=(pi-claude-bridge pi-subagents pi-context-view cc-safety-net)
+remove=0
+[[ ${1-} == --remove ]] && remove=1
+
+if (( remove )); then
+  for p in "${packages[@]}"; do pi remove "npm:$p" || true; done
+  rm -f "$agent/claude-bridge.json" "$agent/extensions/subagent/config.json"
+  rmdir "$agent/extensions/subagent" 2>/dev/null || true
+else
+  installed=$(pi list 2>/dev/null || true)
+  for p in "${packages[@]}"; do
+    grep -q "^ *npm:$p\$" <<<"$installed" || pi install "npm:$p"
+  done
+
+  install -d -m700 "$agent"
+  install -d "$agent/extensions/subagent"
+  cat > "$agent/claude-bridge.json" <<EOF
+{
+  "provider": {
+    "strictMcpConfig": true,
+    "pathToClaudeCodeExecutable": "$HOME/.local/share/mise/shims/claude"
+  }
+}
+EOF
+  cat > "$agent/extensions/subagent/config.json" <<'EOF'
+{
+  "disabledFeatures": ["session-sharing"]
+}
+EOF
+fi
+
+REMOVE=$remove AGENT="$agent" node --input-type=module -e '
+import { existsSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
+const remove = process.env.REMOVE === "1";
+
+// Change one key of a JSON file and keep the rest as it is.
+const edit = (name, change, mode) => {
+  const path = `${process.env.AGENT}/${name}`;
+  const data = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+
+  change(data);
+
+  writeFileSync(path, JSON.stringify(data, null, 2) + "\n");
+  if (mode) chmodSync(path, mode);
+};
+
+edit("auth.json", (auth) => {
+  if (remove) return void delete auth["claude-bridge"];
+  auth["claude-bridge"] = {
+    type: "api_key",
+    key: "not-used",
+    env: {
+      ANTHROPIC_BASE_URL: "",
+      ANTHROPIC_API_KEY: "",
+      ANTHROPIC_AUTH_TOKEN: "",
+      CLAUDE_CODE_ENTRYPOINT: "pi-claude-bridge",
+      CLAUDE_CODE_DISABLE_ARTIFACT: "1",
+    },
+  };
+}, 0o600);
+
+const external = ["claude-code", "claude-code-writer", "codex-exec", "codex-exec-writer", "cursor-agent", "cursor-agent-writer"];
+edit("settings.json", (settings) => {
+  if (remove) return void delete settings.subagents;
+  settings.subagents = {
+    defaultModel: "buffet/deepseek-v4.1-flash",
+    agentOverrides: Object.fromEntries(external.map((name) => [name, { disabled: true }])),
+    // Foreground children load none of pi`s extensions; this one they must.
+    defaultSubagentOnlyExtensions: [`${process.env.AGENT}/npm/node_modules/cc-safety-net/dist/pi/index.js`],
+  };
+});
+'

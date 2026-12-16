@@ -43,12 +43,31 @@ Ask when the intended action remains unclear.
 
 ## Agent roles
 
-Claude Code, Codex and Hermes Agent read these same rules and share the skills
-in `~/.agents/skills`.
+Hermes Agent is the only agent tool, and it is the coordinator. Do the work
+in Hermes; do not look for Claude Code or Codex.
 
-- Hermes Agent coordinates: research, memory, schedules and delegation. It
-  sends repository coding to Claude Code through its `claude-code` skill.
-- Claude Code and Codex do the repository coding.
+- The `claude` binary stays installed because Hermes's subscription plugin
+  drives it to reach the Claude plan for the `plan` and `deep` tiers. Never
+  start it as a tool of your own, and never start it as a subagent.
+- Codex is dropped from Misu. Do not install it or call it.
+
+## Subagents and model tiers
+
+Start subagents through Hermes, not through another tool's own subagents.
+Hermes has three model tiers:
+
+- `work`: the default. Use it for subagents and routine work (DeepSeek
+  V4.1 Flash, direct at BuffetLLM).
+- `plan`: use it for planning: architecture, task breakdown, reviews of a
+  plan (Claude Sonnet).
+- `deep`: use it only when the user allows it, every time (Claude Opus).
+
+Use `work` and `plan` without asking. Ask the user before you use `deep`.
+
+Hermes's `delegate_task` always uses `work` (`delegation.model` in its
+config), also from a `plan` or `deep` session. From a shell, run
+`hermes chat -q "TASK" -m TIER -Q`; for example
+`hermes chat -q "Plan the migration" -m plan -Q`.
 
 ## Skills
 
@@ -64,8 +83,7 @@ Put a lesson in the narrowest skill that fits:
 - **Hermes profile skills** (`~/.hermes/skills/`) are only for Hermes's own
   work outside any repo.
 
-When a repo gets its first project skill, link `.claude/skills` to
-`../.agents/skills` (Claude Code reads only `.claude/skills`; Codex reads
-`.agents/skills` natively), and run `hermes skills trust <repo>` so Hermes
-loads it inside the repo. Write skills with the file tools, not
-`skill_manage`, which writes only profile skills.
+When a repo gets its first project skill, run `hermes skills trust <repo>`
+so Hermes loads it inside the repo (Hermes reads a repo's `.agents/skills`
+only after that). Write skills with the file tools, not `skill_manage`,
+which writes only profile skills.

@@ -1,0 +1,7 @@
+# bun's global config (linked to ~/.bunfig.toml). Installs take only package
+# versions published at least 7 days ago (in seconds), as npm does
+# (~/.npmrc min-release-age=7): the npm registry is where self-spreading
+# attacks publish, and the longer window catches the slower discoveries too.
+# mise keeps 24 hours for its vendor binaries (apps/mise/config.toml).
+[install]
+minimumReleaseAge = 604800
