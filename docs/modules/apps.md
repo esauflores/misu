@@ -30,7 +30,7 @@ mise: `modules/apps/mise/config.toml`. `mise up` updates them.
 | `apps/mise/config.toml` | `~/.config/mise/config.toml` | link, then `mise install` |
 | `apps/pi/models.json` | `~/.pi/agent/models.json` | link |
 | `apps/agents/AGENTS.md` | `~/.pi/agent/AGENTS.md` | link |
-| `apps/pi/setup` | the pi extensions `pi-claude-bridge`, `pi-subagents`, `pi-context-view` and `cc-safety-net`; `~/.pi/agent/claude-bridge.json`, `~/.pi/agent/extensions/subagent/config.json`, the `claude-bridge` key in `~/.pi/agent/auth.json`, the `subagents` key in `~/.pi/agent/settings.json` | script, run as the user; `--remove` undoes it |
+| `apps/pi/setup` | the pi extensions `pi-claude-bridge`, `pi-subagents`, `pi-claude-code` and `cc-safety-net`; `~/.pi/agent/claude-bridge.json`, `~/.pi/agent/extensions/subagent/config.json`, the `claude-bridge` key in `~/.pi/agent/auth.json`, the `subagents` key in `~/.pi/agent/settings.json` | script, run as the user; `--remove` undoes it |
 | Archify (`npx skills add https://archify.si`) | `~/.agents/skills/archify` | copy, then `apps/archify/skin` |
 | obra/superpowers, mattpocock/skills | `~/.agents/skills/…` | copy (`npx skills add`) |
 | `apps/hidden.desktop` | `~/.local/share/applications/<app>.desktop` | link, for each hidden app |
@@ -157,8 +157,17 @@ Firewall: port 53317 TCP and UDP (LocalSend) from 10/8, 172.16/12 and
   and blocked. Its logs go to `~/.cc-safety-net/logs/`. Only its pi extension
   runs: its CLI (`npx cc-safety-net`, update checks and rulebook downloads)
   is not used.
-- **pi's context view.** `pi-context-view` adds `/context`: what fills the
-  window (base prompt, tools, extension additions).
+- **pi's look.** `pi-claude-code` gives pi a Claude Code-style TUI: tool
+  cards, rich diffs, a two-line status line (`/statusline`), the CC Dark,
+  CC Light and Catppuccin themes (`/settings` → Theme), and `/context`,
+  what fills the window. `/ccstyle` sets it up, `/ccstyle off` brings back
+  pi's own look, and `/ccstyle diag` shows which extension patched what.
+  Its settings are in `~/.pi/agent/pi-cc-extensions.json` and
+  `~/.pi/agent/statusline.json`, the user's. Do not install another UI
+  package with it (`pi-open-tui`, for example): they patch the same
+  components, and the one loaded last wins silently. npm skips the install
+  script of its `sharp` dependency (not in npm's `allowScripts`); image
+  features may fail.
 - **The bridge and the rest of pi.** These come from the bridge's README:
   - pi's `modelOverrides` are outside what the bridge supports: they only
     change pi-side fields. The `misu/` names are such a field, and they

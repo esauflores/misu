@@ -8,7 +8,9 @@
 #   7 days old (ETARGET). `pi update` moves them on.
 #   - pi-claude-bridge: the Claude tiers, `misu/plan` and `misu/deep`.
 #   - pi-subagents: the `subagent` tool; pi has none of its own.
-#   - pi-context-view: `/context`, what fills the context window.
+#   - pi-claude-code: a Claude Code-style TUI (tool cards, diffs, a status
+#     line, the CC themes), and `/context`, what fills the context window.
+#     No other UI package with it: they patch the same components.
 #   - cc-safety-net: blocks destructive commands and reads of secrets (SSH
 #     keys, `.env`, cloud and agent credentials) before a tool call runs. Only
 #     its pi extension is used; its own CLI (update checks, rulebook
@@ -39,7 +41,7 @@
 # `--remove` undoes all of it.
 set -euo pipefail
 agent=$HOME/.pi/agent
-packages=(pi-claude-bridge pi-subagents pi-context-view cc-safety-net)
+packages=(pi-claude-bridge pi-subagents pi-claude-code cc-safety-net)
 remove=0
 [[ ${1-} == --remove ]] && remove=1
 
