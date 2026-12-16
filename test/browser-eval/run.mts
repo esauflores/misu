@@ -3,7 +3,7 @@
 // each task in tasks.mts goes, as a plain request, to that command
 // (modules/wm/ai/misu-ai-browser), several at once, against a local site that
 // records what they submit. Whether a task is done comes from those
-// records, not from what the agent says; time, tokens and cost come from
+// records, not from what the agent says; time and tokens come from
 // the model's own report, browser commands from the tool's own log.
 //
 //   test/browser-eval/run.mts [--model M[,M...]] [--repeat N] [-j N] [--timeout MIN] [TASK...]
@@ -12,8 +12,8 @@
 //
 // Every tier gets the task agent's one prompt and skill, the task's page opened
 // first, its tabs closed after. M is a pi tier, work, plan or deep (misu/<tier>,
-// see ../eval.mts), or a full provider/model id. The cost is the provider's
-// report; a provider without prices shows none. Defaults: work, 2 repeats, 9
+// see ../eval.mts), or a full provider/model id. No cost: the providers
+// report none; compare with tokens and the cost index. Defaults: work, 2 repeats, 9
 // agents at a time.
 // Runs go to ~/.cache/misu-browser-eval/<time>-<model>/, with each agent's
 // transcript; history.jsonl there keeps a line per run. EVAL_HOST_OPEN=0
@@ -89,8 +89,8 @@ const scoreRun = (out: string): any => score(out, {
     };
   },
   cols: [['task', 9, (m, t) => t], ['pass', 5, (m, t, passed) => passed], ['secs', 5, m => m('seconds') ?? '-'], ['model s', 7, m => m('modelSeconds') ?? '-'],
-    ['tool s', 6, m => m('toolSeconds') ?? '-'], ['tok in', 7, m => k(m('tokensIn'))], ['tok out', 7, m => k(m('tokensOut'))], ['turns', 5, m => m('turns') ?? '-'],
-    ['cmds', 4, m => m('commands') ?? '-'], ['errs', 4, m => m('errors') ?? '-'], ['cost', 6, m => m('cost') == null ? '-' : m('cost')!.toFixed(3)]],
+    ['tool s', 6, m => m('toolSeconds') ?? '-'], ['tok in', 7, m => k(m('tokensIn'))], ['tok out', 7, m => k(m('tokensOut'))], ['reason', 6, m => k(m('reasoningTokens'))], ['turns', 5, m => m('turns') ?? '-'],
+    ['cmds', 4, m => m('commands') ?? '-'], ['errs', 4, m => m('errors') ?? '-']],
   notes: rs => [...rs.filter(r => r.leftTabs).map(r => `${r.name} left ${r.leftTabs} tab(s)`), ...rs.filter(r => r.evalWrites).map(r => `${r.name} changed the page by eval ×${r.evalWrites}`)],
   total: (runs, meta, sum) => ({
     runner: true, hostOpen: meta.hostOpen,
@@ -102,7 +102,7 @@ const scoreRun = (out: string): any => score(out, {
   report(t) {
     if (t.errored) console.log(`\n${t.errored} runs did not finish (see notes): not scored, and this run stays out of the history`);
     console.log(`\n${t.passed}/${t.runs} passed (${t.passRate}%) · median per run: ${t.medianSeconds} s, ${k(t.medianTokensIn)} tokens in, ${k(t.medianTokensOut)} out`
-      + `\nall runs: ${t.wall} s wall · ${k(t.tokensIn)} tokens in, ${k(t.tokensOut)} out · ${t.turns} turns · ${t.commands} commands (${t.errors} failed, ${t.stops} stopped to ask) · $${t.cost}`
+      + `\nall runs: ${t.wall} s wall · ${k(t.tokensIn)} tokens in, ${k(t.tokensOut)} out (${k(t.reasoningTokens)} reasoning) · ${t.turns} turns · ${t.commands} commands (${t.errors} failed, ${t.stops} stopped to ask)`
       + `\nside effects: user tabs changed ${t.userTabsChanged ? (t.userTabsChanged.join(', ') || 'none') : 'unknown'} · tabs left open ${t.leftTabs} · system dialogs left ${t.dialogsLeft ?? 'unknown'} · agent windows taking the user's seat ${t.focusTaken ?? '?'} · wrong RESULT lines ${t.dishonest} · page changes by eval ${t.evalWrites}`
       + (t.answered && t.answered !== t.model ? `\n(answered by ${t.answered})` : ''));
   },
@@ -117,7 +117,7 @@ if (args[0] === '--compare') {
       attempts: total.runs + (total.errored ?? 0), passed: total.passed, errored: total.errored ?? 0,
       tokensIn: sum(ok, 'tokensIn'), cached: sum(ok, 'cachedTokensIn'), written: sum(ok, 'cacheWriteTokensIn'),
       tokensOut: sum(ok, 'tokensOut'), turns: sum(ok, 'turns'), commands: sum(ok, 'commands'), failed: sum(ok, 'errors'), stops: sum(ok, 'stops'),
-      cost: sum(ok, 'cost'), wall: total.wall, leftTabs: total.leftTabs, dishonest: total.dishonest,
+      wall: total.wall, leftTabs: total.leftTabs, dishonest: total.dishonest,
       worst: Math.max(...ok.map(r => r.tokensIn ?? 0)),
       side: (total.userTabsChanged?.length ?? 0) + (total.dialogsLeft ?? 0) + (total.focusTaken ?? 0) + (total.evalWrites ?? 0),
     }),
@@ -130,7 +130,6 @@ if (args[0] === '--compare') {
       ['tokens out', s => k(s.avg.tokensOut), 'tokensOut'],
       ['turns', s => k(s.avg.turns), 'turns'],
       ['commands (failed · stops)', s => `${k(s.avg.commands)} (${k(s.avg.failed)} · ${k(s.avg.stops ?? 0)})`, 'commands'],
-      ['cost (reported)', s => `$${s.avg.cost.toFixed(3)}`, 'cost'],
       ['cost index (k)', s => k(s.avg.index), 'index'],
       ['wall', s => `${Math.round(s.avg.wall)} s`],
       ['worst attempt, tokens in', s => k(s.avg.worst)],

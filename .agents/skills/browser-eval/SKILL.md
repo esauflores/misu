@@ -1,6 +1,6 @@
 ---
 name: browser-eval
-description: Measure how well agents get web tasks done with misu-ai-browser task, by sending fixed tasks to parallel task calls and scoring pass rate, time, tokens, cost and side effects. Use after changing misu-ai-browser, its skill or misu-web, to compare models, or to find where agents struggle.
+description: Measure how well agents get web tasks done with misu-ai-browser task, by sending fixed tasks to parallel task calls and scoring pass rate, time, tokens and side effects. Use after changing misu-ai-browser, its skill or misu-web, to compare models, or to find where agents struggle.
 ---
 
 # Browser eval
@@ -23,9 +23,10 @@ node test/browser-eval/browser-check.mts               # no model: upload, drag,
 
 Each task goes to `misu-ai-browser task` (`modules/wm/ai/misu-ai-browser`), as a
 caller's Bash call would in real use: one prompt for every model, the
-task's page opened first; its tokens, turns and cost come from pi's JSON
-events (the transcript). A provider that reports no price shows no cost
-(the Claude tiers bill to the plan). Measure and
+task's page opened first; its tokens and turns come from pi's JSON events
+(the transcript). The evals show no cost: the providers report none (the
+Claude tiers bill to the plan). `--compare` weighs tokens in a cost index.
+Measure and
 compare as `test/browser-eval/OPTIMIZATIONS.md` (Measuring a change) sets
 out. Run one batch per model and browser configuration or variant.
 Options: `--model` takes a pi tier, `work`, `plan` or `deep` (`misu/<tier>`,
@@ -40,7 +41,7 @@ when requested.
 
 Needs the session running (each agent gets a Brave window of its own; the
 run moves the agent seat to an empty workspace, 9 first, and back after;
-`EVAL_WORKSPACE=N` picks one, e.g. to watch) and pi with a working `misu/work` provider key. Run cost varies with the
+`EVAL_WORKSPACE=N` picks one, e.g. to watch) and pi with a working `misu/work` provider key. Token use varies with the
 tier and cache use. Test on `work` (the default); other tiers only when
 comparing them, and ask first (`deep` needs the user's approval).
 
@@ -48,7 +49,8 @@ comparing them, and ask first (`deep` needs the user's approval).
 
 Per task, medians over its runs: `pass` (runs passed), `secs` (wall time),
 `model s` (waiting on the model), `tool s` (in browser commands), tokens in
-(mostly cache reads) and out, turns, browser commands and failed ones, cost.
+(mostly cache reads) and out, reasoning tokens (part of out), turns, browser
+commands and failed ones.
 Notes flag runs whose `RESULT:` line was wrong and tabs left open. The
 totals add side effects: the user's tabs changed (must be none), tabs left
 open, system dialogs left on the seat, agent windows that took the user's

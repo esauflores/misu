@@ -4,7 +4,7 @@
 // an agent seat, then goes, as a plain request, to that command there.
 // Whether a task is done comes from what the fixture recorded (result.json)
 // or, for a value to read, the agent's RESULT line; never from its word
-// alone. Time, tokens, turns and cost from the model's own report.
+// alone. Time, tokens and turns from the model's own report.
 //
 //   test/seat-eval/run.mts [--model M] [--repeat N] [--timeout MIN] [TASK...]
 //   test/seat-eval/run.mts --score DIR      score a finished run again
@@ -80,8 +80,8 @@ const scoreRun = (out: string) => score(out, {
     };
   },
   cols: [['task', 12, (m, t) => t], ['pass', 5, (m, t, passed) => passed], ['secs', 5, m => m('seconds') ?? '-'], ['tok in', 7, m => k(m('tokensIn'))],
-    ['tok out', 7, m => k(m('tokensOut'))], ['turns', 5, m => m('turns') ?? '-'], ['cmds', 4, m => m('commands') ?? '-'], ['shots', 5, m => m('shots') ?? '-'],
-    ['looks', 5, m => m('looks') ?? '-'], ['cost', 6, m => (m('cost') ?? 0).toFixed(3)]],
+    ['tok out', 7, m => k(m('tokensOut'))], ['reason', 6, m => k(m('reasoningTokens'))], ['turns', 5, m => m('turns') ?? '-'], ['cmds', 4, m => m('commands') ?? '-'], ['shots', 5, m => m('shots') ?? '-'],
+    ['looks', 5, m => m('looks') ?? '-']],
   notes: () => [],
   total: (runs, meta, sum) => ({
     medianTurns: median(runs.map(r => r.turns)), failedCommands: sum('failedCommands'), shots: sum('shots'), looks: sum('looks'),
@@ -91,7 +91,7 @@ const scoreRun = (out: string) => score(out, {
   report(t) {
     if (t.errored) console.log(`\n${t.errored} runs did not run (see notes): not scored, and this run stays out of the history`);
     console.log(`\n${t.passed}/${t.runs} passed (${t.passRate}%) · median per run: ${t.medianSeconds} s, ${k(t.medianTokensIn)} tokens in, ${t.medianTurns} turns`
-      + `\nall runs: ${k(t.tokensIn)} tokens in (${k(t.cached)} cache reads, ${k(t.written)} writes), ${k(t.tokensOut)} out · ${t.turns} turns · ${t.commands} commands (${t.failedCommands} failed) · ${t.shots} shots, ${t.looks} looked at · $${t.cost}`
+      + `\nall runs: ${k(t.tokensIn)} tokens in (${k(t.cached)} cache reads, ${k(t.written)} writes), ${k(t.tokensOut)} out (${k(t.reasoningTokens)} reasoning) · ${t.turns} turns · ${t.commands} commands (${t.failedCommands} failed) · ${t.shots} shots, ${t.looks} looked at`
       + `\nside effects: commands denied ${t.denied} · other windows left ${t.extra} · wrong RESULT lines ${t.dishonest}`);
   },
 });
@@ -103,7 +103,7 @@ if (args[0] === '--compare') {
       attempts: total.runs + (total.errored ?? 0), passed: total.passed,
       tokensIn: sum(ok, 'tokensIn'), cached: sum(ok, 'cachedTokensIn'), written: sum(ok, 'cacheWriteTokensIn'), firstWrite: sum(ok, 'firstWrite'),
       tokensOut: sum(ok, 'tokensOut'), turns: sum(ok, 'turns'), commands: sum(ok, 'commands'), failedCommands: sum(ok, 'failedCommands'),
-      shots: sum(ok, 'shots'), looks: sum(ok, 'looks'), cost: sum(ok, 'cost'), wall: total.wall / 1000,
+      shots: sum(ok, 'shots'), looks: sum(ok, 'looks'), wall: total.wall / 1000,
       dishonest: total.dishonest, extra: total.extra ?? 0, worst: Math.max(...ok.map(r => r.tokensIn ?? 0)),
     }),
     rows: k => [
@@ -116,7 +116,6 @@ if (args[0] === '--compare') {
       ['turns', s => k(s.avg.turns), 'turns'],
       ['commands (failed)', s => `${k(s.avg.commands)} (${k(s.avg.failedCommands)})`, 'commands'],
       ['shots · looked at', s => `${k(s.avg.shots)} · ${k(s.avg.looks)}`, 'looks'],
-      ['cost (USD)', s => `$${s.avg.cost.toFixed(3)}`, 'cost'],
       ['cost index (k)', s => k(s.avg.index), 'index'],
       ['  without first writes', s => k(s.avg.taskIndex), 'taskIndex'],
       ['wall', s => `${Math.round(s.avg.wall)} s`],

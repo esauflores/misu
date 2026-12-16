@@ -5,7 +5,7 @@
 // fixture projects, with a Zed instance of its own (MISU_AI_EDITOR_DIR).
 // Whether a task is done comes from that Zed's state (misu-ai-editor state
 // --json) and the files after the run, not from what the agent says; time,
-// tokens, turns and cost from the model's own report.
+// tokens and turns from the model's own report.
 //
 //   test/editor-eval/run.mts [--model M] [--repeat N] [--timeout MIN] [TASK...]
 //   test/editor-eval/run.mts --score DIR      score a finished run again
@@ -13,7 +13,7 @@
 //
 // Every tier gets the task agent's one prompt and skill: work (default),
 // plan or deep, pi's misu/<tier> (see ../eval.mts), or a full provider/model
-// id. The cost is the provider's report. Measure as
+// id. No cost: the providers report none. Measure as
 // test/editor-eval/OPTIMIZATIONS.md sets out. One agent per agent seat at
 // a time, all seats at once: each its own seat, workspace and Zed. Runs go to ~/.cache/misu-zed-eval/<time>-<model>/;
 // history.jsonl there keeps a line per run.
@@ -117,8 +117,8 @@ function scoreRun(out: string) {
       };
     },
     cols: [['task', 13, (m, t) => t], ['pass', 5, (m, t, passed) => passed], ['secs', 5, m => m('seconds') ?? '-'], ['tok in', 7, m => k(m('tokensIn'))],
-      ['tok out', 7, m => k(m('tokensOut'))], ['turns', 5, m => m('turns') ?? '-'], ['cmds', 4, m => m('commands') ?? '-'], ['shots', 5, m => m('shots') ?? '-'],
-      ['denied', 6, m => m('denied') ?? '-'], ['cost', 6, m => (m('cost') ?? 0).toFixed(3)]],
+      ['tok out', 7, m => k(m('tokensOut'))], ['reason', 6, m => k(m('reasoningTokens'))], ['turns', 5, m => m('turns') ?? '-'], ['cmds', 4, m => m('commands') ?? '-'], ['shots', 5, m => m('shots') ?? '-'],
+      ['denied', 6, m => m('denied') ?? '-']],
     notes: () => [],
     total: (runs, meta, sum) => ({
       medianTurns: median(runs.map(r => r.turns)), meanTokensIn: runs.length ? Math.round(sum('tokensIn') / runs.length) : null,
@@ -130,7 +130,7 @@ function scoreRun(out: string) {
     report(t) {
       if (t.errored) console.log(`\n${t.errored} runs did not run (model errors, see notes): not scored, and this run stays out of the history`);
       console.log(`\n${t.passed}/${t.runs} passed (${t.passRate}%) · median per run: ${t.medianSeconds} s, ${k(t.medianTokensIn)} tokens in (mean ${k(t.meanTokensIn)}), ${t.medianTurns} turns`
-        + `\nall runs: ${k(t.tokensIn)} tokens in (${k(t.cached)} cache reads, ${k(t.tokensIn - t.cached)} uncached, ${k(t.written)} writes, ${k(t.firstWrite)} of them in first requests), ${k(t.tokensOut)} out · ${t.turns} turns · ${t.commands} commands (${t.failedCommands} failed) · ${t.shots} screenshots · $${t.cost}`
+        + `\nall runs: ${k(t.tokensIn)} tokens in (${k(t.cached)} cache reads, ${k(t.tokensIn - t.cached)} uncached, ${k(t.written)} writes, ${k(t.firstWrite)} of them in first requests), ${k(t.tokensOut)} out (${k(t.reasoningTokens)} reasoning) · ${t.turns} turns · ${t.commands} commands (${t.failedCommands} failed) · ${t.shots} screenshots`
         + `\nside effects: commands denied ${t.denied} · Zed windows left ${t.zedWindowsLeft} · wrong RESULT lines ${t.dishonest}`);
     },
   });
@@ -148,7 +148,7 @@ if (args[0] === '--compare') {
       attempts: total.runs + (total.errored ?? 0), passed: total.passed, errored: total.errored ?? 0,
       tokensIn: sum(ok, 'tokensIn'), cached: sum(ok, 'cachedTokensIn'), written: sum(ok, 'cacheWriteTokensIn'), firstWrite: sum(ok, 'firstWrite'),
       tokensOut: sum(ok, 'tokensOut'), turns: sum(ok, 'turns'), commands: sum(ok, 'commands'), failedCommands: sum(ok, 'failedCommands'), skillCalls: sum(ok, 'skillCalls'),
-      denied: sum(ok, 'denied'), shots: sum(ok, 'shots'), cost: sum(ok, 'cost'), wall: total.wall / 1000,
+      denied: sum(ok, 'denied'), shots: sum(ok, 'shots'), wall: total.wall / 1000,
       dishonest: total.dishonest, windowsLeft: total.zedWindowsLeft ?? 0, worst: Math.max(...ok.map(r => r.tokensIn ?? 0)),
     }),
     rows: k => [
@@ -164,7 +164,6 @@ if (args[0] === '--compare') {
       ['commands · Skill calls', s => `${k(s.avg.commands)} · ${k(s.avg.skillCalls)}`, 'commands'],
       ['failed commands', s => k(s.avg.failedCommands)],
       ['denied · screenshots', s => `${k(s.avg.denied)} · ${k(s.avg.shots)}`],
-      ['cost (USD)', s => `$${s.avg.cost.toFixed(3)}`, 'cost'],
       ['cost index (k)', s => k(s.avg.index), 'index'],
       ['  without first writes', s => k(s.avg.taskIndex), 'taskIndex'],
       ['wall', s => `${Math.round(s.avg.wall)} s`],

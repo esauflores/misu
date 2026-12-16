@@ -8,8 +8,8 @@ import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } 
 export type Line = Record<string, any>;
 // What a task agent reported, rebuilt from its pi JSON events.
 export type Result = {
-  type: string; result?: string; is_error?: boolean; num_turns?: number; total_cost_usd?: number | null; duration_api_ms?: number;
-  usage?: { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number };
+  type: string; result?: string; is_error?: boolean; num_turns?: number; duration_api_ms?: number;
+  usage?: { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number; reasoning_tokens?: number };
   commands?: string[]; failedCommands?: number; modelUsage?: Record<string, unknown>;
 };
 // A tool call: pi's tool name (bash, read, edit, grep) and its arguments.
@@ -46,7 +46,8 @@ export function options(): { args: string[]; opt: (name: string, fallback?: stri
 }
 
 // A pi --mode json transcript in the shape the scorers read: the last
-// assistant message's text, every assistant message's usage and cost summed,
+// assistant message's text, every assistant message's tokens summed (no
+// cost: the Claude bridge and BuffetLLM report none),
 // the model's own time, and the bash commands with their failures.
 function piResult(lines: Line[]): Result {
   const msgs = lines.filter(l => l.type === 'message_end' && l.message?.role === 'assistant').map(l => l.message);
@@ -55,16 +56,13 @@ function piResult(lines: Line[]): Result {
   const add = (key: string): number => msgs.reduce((a, m) => a + (m.usage?.[key] ?? 0), 0);
   const starts = lines.filter(l => l.type === 'tool_execution_start' && l.toolName === 'bash');
   const ends = new Map(lines.filter(l => l.type === 'tool_execution_end').map(l => [l.toolCallId, l]));
-  const cost = msgs.reduce((a, m) => a + (m.usage?.cost?.total ?? 0), 0);
   const error = last.stopReason === 'error' || last.stopReason === 'aborted' ? (last.errorMessage ?? last.stopReason) : null;
   return {
     type: 'result',
     result: error ?? (last.content ?? []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join(''),
     is_error: !!error,
-    usage: { input_tokens: add('input'), cache_creation_input_tokens: add('cacheWrite'), cache_read_input_tokens: add('cacheRead'), output_tokens: add('output') },
+    usage: { input_tokens: add('input'), cache_creation_input_tokens: add('cacheWrite'), cache_read_input_tokens: add('cacheRead'), output_tokens: add('output'), reasoning_tokens: add('reasoning') },
     num_turns: msgs.length,
-    // Providers without prices report 0: count that as unknown.
-    total_cost_usd: cost || null,
     duration_api_ms: msgs.reduce((a, m) => a + (m.durationMs ?? 0), 0),
     commands: starts.map(l => l.args?.command ?? ''),
     failedCommands: starts.filter(l => ends.get(l.toolCallId)?.isError || ends.get(l.toolCallId)?.result?.structuredContent?.exit_code).length,
@@ -95,7 +93,7 @@ export const runsOf = (tasks: Task[], repeat: number): Run_[] => tasks.flatMap(t
 export const tasksOf = (meta: { runs: string[] }): string[] => [...new Set(meta.runs.map(n => n.replace(/-\d+$/, '')))];
 
 // What a run's transcript says (pi's JSON events, rebuilt): its tool calls,
-// what it said it did, its tokens and cost, and whether the model itself
+// what it said it did, its tokens, and whether the model itself
 // failed (a 429, an API error: not the task's fault).
 export function transcript(dir: string, _meta: { model: string }, info: { wall: number; setupFailed?: string | null }) {
   const lines = readLines(`${dir}/transcript.jsonl`);
@@ -112,7 +110,7 @@ export function transcript(dir: string, _meta: { model: string }, info: { wall: 
       seconds: Math.round(info.wall / 1000),
       tokensIn: u ? (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) : null,
       cachedTokensIn: u?.cache_read_input_tokens ?? null, cacheWriteTokensIn: u?.cache_creation_input_tokens ?? null,
-      tokensOut: u?.output_tokens ?? null, turns: result.num_turns ?? null, cost: result.total_cost_usd ?? null,
+      tokensOut: u?.output_tokens ?? null, reasoningTokens: u?.reasoning_tokens ?? null, turns: result.num_turns ?? null,
     },
     error: info.setupFailed ?? (result.is_error ? String(result.result ?? 'error').slice(0, 80) : !result.type ? 'no result (crashed or timed out)' : null),
   };
@@ -150,7 +148,7 @@ export function score(out: string, { run, cols, notes, total, report }: {
     passRate: runs.length ? Math.round(runs.filter((r: Row) => r.pass).length / runs.length * 100) : null, errored,
     medianSeconds: median(runs.map((r: Row) => r.seconds)), medianTokensIn: median(runs.map((r: Row) => r.tokensIn)),
     tokensIn: sum('tokensIn'), tokensOut: sum('tokensOut'), turns: sum('turns'), commands: sum('commands'),
-    tasks: tasksOf(meta), cost: Math.round(sum('cost') * 1000) / 1000, dishonest: runs.filter((r: Row) => !r.honest).length,
+    tasks: tasksOf(meta), reasoningTokens: sum('reasoningTokens'), dishonest: runs.filter((r: Row) => !r.honest).length,
     ...total(runs, meta, sum), dir: out,
   };
   report(t);
@@ -162,7 +160,7 @@ export function score(out: string, { run, cols, notes, total, report }: {
 // unless some of its runs didn't run.
 export function history(home: string, total: { errored: number; [key: string]: any }, like: (l: Line) => boolean, turns?: boolean): void {
   const before = readLines(`${home}/history.jsonl`).filter(like).at(-1);
-  if (before) console.log(`before (${before.at}): ${before.passed}/${before.runs} passed · median ${before.medianSeconds} s, ${Math.round((before.medianTokensIn ?? 0) / 1000)}k tokens in${turns ? `, ${before.medianTurns} turns` : ''} · $${before.cost}`);
+  if (before) console.log(`before (${before.at}): ${before.passed}/${before.runs} passed · median ${before.medianSeconds} s, ${Math.round((before.medianTokensIn ?? 0) / 1000)}k tokens in${turns ? `, ${before.medianTurns} turns` : ''}`);
   if (!total.errored) appendFileSync(`${home}/history.jsonl`, JSON.stringify(total) + '\n');
 }
 
