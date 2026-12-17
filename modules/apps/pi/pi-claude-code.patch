@@ -248,3 +248,50 @@ index 9654f72..ca728de 100644
  	]!;
  }
  
+diff --git a/extensions/utils/tool-result-sanitize.ts b/extensions/utils/tool-result-sanitize.ts
+index 6cb72c1..c49365d 100644
+--- a/extensions/utils/tool-result-sanitize.ts
++++ b/extensions/utils/tool-result-sanitize.ts
+@@ -15,20 +15,26 @@ export function sanitizeToolResultText(value: string, maxChars?: number): string
+ 		typeof maxChars === "number" && maxChars >= 0 && value.length > maxChars
+ 			? value.slice(0, maxChars)
+ 			: value;
+-	return (
+-		source
+-			.replace(UNSAFE_TERMINAL_ESCAPE, "")
+-			.replace(/\x1B/g, "")
+-			.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/g, "")
+-			.replace(/\r\n/g, "\n")
+-			// \r 进度帧折叠：同一物理行被反复覆写时只留最后一帧——终端回放的
+-			// 视觉结果本就只有末帧，npm/pip 安装条不再刷屏（思想重写自 pix-pretty）。
+-			.replace(/[^\n]*\r[^\n]*/g, (run) => {
+-				const frames = run.split("\r");
+-				for (let i = frames.length - 1; i >= 0; i--) {
+-					if (frames[i]) return frames[i]!;
+-				}
+-				return "";
+-			})
+-	);
++	const text = source
++		.replace(UNSAFE_TERMINAL_ESCAPE, "")
++		.replace(/\x1B/g, "")
++		.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/g, "")
++		.replace(/\r\n/g, "\n");
++	// \r 进度帧折叠：同一物理行被反复覆写时只留最后一帧——终端回放的
++	// 视觉结果本就只有末帧，npm/pip 安装条不再刷屏（思想重写自 pix-pretty）。
++	// Linear: /[^\n]*\r[^\n]*/g backtracked over every start position of a long
++	// line without \r (quadratic; seconds when a long session opens).
++	if (!text.includes("\r")) return text;
++	return text
++		.split("\n")
++		.map((line) => (line.includes("\r") ? lastFrame(line) : line))
++		.join("\n");
++}
++
++function lastFrame(line: string): string {
++	const frames = line.split("\r");
++	for (let i = frames.length - 1; i >= 0; i--) {
++		if (frames[i]) return frames[i]!;
++	}
++	return "";
+ }

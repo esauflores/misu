@@ -199,7 +199,7 @@ Firewall: port 53317 TCP and UDP (LocalSend) from 10/8, 172.16/12 and
   shimmer that redraws the whole view about 60 times a second during a
   turn, and each redraw grows with the session's history (up to a whole
   core in a session of several hours). The fork's patch
-  (`apps/pi/pi-claude-code.patch`, +82/-12 lines):
+  (`apps/pi/pi-claude-code.patch`):
   - `workingShimmer`, off by default: the verb in one solid colour, the
     status refreshed at most 4 times a second;
   - `toolSpinnerIntervalMs`, 250 by default (upstream: 80): each spinner
@@ -207,6 +207,10 @@ Firewall: port 53317 TCP and UDP (LocalSend) from 10/8, 172.16/12 and
   - the code-block, user-message and sticky-prompt wrappers return the same
     lines when nothing changed (upstream built new arrays on every frame,
     and the sticky-prompt markers piled up in pi's cached lines).
+  - `\r` progress frames folded line by line: upstream's
+    `/[^\n]*\r[^\n]*/g` costs time quadratic in line length, and ran over
+    every tool card when a session opened (3.4 s of this repo's 2.4 MB
+    session). Opening it: 10 s upstream, 5 s with the fork.
 
   Against upstream, pi's CPU in % of a core: waiting on a tool, 21 -> 8
   (fresh session) and 26 -> 6 (after three long replies); typing in a
