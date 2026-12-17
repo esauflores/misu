@@ -247,10 +247,13 @@ Firewall: port 53317 TCP and UDP (LocalSend) from 10/8, 172.16/12 and
   chmod 600 ~/.config/misu/keys/buffet
   unset k
   ```
-- **Model tiers.** pi names three tiers: `misu/work` (default, DeepSeek V4.1
-  Flash at BuffetLLM), `misu/plan` (Claude Sonnet) and `misu/deep` (Claude
-  Opus), the last two through `pi-claude-bridge`. The bridge runs each `plan`
-  and `deep` turn through the official `claude` CLI, so Anthropic bills it
+- **Model tiers.** pi names four tiers: `misu/work` (default, DeepSeek V4.1
+  Flash at BuffetLLM), `misu/work-fallback` (Claude Haiku, for when
+  BuffetLLM fails, for example over its budget), `misu/plan` (Claude Sonnet)
+  and `misu/deep` (Claude Opus), the last three through `pi-claude-bridge`.
+  `misu/work` still names only DeepSeek: pi matched `--model misu/work` to
+  it, not to `misu/work-fallback` (tested). The bridge runs each Claude
+  turn through the official `claude` CLI, so Anthropic bills it
   against the Claude plan's Agent SDK allowance. A tier names one provider
   and one model, so changing a provider means changing its key file and its
   model entry, not a combo.

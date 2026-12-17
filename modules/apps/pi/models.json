@@ -18,7 +18,8 @@
     "claude-bridge": {
       "modelOverrides": {
         "claude-sonnet-5-5": { "name": "misu/plan" },
-        "claude-opus-5-5": { "name": "misu/deep" }
+        "claude-opus-5-5": { "name": "misu/deep" },
+        "claude-haiku-5-5": { "name": "misu/work-fallback" }
       }
     }
   }

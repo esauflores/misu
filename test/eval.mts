@@ -24,7 +24,7 @@ export type Row = { name: string; task: string; pass: boolean; honest: boolean; 
 // The tiers a task command takes (`--model`), as pi's `misu/<tier>` names
 // (apps/pi/models.json): work (DeepSeek), plan (Sonnet), deep (Opus). A
 // full `provider/model` id passes through. The history keys on this name.
-export const MODELS: Record<string, string> = { work: 'work', plan: 'plan', deep: 'deep' };
+export const MODELS: Record<string, string> = { work: 'work', 'work-fallback': 'work-fallback', plan: 'plan', deep: 'deep' };
 export const DEFAULT_MODEL = 'work';
 export const readLines = (f: string): Line[] => existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).flatMap(l => { try { return [JSON.parse(l) as Line]; } catch { return []; } }) : [];
 export const readJson = <T,>(f: string, fallback: T): T => { try { return JSON.parse(readFileSync(f, 'utf8')) as T; } catch { return fallback; } };

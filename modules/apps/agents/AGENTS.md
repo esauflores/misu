@@ -131,10 +131,11 @@ failure. On a provider failure:
   tier.
 - Tell the user the exact error, which tasks did not run, and what is
   already done. Report each unverified step as "not verified".
-- Propose to wait, or to move the tasks to another tier. Change the tier
-  only after the user approves.
-- `misu/plan` and `misu/deep` share the Claude bridge. When one of them
-  fails at the bridge, treat both as down.
+- Propose to wait, or to move the tasks to another tier. When `misu/work`
+  fails, propose `misu/work-fallback`. Change the tier only after the user
+  approves.
+- `misu/work-fallback`, `misu/plan` and `misu/deep` share the Claude
+  bridge. When one of them fails at the bridge, treat all three as down.
 
 On a task failure:
 
@@ -183,10 +184,13 @@ had done. Ask before you give it more time or more runs.
 
 Start subagents through the `subagent` tool (`pi-subagents`), not through
 another tool's own subagents. Subagents run on `misu/work` unless you give
-them another tier. pi has three model tiers:
+them another tier. pi has four model tiers:
 
 - `misu/work`: the default. Use it for subagents and routine work (DeepSeek
   V4.1 Flash, direct at BuffetLLM).
+- `misu/work-fallback`: the same work when `misu/work`'s provider fails
+  (Claude Haiku, on the Claude plan). Use it after the user approves the
+  switch.
 - `misu/plan`: use it for planning: architecture, task breakdown, reviews of
   a plan (Claude Sonnet).
 - `misu/deep`: use it only when the user allows it, every time (Claude
