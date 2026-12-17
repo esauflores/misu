@@ -68,6 +68,7 @@ Other files in this folder (for example `scroll-colors.conf`,
 | `~/.cache/misu-agent-zed-N` | the agent Zed of seat N |
 | `~/.cache/rice-vm` | the test VM (`RICE_VM_DIR` moves it) |
 | `~/.cache/misu-browser-eval`, `misu-zed-eval`, `misu-seat-eval` | eval runs and `history.jsonl` |
+| `~/.local/share/misu/pi-claude-code` | Misu's fork of pi-claude-code: upstream's tag plus `apps/pi/pi-claude-code.patch` (`apps/pi/setup`; `--remove` deletes it) |
 
 ## Merged config (Misu sets only its keys)
 

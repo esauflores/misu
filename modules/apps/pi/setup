@@ -10,7 +10,8 @@
 #   - pi-subagents: the `subagent` tool; pi has none of its own.
 #   - pi-claude-code: a Claude Code-style TUI (tool cards, diffs, a status
 #     line, the CC themes), and `/context`, what fills the context window.
-#     No other UI package with it: they patch the same components.
+#     No other UI package with it: they patch the same components. Not from
+#     npm: Misu's fork (below).
 #   - cc-safety-net: blocks destructive commands and reads of secrets (SSH
 #     keys, `.env`, cloud and agent credentials) before a tool call runs. Only
 #     its pi extension is used; its own CLI (update checks, rulebook
@@ -40,15 +41,30 @@
 #   deadline for a subagent run without its own (the package's default is
 #   30). The global AGENTS.md sets smaller limits per task size.
 #
+# - pi-claude-code, Misu's fork: upstream's git tag $cc_tag, cloned into
+#   ~/.local/share/misu/pi-claude-code, with pi-claude-code.patch applied
+#   (no 60 fps working shimmer, a 250 ms tool spinner, and wrappers that
+#   reuse unchanged lines: 26% of a core against 6% while waiting on a
+#   tool; docs/modules/apps.md). Its
+#   dependencies come from npm without its peers (pi's own packages): a
+#   second copy of pi-tui would break its Loader patch. A new tag needs the
+#   patch checked against it.
+#
 # `--remove` undoes all of it.
 set -euo pipefail
 agent=$HOME/.pi/agent
-packages=(pi-claude-bridge pi-subagents pi-claude-code cc-safety-net)
+packages=(pi-claude-bridge pi-subagents cc-safety-net)
+cc_repo=https://github.com/111222333huantong/pi-claude-code.git
+cc_tag=v1.8.0
+cc_dir=$HOME/.local/share/misu/pi-claude-code
+cc_patch=$(dirname -- "$(readlink -f -- "$0")")/pi-claude-code.patch
 remove=0
 [[ ${1-} == --remove ]] && remove=1
 
 if (( remove )); then
-  for p in "${packages[@]}"; do pi remove "npm:$p" || true; done
+  for p in "${packages[@]}" pi-claude-code; do pi remove "npm:$p" || true; done
+  pi remove "$cc_dir" || true
+  rm -rf "$cc_dir"
   rm -f "$agent/claude-bridge.json" "$agent/extensions/subagent/config.json"
   rmdir "$agent/extensions/subagent" 2>/dev/null || true
 else
@@ -56,6 +72,20 @@ else
   for p in "${packages[@]}"; do
     grep -q "^ *npm:$p\$" <<<"$installed" || pi install "npm:$p"
   done
+
+  # pi-claude-code: the fork in place of npm's copy.
+  if grep -q '^ *npm:pi-claude-code$' <<<"$installed"; then pi remove npm:pi-claude-code; fi
+  if [[ ! -d $cc_dir/.git ]]; then
+    git clone -q --depth 1 --branch "$cc_tag" "$cc_repo" "$cc_dir"
+  fi
+  if git -C "$cc_dir" apply --check "$cc_patch" 2>/dev/null; then
+    git -C "$cc_dir" apply "$cc_patch"
+  elif ! git -C "$cc_dir" apply --check --reverse "$cc_patch" 2>/dev/null; then
+    echo "pi setup: $cc_patch does not fit $cc_dir" >&2
+    exit 1
+  fi
+  (cd "$cc_dir" && npm install --omit=dev --legacy-peer-deps --ignore-scripts --no-audit --no-fund --no-save >/dev/null)
+  grep -qF "$cc_dir" <<<"$installed" || pi install "$cc_dir"
 
   install -d -m700 "$agent"
   install -d "$agent/extensions/subagent"

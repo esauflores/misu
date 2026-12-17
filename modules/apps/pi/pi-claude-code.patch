@@ -1,0 +1,250 @@
+diff --git a/extensions/config/config.ts b/extensions/config/config.ts
+index 03804ef..edfca8a 100644
+--- a/extensions/config/config.ts
++++ b/extensions/config/config.ts
+@@ -138,6 +138,10 @@ export type Config = {
+ 	enableContextCommand: boolean;
+ 	enableAgentSummary: boolean;
+ 	enableWorkingMessage: boolean;
++	/** Moving colour sweep on the working verb (redraws at 60 fps). Misu fork: off by default. */
++	workingShimmer: boolean;
++	/** Tool-card braille spinner step interval in ms. Misu fork: 250 (upstream 80). */
++	toolSpinnerIntervalMs: number;
+ 	enableAliases: boolean;
+ 	enableImagePaster: boolean;
+ 	enablePathHyperlinks: boolean;
+@@ -278,6 +282,8 @@ export const DEPRECATED_CONFIG_KEYS = new Set<keyof Config>([
+ 	"enableContextCommand",
+ 	"enableAgentSummary",
+ 	"enableWorkingMessage",
++	"workingShimmer",
++	"toolSpinnerIntervalMs",
+ 	"enableAliases",
+ 	"enableImagePaster",
+ 	"enableClipboardPaste",
+@@ -345,6 +351,8 @@ export const DEFAULT_CONFIG: Config = {
+ 	enableContextCommand: true,
+ 	enableAgentSummary: true,
+ 	enableWorkingMessage: true,
++	workingShimmer: false,
++	toolSpinnerIntervalMs: 250,
+ 	enableAliases: true,
+ 	enableImagePaster: true,
+ 	enablePathHyperlinks: false,
+@@ -578,6 +586,11 @@ export function normalizeConfig(input: unknown): Config {
+ 		enableContextCommand: source.enableContextCommand !== false,
+ 		enableAgentSummary: source.enableAgentSummary !== false,
+ 		enableWorkingMessage: source.enableWorkingMessage !== false,
++		workingShimmer: source.workingShimmer === true,
++		toolSpinnerIntervalMs: pickPositiveNumber(
++			source.toolSpinnerIntervalMs,
++			DEFAULT_CONFIG.toolSpinnerIntervalMs,
++		),
+ 		enableAliases: source.enableAliases !== false,
+ 		enableImagePaster: source.enableImagePaster !== false,
+ 		enablePathHyperlinks: source.enablePathHyperlinks === true,
+diff --git a/extensions/feature/shell/working-message.ts b/extensions/feature/shell/working-message.ts
+index ff53cbd..9f77839 100644
+--- a/extensions/feature/shell/working-message.ts
++++ b/extensions/feature/shell/working-message.ts
+@@ -564,7 +564,11 @@ export default function (pi: ExtensionAPI): void {
+ 		const glyphInfluence = sharedGlyphFrame * glyphWeight;
+ 		const frame = baseFrameFloat + glyphInfluence;
+ 		lastFrame = frame;
+-		const sweptVerb = colorSweep(verbText, frame, baseRgb, shimmerRgb);
++		// Misu fork: without the shimmer, one solid colour, so the text changes
++		// only with the status (tokens, tools) and pi redraws far less often.
++		const sweptVerb = config.workingShimmer
++			? colorSweep(verbText, frame, baseRgb, shimmerRgb)
++			: colorSweep(verbText, 0, baseRgb, baseRgb);
+ 		let message = sweptVerb;
+ 		message += statusText(` (${statusParts.join(" · ")})`);
+ 		return message;
+@@ -688,6 +692,8 @@ export default function (pi: ExtensionAPI): void {
+ 				return;
+ 			}
+ 			if (!turnActive) return;
++			// Misu fork: without the shimmer, refresh the status at most 4 times a second.
++			if (!config.workingShimmer && Date.now() - lastTickAt < 250) return;
+ 			tickCount++;
+ 			lastTickAt = Date.now();
+ 			try {
+diff --git a/extensions/renderer/mouse/sticky-prompt.ts b/extensions/renderer/mouse/sticky-prompt.ts
+index 16d8299..cd99e09 100644
+--- a/extensions/renderer/mouse/sticky-prompt.ts
++++ b/extensions/renderer/mouse/sticky-prompt.ts
+@@ -359,6 +359,9 @@ type StickyPatch = {
+  * /reload 时新实例可能已经接手（旧 shutdown 后到），按注册表取会把新补丁停掉。
+  */
+ let markerPatch: StickyPatch | null = null;
++
++/** 每个 UserMessageComponent 上次加完标记的结果，按源数组 + 宽度判定是否可复用。 */
++const markedLines = new WeakMap<object, { src: string[]; width: number; out: string[] }>();
+ let framePatch: StickyPatch | null = null;
+ 
+ /** UserMessageComponent.render 注入零宽标记（仅 fullscreen）。 */
+@@ -376,10 +379,15 @@ export function installStickyPromptMarkerPatch(): void {
+ 			const lines = original.call(this, width);
+ 			if (!patch.active || !isToolTuiFullscreen()) return lines;
+ 			if (!Array.isArray(lines) || lines.length === 0) return lines;
++			// 上游 render 返回的是缓存数组，不能原地改；同一源数组 + 同宽直接复用上次的副本。
++			const cached = markedLines.get(this);
++			if (cached && cached.src === lines && cached.width === width) return cached.out;
++			const out = lines.slice();
+ 			// 接在行尾：行首的 OSC133 前缀保持在下游的可剥离位置。
+-			lines[0] += MESSAGE_START;
+-			lines[lines.length - 1] += MESSAGE_END;
+-			return lines;
++			out[0] += MESSAGE_START;
++			out[out.length - 1] += MESSAGE_END;
++			markedLines.set(this, { src: lines, width, out });
++			return out;
+ 		},
+ 	};
+ 	prototype.render = patch.installed;
+diff --git a/extensions/renderer/tool/code-block.ts b/extensions/renderer/tool/code-block.ts
+index dcc6b43..ae71abd 100644
+--- a/extensions/renderer/tool/code-block.ts
++++ b/extensions/renderer/tool/code-block.ts
+@@ -210,6 +210,12 @@ export function sanitizeRenderedTextBlockLines(
+ 
+ type MarkdownRenderFn = (width: number) => string[];
+ 
++/** 每个 Markdown 实例上次套框的结果；源数组、宽度、边框色都没变就原样复用。 */
++const sanitizedByMarkdown = new WeakMap<
++	object,
++	{ src: string[]; width: number; border: string; out: string[] }
++>();
++
+ const RENDER_WRAPPED = Symbol.for("pi.ccstyle.code-block-render-wrapped");
+ 
+ /**
+@@ -232,9 +238,24 @@ export function installCodeBlockBox(): void {
+ 		const lines = original.call(this, width);
+ 		if (!Array.isArray(lines) || lines.length === 0) return lines;
+ 		if (config.mode === "off") return lines;
++		// 没有 fence 行就没有可改写的内容：原数组透传，保住 pi-tui 的同引用跳拷贝。
++		if (!lines.some((line) => typeof line === "string" && line.includes("```"))) return lines;
+ 		try {
+ 			const border = resolveBorderColor((this as { theme?: unknown } | undefined)?.theme);
+-			return sanitizeRenderedTextBlockLines(lines, width, border);
++			const cached = this && typeof this === "object" ? sanitizedByMarkdown.get(this) : undefined;
++			if (
++				cached &&
++				cached.src === lines &&
++				cached.width === width &&
++				cached.border === border
++			) {
++				return cached.out;
++			}
++			const out = sanitizeRenderedTextBlockLines(lines, width, border);
++			if (this && typeof this === "object") {
++				sanitizedByMarkdown.set(this, { src: lines, width, border, out });
++			}
++			return out;
+ 		} catch {
+ 			return lines;
+ 		}
+diff --git a/extensions/renderer/tool/grouping.ts b/extensions/renderer/tool/grouping.ts
+index e0e6cf7..52bda03 100644
+--- a/extensions/renderer/tool/grouping.ts
++++ b/extensions/renderer/tool/grouping.ts
+@@ -25,7 +25,7 @@ import {
+ 	TOOL_GROUPING_PATCH_KEY as PATCH_KEY,
+ 	patchRegistry,
+ } from "../../utils/patch-keys.ts";
+-import { TOOL_LOADING_INTERVAL_MS, toolLoadingIcon } from "../../utils/tool-loading-icon.ts";
++import { toolLoadingIcon, toolLoadingIntervalMs } from "../../utils/tool-loading-icon.ts";
+ import { getToolMouseTui } from "../mouse/scroll.ts";
+ import {
+ 	ASK_USER_QUESTION_TOOL_NAME,
+@@ -193,7 +193,7 @@ function scheduleGroupAnimation(patch: Patch): void {
+ 			}
+ 		}
+ 		if (needsRender) requestAnimationRender(patch);
+-	}, TOOL_LOADING_INTERVAL_MS);
++	}, toolLoadingIntervalMs());
+ 	patch.animationTimer.unref?.();
+ }
+ 
+diff --git a/extensions/renderer/tool/tool-state.ts b/extensions/renderer/tool/tool-state.ts
+index 3abf27f..dcb6c53 100644
+--- a/extensions/renderer/tool/tool-state.ts
++++ b/extensions/renderer/tool/tool-state.ts
+@@ -1,5 +1,5 @@
+ import type { ThemeBg } from "@earendil-works/pi-coding-agent";
+-import { TOOL_LOADING_INTERVAL_MS, toolLoadingIcon } from "../../utils/tool-loading-icon.ts";
++import { toolLoadingIcon, toolLoadingIntervalMs } from "../../utils/tool-loading-icon.ts";
+ import { getToolMouseTui } from "../mouse/scroll.ts";
+ 
+ const activeAnimationContexts = new Set<any>();
+@@ -55,7 +55,7 @@ export function scheduleAnimation(
+ 				else ctx.invalidate?.();
+ 			}
+ 			if (lightFrames) tui.requestRender();
+-		}, options.intervalMs ?? TOOL_LOADING_INTERVAL_MS);
++		}, options.intervalMs ?? toolLoadingIntervalMs());
+ 	}
+ }
+ 
+diff --git a/extensions/renderer/user-message.ts b/extensions/renderer/user-message.ts
+index b2ee030..a116eca 100644
+--- a/extensions/renderer/user-message.ts
++++ b/extensions/renderer/user-message.ts
+@@ -114,6 +114,12 @@ function dimPaint(): ((text: string) => string) | undefined {
+ 	return (text: string) => theme.fg!("dim", text);
+ }
+ 
++/** 每个 UserMessageComponent 上次加完箭头的结果；源数组、宽度、mode 都没变就原样复用。 */
++const arrowedLines = new WeakMap<
++	object,
++	{ src: string[]; width: number; mode: string; out: string[] }
++>();
++
+ /** patch 已提交消息 render；mode=off 回退原生。返回 dispose。 */
+ export function installUserMessageRender(): () => void {
+ 	const previous = patchRegistry.get<{ dispose: () => void }>(USER_MESSAGE_PATCH);
+@@ -129,7 +135,18 @@ export function installUserMessageRender(): () => void {
+ 			if (!dim) return original.call(this, width);
+ 			const lines = original.call(this, width) ?? [];
+ 			if (!Array.isArray(lines) || lines.length === 0) return lines;
+-			return addArrowToFirstLine(lines, Math.max(1, Math.floor(width) || 80), dim);
++			const cached = arrowedLines.get(this);
++			if (
++				cached &&
++				cached.src === lines &&
++				cached.width === width &&
++				cached.mode === config.mode
++			) {
++				return cached.out;
++			}
++			const out = addArrowToFirstLine(lines, Math.max(1, Math.floor(width) || 80), dim);
++			arrowedLines.set(this, { src: lines, width, mode: config.mode, out });
++			return out;
+ 		} catch {
+ 			return original.call(this, width);
+ 		}
+diff --git a/extensions/utils/tool-loading-icon.ts b/extensions/utils/tool-loading-icon.ts
+index 9654f72..ca728de 100644
+--- a/extensions/utils/tool-loading-icon.ts
++++ b/extensions/utils/tool-loading-icon.ts
+@@ -1,4 +1,9 @@
+-export const TOOL_LOADING_INTERVAL_MS = 80;
++import { config } from "../config/config.ts";
++
++/** 工具 spinner 步进间隔（毫秒），取自 config.toolSpinnerIntervalMs。 */
++export function toolLoadingIntervalMs(): number {
++	return config.toolSpinnerIntervalMs;
++}
+ 
+ /** pending 圆点明暗呼吸周期：accent 亮 800ms，dim 暗 800ms（完整一亮一暗 1.6 秒）。 */
+ export const PENDING_DOT_INTERVAL_MS = 800;
+@@ -38,7 +43,7 @@ export function toolStatusGlyph(kind: ToolStatusGlyphKind, now = Date.now()): st
+ 
+ export function toolLoadingIcon(now = Date.now()): string {
+ 	return BRAILLE_LOADING_FRAMES[
+-		Math.floor(now / TOOL_LOADING_INTERVAL_MS) % BRAILLE_LOADING_FRAMES.length
++		Math.floor(now / toolLoadingIntervalMs()) % BRAILLE_LOADING_FRAMES.length
+ 	]!;
+ }
+ 

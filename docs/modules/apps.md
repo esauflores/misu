@@ -30,7 +30,7 @@ mise: `modules/apps/mise/config.toml`. `mise up` updates them.
 | `apps/mise/config.toml` | `~/.config/mise/config.toml` | link, then `mise install` |
 | `apps/pi/models.json` | `~/.pi/agent/models.json` | link |
 | `apps/agents/AGENTS.md` | `~/.pi/agent/AGENTS.md` | link |
-| `apps/pi/setup` | the pi extensions `pi-claude-bridge`, `pi-subagents`, `pi-claude-code` and `cc-safety-net`; `~/.pi/agent/claude-bridge.json`, `~/.pi/agent/extensions/subagent/config.json`, the `claude-bridge` key in `~/.pi/agent/auth.json`, the `subagents` key in `~/.pi/agent/settings.json` | script, run as the user; `--remove` undoes it |
+| `apps/pi/setup` | the pi extensions `pi-claude-bridge`, `pi-subagents` and `cc-safety-net` from npm, and Misu's fork of `pi-claude-code` (cloned into `~/.local/share/misu/pi-claude-code`, with `apps/pi/pi-claude-code.patch`); `~/.pi/agent/claude-bridge.json`, `~/.pi/agent/extensions/subagent/config.json`, the `claude-bridge` key in `~/.pi/agent/auth.json`, the `subagents` key in `~/.pi/agent/settings.json` | script, run as the user; `--remove` undoes it |
 | Archify (`npx skills add https://archify.si`) | `~/.agents/skills/archify` | copy, then `apps/archify/skin` |
 | obra/superpowers, mattpocock/skills | `~/.agents/skills/…` | copy (`npx skills add`) |
 | `apps/hidden.desktop` | `~/.local/share/applications/<app>.desktop` | link, for each hidden app |
@@ -187,6 +187,28 @@ Firewall: port 53317 TCP and UDP (LocalSend) from 10/8, 172.16/12 and
   components, and the one loaded last wins silently. npm skips the install
   script of its `sharp` dependency (not in npm's `allowScripts`); image
   features may fail.
+- **pi-claude-code is Misu's fork.** Upstream's working line has a verb
+  shimmer that redraws the whole view about 60 times a second during a
+  turn, and each redraw grows with the session's history (up to a whole
+  core in a session of several hours). The fork's patch
+  (`apps/pi/pi-claude-code.patch`, +82/-12 lines):
+  - `workingShimmer`, off by default: the verb in one solid colour, the
+    status refreshed at most 4 times a second;
+  - `toolSpinnerIntervalMs`, 250 by default (upstream: 80): each spinner
+    step is a full render;
+  - the code-block, user-message and sticky-prompt wrappers return the same
+    lines when nothing changed (upstream built new arrays on every frame,
+    and the sticky-prompt markers piled up in pi's cached lines).
+
+  Against upstream, pi's CPU in % of a core: waiting on a tool, 21 -> 8
+  (fresh session) and 26 -> 6 (after three long replies); typing in a
+  2.2 MB session, 34-39 -> 27, the echo 8-10 -> 6 ms. Set
+  `"workingShimmer": true` or `"toolSpinnerIntervalMs": 80` in
+  `~/.pi/agent/pi-cc-extensions.json` for upstream's animations. `apps/pi/setup` clones
+  upstream's tag (`cc_tag`, now `v1.8.0`), applies the patch, installs the
+  dependencies without pi's own packages (a second `pi-tui` would break its
+  Loader patch), and installs that folder. A new tag needs the patch
+  checked against it.
 - **The bridge and the rest of pi.** These come from the bridge's README:
   - pi's `modelOverrides` are outside what the bridge supports: they only
     change pi-side fields. The `misu/` names are such a field, and they
