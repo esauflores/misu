@@ -137,7 +137,14 @@ edit("auth.json", (auth) => {
 
 const external = ["claude-code", "claude-code-writer", "codex-exec", "codex-exec-writer", "cursor-agent", "cursor-agent-writer"];
 edit("settings.json", (settings) => {
-  if (remove) return void delete settings.subagents;
+  if (remove) {
+    delete settings.subagents;
+    delete settings.fullscreenWheelScrollLines;
+    return;
+  }
+  // 3 lines per wheel or touchpad event: "auto" gives 1 line to events
+  // less than 5 ms apart, and foot sends a touchpad flick in such clumps.
+  settings.fullscreenWheelScrollLines = 3;
   settings.subagents = {
     defaultModel: "buffet/deepseek-v4.1-flash-1214",
     agentOverrides: Object.fromEntries(external.map((name) => [name, { disabled: true }])),

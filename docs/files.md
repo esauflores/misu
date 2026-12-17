@@ -79,7 +79,7 @@ Other files in this folder (for example `scroll-colors.conf`,
 | `~/.npmrc` | `min-release-age=7` | apps |
 | `~/.pi/agent/claude-bridge.json` | the bridge's `claude` path, `strictMcpConfig` | apps (`apps/pi/setup`) |
 | `~/.pi/agent/auth.json` | key `claude-bridge`: blank `ANTHROPIC_*`, `CLAUDE_CODE_ENTRYPOINT=pi-claude-bridge` for bridge turns | apps (`apps/pi/setup`) |
-| `~/.pi/agent/settings.json` | key `subagents`: children on `buffet/deepseek-v4.1-flash-1214`, the external-CLI agents off, cc-safety-net in every child | apps (`apps/pi/setup`) |
+| `~/.pi/agent/settings.json` | key `subagents`: children on `buffet/deepseek-v4.1-flash-1214`, the external-CLI agents off, cc-safety-net in every child ; key `fullscreenWheelScrollLines`: 3 | apps (`apps/pi/setup`) |
 | `~/.pi/agent/extensions/subagent/config.json` | `disabledFeatures: ["session-sharing"]`, `timeoutMs: 1200000` | apps (`apps/pi/setup`) |
 
 ## System files

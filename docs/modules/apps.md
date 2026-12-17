@@ -187,6 +187,14 @@ Firewall: port 53317 TCP and UDP (LocalSend) from 10/8, 172.16/12 and
   components, and the one loaded last wins silently. npm skips the install
   script of its `sharp` dependency (not in npm's `allowScripts`); image
   features may fail.
+- **pi's scrolling.** `apps/pi/setup` sets `fullscreenWheelScrollLines` to
+  3 in `~/.pi/agent/settings.json`: each wheel or touchpad event moves 3
+  lines. pi's default, `"auto"`, moves 1 line per event and speeds up for
+  a fast wheel, but it treats events less than 5 ms apart as one wheel
+  notch. foot sends a touchpad flick in such clumps, so under `"auto"` a
+  fast flick moved less than a slow drag (a recorded flick: 61 lines,
+  against 138 with 3). Rendering was never the limit: a scroll step takes
+  about 5 ms, also in a 2.3 MB session.
 - **pi-claude-code is Misu's fork.** Upstream's working line has a verb
   shimmer that redraws the whole view about 60 times a second during a
   turn, and each redraw grows with the session's history (up to a whole
